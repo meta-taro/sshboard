@@ -226,6 +226,25 @@ impl SshboardMcp {
         ))
     }
 
+    /// **AI が自分の提案を取り下げる**（2026-11-27）。人に問う範囲を減らすだけ。
+    #[tool(
+        description = "Withdraw your own operation proposal that is still waiting on the human's screen. Proposals are shown one at a time, so a stale one blocks propose_operation until it is gone - and the person may be away and unable to dismiss it. Pass the exact operation_id you proposed; any other id is refused, so you cannot clear a different proposal by mistake. **Nothing is written and nothing runs**; the question simply disappears from their screen and a line appears in the band saying you withdrew it. Then you may propose the next one."
+    )]
+    pub async fn withdraw_proposal(
+        &self,
+        Parameters(request): Parameters<WithdrawProposal>,
+    ) -> Result<String, ErrorData> {
+        self.engine()?
+            .withdraw_proposal(Actor::Ai, &request.operation_id)
+            .await
+            .map_err(refuse)?;
+        Ok(format!(
+            "`{}` を取り下げました。人の画面から問いが消え、帯に 1 行残りました。\n\
+             **何も書いていませんし、何も走っていません。**次の提案を出せます。",
+            request.operation_id
+        ))
+    }
+
     #[tool(
         description = "Run one of the state-changing operations the human listed in \
                        operations.toml, by id. **You cannot pass a command** - only an id, \
@@ -1459,6 +1478,14 @@ pub struct ProposeOperation {
     pub description: String,
     /// 1 時間あたりの上限。**1 以上**（上限の無い操作は登録できません）。
     pub max_per_hour: u32,
+}
+
+/// `withdraw_proposal` の引数。
+#[derive(Debug, Deserialize, rmcp::schemars::JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct WithdrawProposal {
+    /// 取り下げる提案の id。**`propose_operation` で出したものと同じ文字列。**
+    pub operation_id: String,
 }
 
 /// `show_view` の引数。

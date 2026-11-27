@@ -328,7 +328,8 @@ impl fmt::Display for EngineError {
                 f,
                 "the proposal `{id}` is still waiting for the person's answer on screen. \
                  Only one proposal is shown at a time - wait until they register or dismiss it \
-                 (pending_status shows it), then propose the next one"
+                 (pending_status shows it), then propose the next one. \
+                 If you no longer need `{id}`, withdraw it with withdraw_proposal"
             ),
             EngineError::Ssh(error) => write!(f, "{error}"),
             EngineError::Local(detail) => write!(f, "手元のファイルを扱えません: {detail}"),

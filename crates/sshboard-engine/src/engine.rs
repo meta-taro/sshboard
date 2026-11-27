@@ -2319,6 +2319,44 @@ impl Engine {
         self.operation_proposal.send_replace(None);
     }
 
+    /// **AI が自分の提案を取り下げる**（2026-11-27・別の席からの要望）。何も書きません。
+    ///
+    /// 提案は 1 件ずつです。要らなくなった提案が残ると、**人が画面で消すまで
+    /// 次を出せず**、人が出先だと作業が止まりました。取り下げは人に問う範囲を
+    /// **減らすだけ**なので、人の確認は要りません。
+    ///
+    /// **名指しした id だけを下げます。**待っているものと違えば断ります ——
+    /// 別の提案を巻き添えにしないため。**帯に出します**（人の画面から問いが
+    /// 消えた理由を、人が読めるように）。
+    pub async fn withdraw_proposal(&self, actor: Actor, id: &str) -> Result<(), EngineError> {
+        let waiting = self
+            .operation_proposal
+            .borrow()
+            .as_ref()
+            .map(|held| held.id.clone());
+        if waiting.as_deref() != Some(id) {
+            return Err(EngineError::BadArgument(match waiting {
+                Some(held) => format!(
+                    "`{id}` is not waiting. The proposal on screen is `{held}` - withdraw that id"
+                ),
+                None => format!("`{id}` is not waiting. No proposal is on screen"),
+            }));
+        }
+
+        let told = self
+            .show(
+                actor,
+                &format!("withdraw_proposal `{id}` — 提案を取り下げました"),
+            )
+            .await;
+        if let Err(error) = told {
+            self.diag
+                .warn(Stage::Exec, None, format!("帯へ出せませんでした: {error}"));
+        }
+        self.operation_proposal.send_replace(None);
+        Ok(())
+    }
+
     pub fn operation_request(&self) -> Option<OperationAsk> {
         self.operation_request.borrow().clone()
     }

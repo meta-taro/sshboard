@@ -1042,3 +1042,77 @@ async fn an_operation_that_needs_a_password_is_never_allowed_from_now_on() {
     assert!(!asked.needs_secret);
     // パスワードの要る問いに対する恒久許可は、実行体の通し試験（live.rs）で見る。
 }
+
+// --- AI が自分の提案を取り下げる（2026-11-27・別の席からの要望）---------------
+//
+// 提案は 1 件ずつしか出せません。要らなくなった提案が残ると、
+// **人が画面で消すまで次を何も出せず**、人が出先だと作業が止まりました。
+// 取り下げは人に問う範囲を**減らすだけ**なので、AI に任せます。
+
+fn waiting(id: &str) -> OperationProposal {
+    OperationProposal {
+        id: id.into(),
+        run: "sudo systemctl reload httpd".into(),
+        description: "読み直させる".into(),
+        max_per_hour: 2,
+    }
+}
+
+#[tokio::test]
+async fn withdrawing_the_waiting_proposal_lets_the_next_one_through() {
+    let dir = tempfile::tempdir().expect("一時ディレクトリ");
+    let engine = engine_in(&dir);
+    engine
+        .propose_operation(Actor::Ai, waiting("old-one"))
+        .await
+        .expect("1 件目");
+    assert!(
+        engine
+            .propose_operation(Actor::Ai, waiting("new-one"))
+            .await
+            .is_err(),
+        "前提: 1 件ずつのはず"
+    );
+
+    engine
+        .withdraw_proposal(Actor::Ai, "old-one")
+        .await
+        .expect("取り下げられない");
+
+    assert!(engine.operation_proposal().is_none(), "提案が残っている");
+    assert!(
+        !dir.path().join("operations.toml").exists(),
+        "**取り下げたのにファイルが出来ている**"
+    );
+    engine
+        .propose_operation(Actor::Ai, waiting("new-one"))
+        .await
+        .expect("取り下げたのに次が出せない");
+}
+
+#[tokio::test]
+async fn withdrawing_an_id_that_is_not_waiting_leaves_the_question_alone() {
+    // **名指しした id だけを下げる。**別の提案を巻き添えにしない。
+    let dir = tempfile::tempdir().expect("一時ディレクトリ");
+    let engine = engine_in(&dir);
+    assert!(
+        engine
+            .withdraw_proposal(Actor::Ai, "nothing")
+            .await
+            .is_err(),
+        "何も無いのに取り下げたことになっている"
+    );
+
+    engine
+        .propose_operation(Actor::Ai, waiting("kept"))
+        .await
+        .expect("提案");
+    assert!(
+        engine.withdraw_proposal(Actor::Ai, "other").await.is_err(),
+        "違う id で下げられた"
+    );
+    assert_eq!(
+        engine.operation_proposal().map(|held| held.id),
+        Some("kept".to_string())
+    );
+}
