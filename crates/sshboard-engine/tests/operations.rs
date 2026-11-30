@@ -1116,3 +1116,46 @@ async fn withdrawing_an_id_that_is_not_waiting_leaves_the_question_alone() {
         Some("kept".to_string())
     );
 }
+
+// --- AI が自分の「走らせてよいか」も取り下げる（2026-11-30・別の席からの要望）---
+//
+// 問いが残っていると、人が出先で［断る］を押せないあいだ画面に残り続けます。
+// 案（propose_operation）と同じ口で、**AI が出した問いだけ**を下げます。
+
+#[tokio::test]
+async fn withdrawing_a_run_request_takes_the_question_off_the_screen() {
+    let dir = tempfile::tempdir().expect("一時ディレクトリ");
+    allow(&dir);
+    let engine = engine_in(&dir);
+    let _ = engine.run_operation(Actor::Ai, "reload-httpd").await;
+    assert!(engine.operation_request().is_some(), "前提: 問いが出ている");
+
+    engine
+        .withdraw_proposal(Actor::Ai, "reload-httpd")
+        .await
+        .expect("取り下げられない");
+
+    assert!(engine.operation_request().is_none(), "問いが残っている");
+    // **下げたのは問いだけ。**許可に化けていないこと。
+    assert!(
+        matches!(
+            engine.run_operation(Actor::Ai, "reload-httpd").await,
+            Err(EngineError::OperationApprovalNeeded { .. })
+        ),
+        "**取り下げが許可に化けている**"
+    );
+}
+
+#[tokio::test]
+async fn withdrawing_another_id_leaves_the_run_request_alone() {
+    let dir = tempfile::tempdir().expect("一時ディレクトリ");
+    allow(&dir);
+    let engine = engine_in(&dir);
+    let _ = engine.run_operation(Actor::Ai, "reload-httpd").await;
+
+    assert!(engine.withdraw_proposal(Actor::Ai, "other").await.is_err());
+    assert_eq!(
+        engine.operation_request().map(|asked| asked.id),
+        Some("reload-httpd".to_string())
+    );
+}

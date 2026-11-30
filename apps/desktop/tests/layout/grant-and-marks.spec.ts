@@ -104,3 +104,53 @@ test.describe('印の色（端末の面）', () => {
 		expect(cut, '色の棒のせいで名前が切れた').toBe(false);
 	});
 });
+
+/**
+ * **色の棒の幅は、名前の長さで変わらない**（2026-11-30・実機の写真）。
+ *
+ * 名前の長さで棒が伸び縮みし、名前の書き出しが行ごとにずれて「がたがたに見える」と言われた。
+ * 名前に掛けたつもりの `flex: 1` が、色の付いた行では先頭の棒に掛かっていたため。
+ * **棒は全部同じ大きさで、名前は全部同じ所から始まる**ことを測ります。
+ */
+test('lines up every coloured connection: same bar, names start at the same x', async ({
+	page
+}) => {
+	await fakeTauri(page, {
+		session_status: {
+			open: [
+				{ ...opened('a', 'ab 1'), color: 'red' },
+				{ ...opened('b', 'a much longer name 2'), color: 'green', tag: 'tag' },
+				{ ...opened('c', 'mid name 3'), color: 'blue', tag: 'a longer tag' },
+				// **印の無い行も、名前は同じ所から始まる**（並びに 1 件でも印があるとき）。
+				opened('d', 'plain 4')
+			],
+			active: 'a'
+		},
+		console_holder: { holder: null, connection: null },
+		console_list: [],
+		connections_list: []
+	});
+	await page.setViewportSize({ width: 1100, height: 700 });
+	await page.goto('/');
+	await page.getByRole('button', { name: /端末|Console/, exact: false }).first().click();
+	const picks = page.locator('.rail.vertical .pick');
+	await expect(picks).toHaveCount(4);
+	const whoLefts = await picks.evaluateAll((all) =>
+		all.map((pick) => Math.round(pick.querySelector('.who')!.getBoundingClientRect().left))
+	);
+	expect(new Set(whoLefts).size, `名前の書き出しがずれている: ${whoLefts}`).toBe(1);
+	const rows = await picks.evaluateAll((all) =>
+		all.filter((pick) => pick.querySelector('.mark-bar')).map((pick) => {
+			const bar = pick.querySelector('.mark-bar')!.getBoundingClientRect();
+			const who = pick.querySelector('.who')!.getBoundingClientRect();
+			return { barW: Math.round(bar.width), barH: Math.round(bar.height), whoLeft: Math.round(who.left) };
+		})
+	);
+	const first = rows[0];
+	for (const row of rows) {
+		expect(row.barW, '色の棒の幅が行ごとに違う').toBe(first.barW);
+		expect(row.barH, '色の棒の高さが行ごとに違う').toBe(first.barH);
+		expect(row.whoLeft, '名前の書き出しが行ごとにずれている').toBe(first.whoLeft);
+	}
+	expect(first.barW, '色の棒が大きすぎる（名前の場所を食っている）').toBeLessThanOrEqual(12);
+});

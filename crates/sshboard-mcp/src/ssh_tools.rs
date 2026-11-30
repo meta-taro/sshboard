@@ -226,9 +226,9 @@ impl SshboardMcp {
         ))
     }
 
-    /// **AI が自分の提案を取り下げる**（2026-11-27）。人に問う範囲を減らすだけ。
+    /// **AI が自分の提案・承認の問いを取り下げる**（2026-11-27・11-30 に承認の問いも）。人に問う範囲を減らすだけ。
     #[tool(
-        description = "Withdraw your own operation proposal that is still waiting on the human's screen. Proposals are shown one at a time, so a stale one blocks propose_operation until it is gone - and the person may be away and unable to dismiss it. Pass the exact operation_id you proposed; any other id is refused, so you cannot clear a different proposal by mistake. **Nothing is written and nothing runs**; the question simply disappears from their screen and a line appears in the band saying you withdrew it. Then you may propose the next one."
+        description = "Withdraw your own question that is still waiting on the human's screen: an operation proposal from propose_operation, or a \"may I run this?\" approval that run_operation raised. Proposals are shown one at a time, so a stale one blocks propose_operation until it is gone - and the person may be away and unable to answer either kind. Pass the exact operation_id you proposed or asked to run; only questions you raised can be withdrawn (a question the person raised by pressing run themselves is theirs). Any other id is refused, so you cannot clear a different question by mistake. Withdrawing an approval request does not approve it - calling run_operation again asks again. any other id is refused, so you cannot clear a different proposal by mistake. **Nothing is written and nothing runs**; the question simply disappears from their screen and a line appears in the band saying you withdrew it. Then you may propose the next one."
     )]
     pub async fn withdraw_proposal(
         &self,
@@ -1484,7 +1484,7 @@ pub struct ProposeOperation {
 #[derive(Debug, Deserialize, rmcp::schemars::JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct WithdrawProposal {
-    /// 取り下げる提案の id。**`propose_operation` で出したものと同じ文字列。**
+    /// 取り下げる問いの id。**`propose_operation` で出した id、または `run_operation` に渡した id。**
     pub operation_id: String,
 }
 

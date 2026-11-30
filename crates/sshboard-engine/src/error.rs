@@ -317,7 +317,8 @@ impl fmt::Display for EngineError {
                 f,
                 "人の画面で、操作 {id} を接続 {connection} で走らせてよいか尋ねています（{}）。\
                  **呼び直して確かめないでください** —— `await_answer` で待ち、\
-                 `operation` が答えられたら `run_operation` を 1 回だけ呼び直してください",
+                 `operation` が答えられたら `run_operation` を 1 回だけ呼び直してください。\
+                 要らなくなったら `withdraw_proposal` に同じ id を渡して取り下げてください",
                 if *needs_secret {
                     "パスワードの欄を出しています。人がその場で入れます"
                 } else {

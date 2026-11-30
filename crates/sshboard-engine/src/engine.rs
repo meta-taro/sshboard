@@ -147,6 +147,12 @@ pub struct OperationAsk {
     /// 操作は「いま宛先の接続」で走ります。2 本開いていると、人は**どちらで**
     /// 許すのかが分からず、診断からも割れませんでした。
     pub connection: String,
+    /// **誰が走らせようとして立った問いか**（2026-11-30）。
+    ///
+    /// AI が取り下げてよいのは、自分が立てた問いだけです。人が自分で押して
+    /// パスワード待ちになっている問いを、AI が消してはいけません。画面へは出しません。
+    #[serde(skip)]
+    pub asked_by: Actor,
 }
 
 /// **「今後も許可」**（D47 の 4 を改めた・2026-10-26）。**操作 id × 接続**ごと。
@@ -2328,18 +2334,33 @@ impl Engine {
     /// **名指しした id だけを下げます。**待っているものと違えば断ります ——
     /// 別の提案を巻き添えにしないため。**帯に出します**（人の画面から問いが
     /// 消えた理由を、人が読めるように）。
+    ///
+    /// **「走らせてよいか」の問いも同じ口で下げます**（2026-11-30）。`run_operation` で
+    /// 立てた問いが残ると、人が出先で答えられないあいだ画面に残り続けたため。
+    /// 下げてよいのは **AI が立てた問いだけ**です（人の押した問いは人のもの）。
     pub async fn withdraw_proposal(&self, actor: Actor, id: &str) -> Result<(), EngineError> {
-        let waiting = self
+        let proposal = self
             .operation_proposal
             .borrow()
             .as_ref()
             .map(|held| held.id.clone());
-        if waiting.as_deref() != Some(id) {
-            return Err(EngineError::BadArgument(match waiting {
-                Some(held) => format!(
-                    "`{id}` is not waiting. The proposal on screen is `{held}` - withdraw that id"
-                ),
-                None => format!("`{id}` is not waiting. No proposal is on screen"),
+        let request = self
+            .operation_request
+            .borrow()
+            .as_ref()
+            .filter(|asked| asked.asked_by == actor)
+            .map(|asked| asked.id.clone());
+        let is_proposal = proposal.as_deref() == Some(id);
+        let is_request = request.as_deref() == Some(id);
+        if !is_proposal && !is_request {
+            let waiting: Vec<String> = proposal.into_iter().chain(request).collect();
+            return Err(EngineError::BadArgument(if waiting.is_empty() {
+                format!("`{id}` is not waiting. Nothing you asked is on screen")
+            } else {
+                format!(
+                    "`{id}` is not waiting. What you asked that is on screen: `{}` - withdraw that id",
+                    waiting.join("`, `")
+                )
             }));
         }
 
@@ -2353,7 +2374,12 @@ impl Engine {
             self.diag
                 .warn(Stage::Exec, None, format!("帯へ出せませんでした: {error}"));
         }
-        self.operation_proposal.send_replace(None);
+        if is_proposal {
+            self.operation_proposal.send_replace(None);
+        }
+        if is_request {
+            self.operation_request.send_replace(None);
+        }
         Ok(())
     }
 
@@ -2770,6 +2796,7 @@ impl Engine {
                 runs: raised.command.clone(),
                 needs_secret: secret_missing,
                 connection: on.clone(),
+                asked_by: actor,
             }));
             self.diag.info(
                 Stage::Exec,

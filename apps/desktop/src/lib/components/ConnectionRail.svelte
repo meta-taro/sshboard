@@ -58,6 +58,9 @@
 	 * `{roots}` が末尾に在ることは `messages.test.ts` が見張っています ——
 	 * 崩れたら「AI が書けるのは:」のような尻切れが出ます。
 	 */
+	/** 1 件でも印があれば、印の無い行にも同じ幅の空きを置く（縦の列で名前の書き出しを揃える）。 */
+	const anyMarked = $derived(items.some((item) => item.color));
+
 	function fenceHead(): string {
 		return i18n.t('files.scope.some', { roots: '' }).replace(/[\s:：,，]+$/u, '');
 	}
@@ -79,7 +82,9 @@
 					**印の色**（2026-11-16）。接続を選ぶ枠・ファイルの面と同じ出し方です。
 					色だけに頼らないよう、札（タグ）も並べて出します。
 				-->
-				{#if item.color}<span class="mark-bar" aria-hidden="true"></span>{/if}
+				{#if item.color}<span class="mark-bar" aria-hidden="true"></span
+					>{:else if layout === 'rail' && anyMarked}<span class="mark-gap" aria-hidden="true"
+					></span>{/if}
 				<!-- **接続先は伏せられる所**（D26 / 禁止事項 4）。 -->
 				<span class="who" data-secret>{item.name}</span>
 				{#if item.tag}<span class="tag" data-secret>{item.tag}</span>{/if}
@@ -174,7 +179,7 @@
 	}
 
 	.rail.vertical .pick {
-		justify-content: space-between;
+		justify-content: flex-start;
 		border-radius: 12px;
 		padding: 10px;
 		gap: 8px;
@@ -302,12 +307,30 @@
 		color: var(--fg-dim);
 		line-height: 1.5;
 	}
-	/* 名前は 1 行で切る。**折れて 2 段になると、札と重なって読めません**（写真で判明）。 */
-	.rail.vertical .pick > span:first-child {
-		flex: 1 1 auto;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
+	/*
+	 * **縦の列の印は、決まった大きさの点**（2026-11-30・実機の写真）。
+	 *
+	 * 以前は `.pick > span:first-child` に `flex: 1` を掛けていました。名前のつもりでしたが、
+	 * 色の付いた行では**先頭が色の棒**なので、棒が名前の長さに応じて伸び縮みし、
+	 * 名前の書き出しが行ごとにずれて「がたがたに見える」と言われました。
+	 * 伸びるのは `.who` だけ（上で指定）。印は伸び縮みさせません。
+	 */
+	.rail.vertical .mark-bar {
+		width: 10px;
+		height: 10px;
+		border-radius: 3px;
+		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+	}
+
+	.mark-gap {
+		flex: none;
+		width: 10px;
+		height: 10px;
+	}
+
+	/* 札は右に寄せて、名前の邪魔をしない。 */
+	.rail.vertical .tag {
+		margin-left: auto;
 	}
 
 	.rail.vertical .pick.active {

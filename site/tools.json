@@ -145,7 +145,7 @@
     },
     {
      "name": "withdraw_proposal",
-     "line": "Withdraw your own operation proposal that is still waiting on the human's screen."
+     "line": "Withdraw your own question that is still waiting on the human's screen: an operation proposal from propose_operation, or a \"may I run this?\" approval that run_o…"
     }
    ]
   },
