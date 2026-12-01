@@ -529,9 +529,37 @@ input[type='checkbox']:disabled {
  * **ブラウザの既定（高さ 18px・字 11px 前後）のまま**でした。
  * 3 つの窓（操作・端末・ホスト鍵）で同じ形にするため、ここに 1 か所で書きます。
  */
+/*
+ * **窓は画面に収め、答える釦はいつも見える所に置く**（2026-12-01・Windows 実機の報告）。
+ *
+ * 1 行 500 字ほどのコマンドで窓が画面の下へはみ出し、［許可］が見えず押せませんでした。
+ * 窓の高さは画面までにし、はみ出す分は窓の中でスクロールします。長いコマンドの欄は
+ * それ自体でスクロールし、釦の段は窓の底に貼り付けます。
+ */
+.consent {
+	max-height: calc(100dvh - 3rem);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.consent .runs {
+	max-height: 10.5em;
+	overflow-y: auto;
+}
+
 .consent .actions {
 	gap: 0.6rem;
 	margin-top: 1.1rem;
+	/*
+	 * 底は窓の縁まで塗る（3 つの窓の余白 1.1rem ぶん下げる）。
+	 * 塗らないと、スクロールした本文が釦の下の隙間から覗きます。
+	 */
+	position: sticky;
+	bottom: -1.1rem;
+	margin-bottom: -1.1rem;
+	padding: 0.75rem 0 1.1rem;
+	background: var(--surface);
+	box-shadow: 0 -1px 0 var(--hairline);
 }
 
 .consent .actions button {
