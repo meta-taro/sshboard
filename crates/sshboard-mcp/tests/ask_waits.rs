@@ -1,0 +1,66 @@
+//! **頼む口は、人が押すまでその場で待つ**（2026-12-02・オーナーの指摘）。
+//!
+//! > 「許可してください」と言ったきり、ぼーっと止まる。
+//! > 勝手に気づいて進んでくれないとタイムロス。
+//!
+//! 待つ中身は engine 側で確かめています（`sshboard-engine/tests/ask_and_wait.rs`）。
+//! ここで見るのは、**MCP の頼む口がその待つ道を通ること**と、
+//! **説明文が「許可されたら呼び直して」と AI に言わなくなったこと**です ——
+//! 説明が古いままだと、AI は待ち終わった呼びをもう一度投げ、人にもう一度尋ねます。
+
+use std::fs;
+use std::path::Path;
+
+fn source() -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ssh_tools.rs");
+    fs::read_to_string(&path).expect("ssh_tools.rs を読めません")
+}
+
+/// 道具 1 本の本体を切り出す（4 字下げの `}` で終わる）。
+fn body_of(text: &str, name: &str) -> String {
+    let at = text
+        .find(&format!("pub async fn {name}("))
+        .unwrap_or_else(|| panic!("{name} が見つかりません"));
+    let end = text[at..]
+        .find("\n    }\n")
+        .map(|found| at + found)
+        .unwrap_or(text.len());
+    text[at..end].to_owned()
+}
+
+/// 道具 1 本の説明文（`#[tool(` から本体の手前まで）。
+fn description_of(text: &str, name: &str) -> String {
+    let at = text
+        .find(&format!("pub async fn {name}("))
+        .unwrap_or_else(|| panic!("{name} が見つかりません"));
+    let start = text[..at].rfind("#[tool(").expect("説明が見つかりません");
+    text[start..at].to_owned()
+}
+
+#[test]
+fn run_operation_waits_for_the_person_in_the_same_call() {
+    let body = body_of(&source(), "run_operation");
+    assert!(body.contains("run_operation_asking("), "{body}");
+}
+
+#[test]
+fn console_open_waits_for_the_person_in_the_same_call() {
+    let body = body_of(&source(), "console_open");
+    assert!(body.contains("console_asking("), "{body}");
+}
+
+#[test]
+fn the_descriptions_no_longer_tell_the_ai_to_call_again_after_approval() {
+    let text = source();
+    for name in ["run_operation", "console_open"] {
+        let said = description_of(&text, name);
+        assert!(
+            !said.contains("call it again once they have allowed it"),
+            "{name} の説明が、まだ「許可されたら呼び直して」と言っている"
+        );
+        assert!(
+            said.contains("waits"),
+            "{name} の説明が、その場で待つことを言っていない"
+        );
+    }
+}

@@ -26,6 +26,12 @@ const MAX_BYTES: usize = 8 * 1024 * 1024;
 const DEFAULT_DIAGNOSTICS: usize = 40;
 const MAX_DIAGNOSTICS: usize = 200;
 
+/// **頼む口が、人の答えをその場で待つ長さ**（2026-12-02）。
+///
+/// `await_answer` の上限と同じ 5 分。人が席を外していても、黙って固まりきらずに返ります
+/// （問いは画面に残るので、人はあとからでも押せます）。
+const ASK_WAIT: std::time::Duration = std::time::Duration::from_secs(300);
+
 /// 断り方を MCP の形へ。**接続先を混ぜない**（PRD §8）。
 /// **クライアントが取り消したら、待つのをやめる**（Issue #31 の③）。
 ///
@@ -248,10 +254,14 @@ impl SshboardMcp {
     #[tool(
         description = "Run one of the state-changing operations the human listed in \
                        operations.toml, by id. **You cannot pass a command** - only an id, \
-                       and only ids that are already in that file. The first call refuses \
-                       with \"approval needed\" and puts the exact command on the human's \
-                       screen for them to allow or refuse; call it again once they have \
-                       allowed it. **One approval runs it once** - unless the person chose \
+                       and only ids that are already in that file. If it needs approval, \
+                       it puts the exact command on the human's screen and **waits right \
+                       there (up to 5 minutes) until they press a button** - when they allow \
+                       it, this same call goes on and returns the result, so do not call it \
+                       again; when they refuse, it says so, and you must not ask again unless \
+                       they tell you to. Only if nobody answers in time does it return \
+                       \"approval needed\" with the question still on screen - then wait with \
+                       await_answer rather than stopping. **One approval runs it once** - unless the person chose \
                        \"allow until I take it away\" for that operation on that connection, \
                        in which case it runs without asking until they take it away (also for \
                        sudo operations: the password typed once is remembered in memory for that \
@@ -285,7 +295,13 @@ impl SshboardMcp {
             &ct,
             engine.on(&request.connection_id, async {
                 engine
-                    .run_operation_with(Actor::Ai, &request.operation_id, request.file.as_deref())
+                    // **尋ねたら、人が押すまでその場で待つ**（2026-12-02）。押されたらそのまま走る。
+                    .run_operation_asking(
+                        Actor::Ai,
+                        &request.operation_id,
+                        request.file.as_deref(),
+                        ASK_WAIT,
+                    )
                     .await
                     .map_err(refuse)
             }),
@@ -1537,10 +1553,13 @@ impl SshboardMcp {
     /// 端末を握る（D29）。
     #[tool(
         description = "Ask the person at the screen for the interactive console on the connected \
-                       server. **They must allow it before you get it.** The first call refuses \
-                       with \"approval needed\" and puts the question in front of them; call it \
-                       again once they have allowed it. Do not treat that refusal as a fault, and \
-                       do not call it in a loop - one request is already showing on their screen. \
+                       server. **They must allow it before you get it.** If it needs approval, \
+                       it puts the question in front of them and **waits right there (up to 5 \
+                       minutes) until they press a button** - when they allow it, this same call \
+                       opens the console, so do not call it again; when they refuse, it says so, \
+                       and you must not ask again unless they tell you to. Only if nobody answers \
+                       in time does it return \"approval needed\" with the question still on \
+                       screen - then wait with await_answer rather than stopping. \
                        sshboard shares one console between you and them, and only one side may \
                        type at a time - while you hold it, their typing is locked, and they see \
                        on screen that you are holding it. They can take it back at any moment, \
@@ -1561,9 +1580,12 @@ impl SshboardMcp {
             .console_where(request.connection_id.as_deref())
             .await
             .ok_or_else(|| refuse(sshboard_engine::EngineError::NotConnected))?;
+        // **尋ねたら、人が押すまでその場で待つ**（2026-12-02）。押されたらそのまま握る。
         let opened = until_cancelled(&ct, async {
             engine
-                .console_open(Actor::Ai, Some(&on), cols, rows)
+                .console_asking(ASK_WAIT, || {
+                    engine.console_open(Actor::Ai, Some(&on), cols, rows)
+                })
                 .await
                 .map_err(refuse)
         })

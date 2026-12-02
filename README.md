@@ -312,8 +312,9 @@ More in [`docs/operations.example.toml`](docs/operations.example.toml).
 
 1. **It is in the list a person wrote.** Unknown ids are refused, and the refusal is recorded
 2. **It is under the hourly ceiling**
-3. **A person approves it on screen.** The agent's first call is always refused, and the
-   window shows **what would actually run**
+3. **A person approves it on screen.** The window shows **what would actually run**, and
+   the agent's call **waits there (up to five minutes) until they press a button** — allowed,
+   it runs in that same call; refused, the agent is told so and does not ask again
 4. **You choose how long it lasts.** **[Allow until I take it away]** (the default
    button) stops asking for that operation on that connection — take it back from the
    menu, and **[Stop AI] takes every one of them back.** **[Allow once]** is one run

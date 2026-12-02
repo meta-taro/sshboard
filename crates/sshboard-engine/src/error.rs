@@ -147,6 +147,12 @@ pub enum EngineError {
         connection: String,
         needs_secret: bool,
     },
+    /// **人が画面で操作を断った**（2026-12-02）。尋ねて待っているあいだに答えが出た。
+    ///
+    /// 断られたあとに問い直すと、人は同じ問いに何度も答えることになります。
+    OperationRefused { id: String },
+    /// **人が画面で端末を渡さなかった**（2026-12-02）。尋ねて待っているあいだに答えが出た。
+    ConsoleRefused,
     /// SSH 側の失敗。ホスト鍵の不一致もここに入る。
     Ssh(sshboard_ssh::SshError),
     /// ローカルのファイルが読めない・書けない。
@@ -331,6 +337,18 @@ impl fmt::Display for EngineError {
                  Only one proposal is shown at a time - wait until they register or dismiss it \
                  (pending_status shows it), then propose the next one. \
                  If you no longer need `{id}`, withdraw it with withdraw_proposal"
+            ),
+            EngineError::OperationRefused { id } => write!(
+                f,
+                "人の画面で、操作 {id} は断られました（または問いが取り下げられました）。\
+                 **走っていません。**もう一度尋ねないでください —— \
+                 人が走らせてよいと言ったときだけ、`run_operation` を呼び直してください"
+            ),
+            EngineError::ConsoleRefused => write!(
+                f,
+                "人の画面で、端末は渡されませんでした（または問いが取り下げられました）。\
+                 **もう一度尋ねないでください** —— \
+                 人が使ってよいと言ったときだけ、`console_open` を呼び直してください"
             ),
             EngineError::Ssh(error) => write!(f, "{error}"),
             EngineError::Local(detail) => write!(f, "手元のファイルを扱えません: {detail}"),

@@ -28,6 +28,9 @@ use crate::error::EngineError;
 use crate::open::{Opened, WriteAccess};
 use crate::transfers::{Direction, Outcome, Transfer, Transfers};
 
+/// 尋ねたら、人が押すまでその場で待つ（2026-12-02）。
+mod asking;
+
 /// OS ストアの区分名。**接続一覧には参照名しか置かない**（D11）。
 const KEYRING_SERVICE: &str = "sshboard";
 
