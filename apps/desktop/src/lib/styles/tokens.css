@@ -586,6 +586,17 @@ input[type='checkbox']:disabled {
 	font-weight: 700;
 }
 
+/*
+ * **主の釦は、ホバーしても地を替えない**（2026-12-02）。
+ *
+ * 上のホバーの規則（`:hover:not(:disabled)`）の方が強く効き、主の釦の地だけが
+ * 淡い色に替わって、字が背景に溶けていました。地は主の色のまま、少し沈めて応えます。
+ */
+.consent .actions button.cta:hover:not(:disabled) {
+	background: var(--accent);
+	filter: brightness(0.92);
+}
+
 .consent .actions button:disabled {
 	cursor: default;
 	opacity: 0.55;
