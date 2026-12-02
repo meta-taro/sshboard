@@ -45,6 +45,10 @@ pub const FLAG: &str = "--mcp-stdio-proxy";
 const NOT_RUNNING: &str =
     "sshboard を起動しようとしましたが、30 秒待っても繋がりませんでした。アプリが開いているか確かめてください。";
 
+/// 呼びの返事が届かなかったときに返す文面。**走ったかどうかは、ここからは分かりません。**
+const NO_REPLY: &str = "sshboard から返事が届きませんでした（呼びは途中で切れています）。\
+     走ったかどうかは分からないので、もう一度呼ぶ前に read_stream で確かめてください。人の答えを待つ呼びだったなら await_answer で待ってください。";
+
 /// **本体が居なければ、こちらで起こす**（2026-11-16・複数の席から）。
 ///
 /// 「アプリを起動してから」と返すと、**人がアプリを開いて MCP を繋ぎ直す**手間が
@@ -492,7 +496,14 @@ async fn exchange(
         } else {
             vec![body.trim().to_string()]
         };
-        return Some(lines.into_iter().filter(|line| !line.is_empty()).collect());
+        let lines: Vec<String> = lines.into_iter().filter(|line| !line.is_empty()).collect();
+        // **呼びなのに、返事が 1 行も無い。**素通しすると、相手は自分の上限まで黙って待ちます
+        // （実運用・2026-12-02。本体の会期が畳まれ、200 で中身の無い流れが来た）。
+        if lines.is_empty() && id.is_some() {
+            eprintln!("[sshboard] 返事が届きませんでした（{status}・中身なし）");
+            return error_response(id, NO_REPLY).map(|line| vec![line]);
+        }
+        return Some(lines);
     }
 }
 
@@ -1115,6 +1126,82 @@ mod session_tests {
         assert!(
             parsed.get("error").is_some(),
             "失敗を失敗として返していない: {answered:?}"
+        );
+    }
+
+    /// 本体のまね: **何を聞かれても、200 で中身の無い流れを返す。**
+    ///
+    /// 実運用（2026-12-02）で起きた形です。呼びが走っている最中に本体の会期が
+    /// 畳まれると、本体は `data: ` だけの流れを 200 で返します。
+    fn empty_stream_server() -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("口を開けない");
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut length = 0usize;
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                        break;
+                    }
+                    if let Some(rest) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = rest.trim().parse().unwrap_or(0);
+                    }
+                    if line == "\r\n" || line == "\n" {
+                        break;
+                    }
+                }
+                let mut body = vec![0u8; length];
+                let _ = reader.read_exact(&mut body);
+                let text = "data: \n\n";
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
+                    text.len()
+                );
+                let _ = stream.write_all(reply.as_bytes());
+                let _ = stream.flush();
+            }
+        });
+        format!("http://127.0.0.1:{port}/mcp")
+    }
+
+    #[test]
+    fn a_call_whose_reply_never_came_is_still_answered() {
+        // **呼びには必ず答える。**中身の無い流れを素通しすると、相手（Claude Code）は
+        // 自分の上限（1800 秒）まで黙って待ちます —— 実運用で起きました。
+        let url = empty_stream_server();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let answered = runtime.block_on(async {
+            let client = reqwest::Client::builder().build().expect("client");
+            let session = std::sync::Mutex::new(Some("live".to_string()));
+            let hello = std::sync::Mutex::new(None::<String>);
+            super::exchange(
+                &client,
+                &url,
+                "test",
+                &session,
+                &hello,
+                r#"{"jsonrpc":"2.0","id":11,"method":"tools/call"}"#.to_string(),
+            )
+            .await
+        });
+
+        let answered = answered.unwrap_or_default();
+        let parsed: serde_json::Value = serde_json::from_str(
+            answered
+                .first()
+                .expect("**返事が 1 つも無い（相手は待ち続ける）**"),
+        )
+        .expect("**返事が JSON-RPC になっていない**");
+        assert_eq!(parsed["id"], 11, "別の呼びの返事になっている: {answered:?}");
+        assert!(
+            parsed.get("error").is_some(),
+            "届かなかったことを失敗として返していない: {answered:?}"
         );
     }
 }

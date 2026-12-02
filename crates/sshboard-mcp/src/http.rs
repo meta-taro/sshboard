@@ -130,7 +130,7 @@ pub async fn serve(parts: ServeParts) -> std::io::Result<McpEndpoint> {
                 }
                 Ok(server)
             },
-            Default::default(),
+            Arc::new(sessions()),
             config,
         );
 
@@ -158,6 +158,24 @@ pub async fn serve(parts: ServeParts) -> std::io::Result<McpEndpoint> {
         token,
         cancel,
     })
+}
+
+/// 会期を「何も来ない」で畳むまでの長さ。
+///
+/// **呼びが走っている最中も「何も来ない」と数えます**（rmcp の会期は、行き来だけを見ます）。
+/// 既定の 300 秒のままだと、**人の［許可］を 5 分待つ `run_operation` の返事が、
+/// 畳まれた会期へ落ちて誰にも届きません**でした（2026-12-02・実運用。
+/// Claude Code の側は 1800 秒の上限まで黙って待ち続けた）。
+///
+/// **呼び 1 本がかかりうる長さより、ずっと長くします。**
+/// 使われなくなった会期を畳む役目は残します（外の席が落ちても溜まり続けない）。
+/// 畳まれても困りません —— 中継（stdio_proxy）が名乗り直して張り直します。
+pub const SESSION_IDLE_LIMIT: Duration = Duration::from_secs(24 * 60 * 60);
+
+fn sessions() -> LocalSessionManager {
+    let mut sessions = LocalSessionManager::default();
+    sessions.session_config.keep_alive = Some(SESSION_IDLE_LIMIT);
+    sessions
 }
 
 /// 合言葉が合っていなければ、**何もせず 401**（D23）。
