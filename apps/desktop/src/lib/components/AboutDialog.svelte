@@ -192,4 +192,31 @@
 		gap: 0.4rem;
 	}
 
+	/*
+	 * **釦の形を、ほかの窓と揃える**（2026-12-04・オーナーの指摘）。
+	 * ここだけ付け忘れていて、ブラウザの既定（高さ 21px）のまま小さく出ていました。
+	 */
+	button {
+		display: inline-flex;
+		align-items: center;
+		height: var(--control-h);
+		padding: 0 12px;
+		border: 0;
+		border-radius: var(--r-pill);
+		background: var(--shell-bg);
+		box-shadow: inset 0 0 0 1px var(--hairline-strong);
+		color: var(--fg);
+		font: inherit;
+		font-size: var(--text-control);
+		white-space: nowrap;
+		cursor: pointer;
+	}
+
+	button.cta {
+		background: var(--accent-soft);
+		color: var(--accent);
+		box-shadow: inset 0 0 0 1px var(--accent);
+		font-weight: 600;
+	}
+
 </style>
