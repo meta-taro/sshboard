@@ -84,6 +84,11 @@ pub struct Operation {
     pub description: String,
     /// 1 時間あたりの上限。**暴走しても、ここで止まります。**
     pub max_per_hour: u32,
+    /// **出先の 6 桁で許可してよいか**（2026-12-04）。**既定は false** ——
+    /// 書かなければ、いままでどおり画面の前でしか許可できません。
+    /// 選ぶのは人です（この行を書けるのは人だけ。AI はこのファイルを書けません）。
+    #[serde(default)]
+    pub remote: bool,
 }
 
 impl Operation {

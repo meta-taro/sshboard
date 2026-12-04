@@ -9,6 +9,11 @@ repository.workspace = true
 [dependencies]
 base64 = "0.22"
 sha2 = "0.10"
+# 出先の許可の 6 桁（TOTP・RFC 6238）。RustCrypto の HMAC / SHA-1 と、種の base32。
+hmac = "0.12"
+sha1 = "0.10"
+data-encoding = "2"
+getrandom = "0.2"
 # keyring 3.x は既定の資格情報バックエンドを 1 つも持たない。
 # `keyring = "3"` だけだと **in-memory の mock** に解決され、書き込みは Ok を返すのに
 # 永続化されない（dbboard ADR-0033 が Windows の初回実機で踏んでいる）。

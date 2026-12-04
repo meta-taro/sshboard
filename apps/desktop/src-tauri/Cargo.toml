@@ -59,6 +59,7 @@ base64 = "0.22"
 # **TLS を入れません**（`default-features = false`）。宛先は 127.0.0.1 固定で、
 # **暗号化された外向き接続を張る手段をこのバイナリに持たせない。**
 reqwest = { version = "0.12", default-features = false }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 
 [dev-dependencies]
 # メニューの割り当てを**本物のパーサ**で検査するため（tauri 経由で既に依存木にある）。

@@ -425,9 +425,25 @@ closing it**. The person can always take it back.
 runs is a string a person wrote. As with `readonly.toml`, **that is the part a person
 has to read and confirm.** Which is why `sudoers` **makes the OS enforce it.**
 
-**There is no way to deliver an approval to someone who is away from the screen yet**
-(`.claude/decisions.md` D47 — undecided). Today **only a person at the screen** can
-answer. With nobody there, the operation does not run.
+### Approving while away from the screen (6 digits)
+
+Talking to the agent remotely (for example Claude Code remote control) does not prove
+anything by itself: **the agent reads that whole conversation and can type into it**, so a
+"yes" or a passphrase shown there could come from the agent. sshboard therefore uses the
+**6-digit code of an authenticator app on your phone** (TOTP, the same kind as two-factor login).
+
+1. **Once, at the screen**: View → **Approve from away** → scan the QR with the app → type
+   the 6 digits it shows. The seed goes to the OS credential store; **while the QR is on
+   screen, sshboard refuses `capture_window`**, so the agent cannot photograph it.
+2. **While away**: the agent asks you, in the conversation, for the current 6 digits, and
+   passes them with `approve_with_code`. The agent does not hold the seed, so it cannot make
+   a code itself.
+
+Limits that do not change: **only operations you marked `remote = true` in
+`operations.toml`** can be approved this way, never one that needs a password; each code
+works once; nothing is approved when no question is waiting; five wrong codes in a row stop
+it until you register again at the screen. Without any of this, **only a person at the
+screen** can answer, and with nobody there the operation does not run.
 
 ## What this will not do
 

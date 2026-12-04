@@ -10,6 +10,9 @@
 	import HostKeyDialog from '$lib/components/HostKeyDialog.svelte';
 	import OperationRequestDialog from '$lib/components/OperationRequestDialog.svelte';
 	import StandingDialog, { type Standing } from '$lib/components/StandingDialog.svelte';
+	import RemoteApprovalDialog, {
+		type RemoteSetup
+	} from '$lib/components/RemoteApprovalDialog.svelte';
 	import ConsoleGrantDialog, {
 		type ConsoleGrant,
 		type GrantScopeChoice
@@ -109,6 +112,11 @@
 	let aboutOpen = $state(false);
 	/** **許可を続けている操作**の枠（D47 改）。開くたびに実行体から読み直す。 */
 	let standingOpen = $state(false);
+	/** **出先の許可（6 桁）の登録**（2026-12-04）。開いている間だけ値を持つ。 */
+	let remoteOpen = $state(false);
+	let remoteRegistered = $state(false);
+	let remoteSetup = $state<RemoteSetup | null>(null);
+	let remoteFailure = $state<string | null>(null);
 	let standingList = $state<Standing[]>([]);
 	/**
 	 * **端末の期限付きの許可**（2026-11-16）。出ている間は見出しの帯に出し続けます ——
@@ -483,6 +491,54 @@
 		} catch (error: unknown) {
 			failure = String(error);
 		}
+	}
+
+	async function openRemote() {
+		remoteFailure = null;
+		remoteSetup = null;
+		try {
+			remoteRegistered = await invoke<boolean>('remote_status');
+			remoteOpen = true;
+		} catch (error: unknown) {
+			failure = String(error);
+		}
+	}
+
+	async function beginRemote() {
+		remoteFailure = null;
+		try {
+			remoteSetup = await invoke<RemoteSetup>('remote_begin');
+		} catch (error: unknown) {
+			remoteFailure = String(error);
+		}
+	}
+
+	async function confirmRemote(code: string) {
+		remoteFailure = null;
+		try {
+			await invoke('remote_confirm', { code });
+			remoteSetup = null;
+			remoteRegistered = true;
+		} catch (error: unknown) {
+			remoteFailure = String(error);
+		}
+	}
+
+	async function removeRemote() {
+		remoteFailure = null;
+		try {
+			await invoke('remote_remove');
+			remoteRegistered = false;
+		} catch (error: unknown) {
+			remoteFailure = String(error);
+		}
+	}
+
+	/** **閉じたら、作りかけの種は捨てる**（撮影の禁止もここで解く）。 */
+	function closeRemote() {
+		if (remoteSetup) void invoke('remote_cancel').catch(() => {});
+		remoteSetup = null;
+		remoteOpen = false;
 	}
 
 	async function openChecks() {
@@ -1870,6 +1926,9 @@
 							<button type="button" onclick={() => { viewMenuOpen = false; void openStanding(); }}>
 								{i18n.t('standing.title')}
 							</button>
+							<button type="button" onclick={() => { viewMenuOpen = false; void openRemote(); }}>
+								{i18n.t('remote.title')}
+							</button>
 							<button type="button" onclick={() => { viewMenuOpen = false; void openGrant(); }}>
 								{i18n.t('grant.title')}
 							</button>
@@ -2317,6 +2376,18 @@
 			allowances={standingList}
 			onRevoke={revokeStanding}
 			onClose={() => (standingOpen = false)}
+		/>
+	{/if}
+
+	{#if remoteOpen}
+		<RemoteApprovalDialog
+			registered={remoteRegistered}
+			setup={remoteSetup}
+			failure={remoteFailure}
+			onBegin={() => void beginRemote()}
+			onConfirm={(code) => void confirmRemote(code)}
+			onRemove={() => void removeRemote()}
+			onClose={closeRemote}
 		/>
 	{/if}
 

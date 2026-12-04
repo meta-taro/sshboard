@@ -1,5 +1,5 @@
 {
- "total": 47,
+ "total": 48,
  "groups": [
   {
    "key": "connect",
@@ -138,6 +138,10 @@
     {
      "name": "run_operation",
      "line": "Run one of the state-changing operations the human listed in operations.toml, by id."
+    },
+    {
+     "name": "approve_with_code",
+     "line": "Approve the operation that is waiting for the person, using the 6-digit code from the authenticator app on their phone - for when they are away from the screen…"
     },
     {
      "name": "propose_operation",

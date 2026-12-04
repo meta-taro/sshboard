@@ -4793,6 +4793,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
 
 [[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
+
+[[package]]
 name = "quick-xml"
 version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6216,7 +6222,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-band"
-version = "0.1.61"
+version = "0.1.62"
 dependencies = [
  "serde",
  "serde_json",
@@ -6225,7 +6231,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-bundle"
-version = "0.1.61"
+version = "0.1.62"
 dependencies = [
  "age",
  "serde",
@@ -6237,7 +6243,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-connections"
-version = "0.1.61"
+version = "0.1.62"
 dependencies = [
  "directories",
  "serde",
@@ -6249,20 +6255,25 @@ dependencies = [
 
 [[package]]
 name = "sshboard-credentials"
-version = "0.1.61"
+version = "0.1.62"
 dependencies = [
  "base64 0.22.1",
+ "data-encoding",
+ "getrandom 0.2.17",
+ "hmac 0.12.1",
  "keyring",
+ "sha1 0.10.7",
  "sha2 0.10.9",
 ]
 
 [[package]]
 name = "sshboard-desktop"
-version = "0.1.61"
+version = "0.1.62"
 dependencies = [
  "base64 0.22.1",
  "image",
  "muda 0.19.3",
+ "qrcode",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
@@ -6287,7 +6298,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-diag"
-version = "0.1.61"
+version = "0.1.62"
 dependencies = [
  "serde",
  "serde_json",
@@ -6295,7 +6306,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-engine"
-version = "0.1.61"
+version = "0.1.62"
 dependencies = [
  "serde",
  "sshboard-band",
@@ -6311,7 +6322,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-mcp"
-version = "0.1.61"
+version = "0.1.62"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -6334,7 +6345,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-readonly"
-version = "0.1.61"
+version = "0.1.62"
 dependencies = [
  "chrono",
  "serde",
@@ -6345,7 +6356,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-ssh"
-version = "0.1.61"
+version = "0.1.62"
 dependencies = [
  "base64 0.22.1",
  "russh",
@@ -6361,7 +6372,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-stream"
-version = "0.1.61"
+version = "0.1.62"
 dependencies = [
  "tokio",
 ]

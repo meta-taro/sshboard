@@ -80,7 +80,9 @@ pub(crate) fn refuse(error: EngineError) -> ErrorData {
         // **人が前の提案に答えるのを待つ。**AI が待てば通る。
         | EngineError::ProposalPending { .. }
         // **指紋を確かめて登録できるのは人だけ。**AI へは「人に頼め」と返す。
-        | EngineError::UntrustedHost { .. } => {
+        | EngineError::UntrustedHost { .. }
+        // **出先の 6 桁が通らなかった。**理由は人の側（登録・remote = true・数字）にある。
+        | EngineError::RemoteApprovalRefused { .. } => {
             ErrorData::invalid_params(error.to_string(), None)
         }
         other => ErrorData::internal_error(other.to_string(), None),
@@ -592,6 +594,45 @@ impl SshboardMcp {
         })
         .await?;
         serde_json::to_string(&answered)
+            .map_err(|error| ErrorData::internal_error(error.to_string(), None))
+    }
+
+    /// **出先の許可**（2026-12-04）。人が RC で打ち返したスマホの 6 桁を渡す。
+    #[tool(
+        description = "Approve the operation that is waiting for the person, using the 6-digit \
+                       code from the authenticator app on their phone - for when they are away \
+                       from the screen and talking to you remotely (for example Claude Code \
+                       remote control). **You cannot make this code yourself and must not try**: \
+                       ask the person, in your conversation, for the current 6 digits shown in \
+                       their authenticator app for sshboard, say which operation it will \
+                       approve (pending_status shows the waiting one), and pass exactly what \
+                       they typed. \
+                       \
+                       Only operations the person marked `remote = true` in operations.toml can \
+                       be approved this way, and never one that needs a password. A code works \
+                       once; five wrong codes in a row stop remote approval until the person \
+                       re-registers at the screen. If nothing is waiting, nothing is approved. \
+                       \
+                       On success it returns the approved operation id. A run_operation call \
+                       that is still waiting goes ahead by itself; if yours already returned \
+                       \"approval needed\", call run_operation once more. If it is refused, the \
+                       question stays on the screen - read the reason, and do not guess codes."
+    )]
+    pub async fn approve_with_code(
+        &self,
+        Parameters(request): Parameters<CodeFromPerson>,
+    ) -> Result<String, ErrorData> {
+        let engine = self.engine()?;
+        // **時刻はこの機械の時計。**AI に時刻を渡させない（ずらして古い数字を通させない）。
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|error| ErrorData::internal_error(error.to_string(), None))?
+            .as_secs();
+        let approved = engine
+            .approve_with_code(&request.code, now)
+            .await
+            .map_err(refuse)?;
+        serde_json::to_string(&serde_json::json!({ "approved": approved }))
             .map_err(|error| ErrorData::internal_error(error.to_string(), None))
     }
 
@@ -1446,7 +1487,9 @@ Run commands the person listed in readonly.toml, by id (run_readonly). Write, bu
 under the directories the person listed for that connection (write_file, upload_file, \
 make_directory). Use the shared terminal, after asking (console_open). Run \
 state-changing operations the person listed in operations.toml, by id, after they \
-approve each run (run_operation).";
+approve each run (run_operation). When the person is away from the screen, operations \
+they marked `remote = true` can be approved with the 6 digits from their authenticator \
+app, which they give you in the conversation (approve_with_code) - you never make the code.";
 
 const WHAT_YOU_CANNOT_DO: &str = "\
 There is no tool that takes a shell command string - by design. You pass ids from lists \
@@ -1890,6 +1933,14 @@ pub struct ReadConsole {
     ///
     /// その接続に端末が 2 本以上あるときは断ります。**番号で指してください。**
     pub connection_id: Option<String>,
+}
+
+/// `approve_with_code` の引数。
+#[derive(Debug, Deserialize, rmcp::schemars::JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct CodeFromPerson {
+    /// **人が打ち返した 6 桁そのまま。**エージェントが作ったり当て推量したりしない。
+    pub code: String,
 }
 
 /// `await_answer` の引数。

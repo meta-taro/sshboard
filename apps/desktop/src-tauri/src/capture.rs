@@ -291,6 +291,15 @@ impl WindowCapture for TauriCapture {
         max_edge: u32,
     ) -> Pin<Box<dyn Future<Output = Result<WindowShot, String>> + Send + 'a>> {
         Box::pin(async move {
+            // **出先の許可を登録している最中は撮らない**（2026-12-04）。
+            // QR に種が写っています。伏せ字は外せるので、撮影そのものを断ります。
+            if crate::remote_cmd::registering() {
+                return Err(
+                    "出先の許可を登録している最中なので、画面を撮りません（画面に種が写っています）。\
+                     登録が済んでから、もう一度撮ってください"
+                        .to_string(),
+                );
+            }
             if redact {
                 self.tell_screen(true).await?;
             }

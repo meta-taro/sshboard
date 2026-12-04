@@ -267,3 +267,19 @@ fn a_cron_install_template_fills_in_the_file() {
         "sudo install -m 0644 '/srv/app/cron/collect-likes' /etc/cron.d/"
     );
 }
+
+// --- `remote`：出先の 6 桁で許可してよい操作か（2026-12-04）-------------------
+
+#[test]
+fn an_operation_is_not_allowed_from_outside_unless_a_person_says_so() {
+    // **既定は「出先からは許可できない」。**書かなければ、いままでどおり画面の前だけ。
+    assert!(!one("sudo systemctl reload httpd").remote);
+}
+
+#[test]
+fn a_person_can_mark_an_operation_as_allowed_from_outside() {
+    let text = "version = 1\n\n[[operation]]\nid = \"x\"\nrun = \"php a.php --dry\"\n\
+                description = \"d\"\nmax_per_hour = 5\nremote = true\n";
+    let listed = Operations::parse(text).expect("読めない");
+    assert!(listed.get("x").expect("無い").remote);
+}

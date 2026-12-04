@@ -30,6 +30,7 @@ use crate::transfers::{Direction, Outcome, Transfer, Transfers};
 
 /// 尋ねたら、人が押すまでその場で待つ（2026-12-02）。
 mod asking;
+mod remote;
 
 /// OS ストアの区分名。**接続一覧には参照名しか置かない**（D11）。
 const KEYRING_SERVICE: &str = "sshboard";
@@ -298,6 +299,8 @@ pub struct Engine {
     operation_approvals: Mutex<Vec<Approval>>,
     /// **今後も許可**している操作（保存しない・D47 改）。
     standing: Mutex<Vec<StandingAllowance>>,
+    /// **出先の許可（6 桁）**の種と、使った数字・続けて違った回数（2026-12-04）。
+    remote: Mutex<remote::RemoteGate>,
     /// **人が 1 回入れた sudo のパスワード**（接続ごと・2026-11-16）。
     ///
     /// 毎回入れさせると、人が AI に任せる意味がありません（オーナーの指摘）。
@@ -373,6 +376,7 @@ impl Engine {
             transfer_feed,
             operation_approvals: Mutex::new(Vec::new()),
             standing: Mutex::new(Vec::new()),
+            remote: Mutex::new(remote::RemoteGate::default()),
             sudo_secrets: Mutex::new(std::collections::HashMap::new()),
             console_grant: Mutex::new(None),
             console_grant_changed,

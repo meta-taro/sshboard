@@ -17,6 +17,7 @@ mod journal_cmd;
 mod mcp_host;
 mod menu;
 mod pending;
+mod remote_cmd;
 mod session_cmd;
 mod stdio_listen;
 mod stdio_proxy;
@@ -81,6 +82,11 @@ pub fn run() {
         // **押しても何も起きない項目を残さない。**受け手はここ 1 か所。
         .on_menu_event(menu::handle_event)
         .invoke_handler(tauri::generate_handler![
+            remote_cmd::remote_status,
+            remote_cmd::remote_begin,
+            remote_cmd::remote_confirm,
+            remote_cmd::remote_cancel,
+            remote_cmd::remote_remove,
             agent_cursor::agent_act_done,
             commands::app_version,
             commands::report_facts,
@@ -235,6 +241,12 @@ pub fn run() {
                 sshboard_diag::Diagnostics::new(),
             ));
             app.manage(Arc::clone(&engine));
+            // **出先の許可の種**（2026-12-04）。登録してあれば、起動したときから使えます。
+            app.manage(remote_cmd::PendingRemoteKey::default());
+            if let Some(key) = remote_cmd::load_saved() {
+                let engine = Arc::clone(&engine);
+                tauri::async_runtime::spawn(async move { engine.set_remote_key(Some(key)).await });
+            }
             session_cmd::spawn_bridge(app.handle().clone(), Arc::clone(&engine));
             // **接続ごとの出力を画面へ**（D60）。繋ぎ忘れると、
             // その接続の端末だけが無言になります（Issue #10 の形）。

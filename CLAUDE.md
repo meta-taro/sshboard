@@ -76,7 +76,8 @@
 
 > **用途別の読み取りツールは書き終わりました**（`stat` / `search` / `disk_usage` /
 > `process_list` / `service_status` / `read_log` / `network_listen` / `runtime_versions`）。
-> MCP は **47 本**です（`grep -rho '#\[tool(' crates/sshboard-mcp/src/ | wc -l` で数えられます）。
+> MCP は **48 本**です（`grep -rho '#\[tool(' crates/sshboard-mcp/src/ | wc -l` で数えられます）。
+> 2026-12-04 に `approve_with_code` を足しました（**出先の許可**。人が RC で打ち返したスマホの 6 桁を渡すだけ。`remote = true` の操作だけ・種はエージェントが持たない）。
 > 2026-11-27 に `withdraw_proposal` を足しました（**AI が自分の返事待ちの提案を取り下げる**。何も書かず、何も走らない）。
 > 2026-11-19 に `rename_file` / `remove_file` を足しました（Issue #27。**囲いの中のファイル 1 つだけ**）。
 > 2026-11-12 に `screen` を足しました（エージェント専用カーソル。**画面の中だけで動き、押せるのはタブだけ**）。

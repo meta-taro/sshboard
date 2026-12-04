@@ -5,10 +5,12 @@
 
 mod agent;
 mod agent_protocol;
+mod one_time;
 mod secrets;
 
 pub use agent::{list_identities, AgentConnectError};
 pub use agent_protocol::{
     fingerprint, parse_identities, request_identities, AgentError, AgentIdentity,
 };
+pub use one_time::{OneTimeKey, Verdict};
 pub use secrets::{SecretError, SecretStore};

@@ -64,3 +64,22 @@ fn the_descriptions_no_longer_tell_the_ai_to_call_again_after_approval() {
         );
     }
 }
+
+/// **出先の許可**（2026-12-04）: 6 桁を渡す口は、時刻を自分で決めず、
+/// engine の `approve_with_code` を通ること。説明文は「人に 6 桁をもらう」と言うこと
+/// —— **エージェントが数字を作ろうとしない**ように。
+#[test]
+fn approve_with_code_asks_the_person_for_the_digits_and_goes_through_the_engine() {
+    let text = source();
+    let body = body_of(&text, "approve_with_code");
+    assert!(body.contains(".approve_with_code("), "{body}");
+    let said = description_of(&text, "approve_with_code");
+    assert!(
+        said.contains("authenticator"),
+        "認証アプリの 6 桁だと言っていない: {said}"
+    );
+    assert!(
+        said.contains("remote = true"),
+        "出先から許可できる操作の条件を言っていない: {said}"
+    );
+}

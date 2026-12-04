@@ -153,6 +153,10 @@ pub enum EngineError {
     OperationRefused { id: String },
     /// **人が画面で端末を渡さなかった**（2026-12-02）。尋ねて待っているあいだに答えが出た。
     ConsoleRefused,
+    /// **出先の 6 桁で許可できなかった**（2026-12-04）。`reason` は人とエージェントが読む理由。
+    ///
+    /// **画面の問いは消しません。**画面の前の人は、いつでも押せます。
+    RemoteApprovalRefused { reason: String },
     /// SSH 側の失敗。ホスト鍵の不一致もここに入る。
     Ssh(sshboard_ssh::SshError),
     /// ローカルのファイルが読めない・書けない。
@@ -349,6 +353,11 @@ impl fmt::Display for EngineError {
                 "人の画面で、端末は渡されませんでした（または問いが取り下げられました）。\
                  **もう一度尋ねないでください** —— \
                  人が使ってよいと言ったときだけ、`console_open` を呼び直してください"
+            ),
+            EngineError::RemoteApprovalRefused { reason } => write!(
+                f,
+                "出先の 6 桁では許可できませんでした: {reason}。\
+                 **問いは画面に残っています**（画面の前の人は押せます）"
             ),
             EngineError::Ssh(error) => write!(f, "{error}"),
             EngineError::Local(detail) => write!(f, "手元のファイルを扱えません: {detail}"),
