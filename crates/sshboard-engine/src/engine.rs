@@ -213,6 +213,16 @@ const APPROVAL_LIVES_FOR: Duration = Duration::from_secs(5 * 60);
 /// **回数の上限を数える窓**（`max_per_hour`）。
 const CEILING_WINDOW: Duration = Duration::from_secs(60 * 60);
 
+/// `operations.toml` に足す 1 本の文字列。**出先で人が読む全文も、これそのもの**です
+/// （読んだものと書くものを 2 つにしない）。
+pub(crate) fn operation_block(proposal: &OperationProposal, remote: bool) -> String {
+    let remote = if remote { "remote = true\n" } else { "" };
+    format!(
+        "[[operation]]\nid = {:?}\nrun = {:?}\ndescription = {:?}\nmax_per_hour = {}\n{remote}",
+        proposal.id, proposal.run, proposal.description, proposal.max_per_hour
+    )
+}
+
 /// 人が出した許可 1 枚。**使い切りです。**
 struct Approval {
     id: String,
@@ -2285,6 +2295,15 @@ impl Engine {
     ///
     /// **登録しても走りません。**走るときは承認の問いを通ります（D42）。
     pub fn register_operation(&self, proposal: &OperationProposal) -> Result<(), EngineError> {
+        self.write_operation(proposal, false)
+    }
+
+    /// `operations.toml` へ 1 本足す。`remote` は出先で登録したときだけ付けます。
+    pub(crate) fn write_operation(
+        &self,
+        proposal: &OperationProposal,
+        remote: bool,
+    ) -> Result<(), EngineError> {
         let path = self.operations_path();
 
         // **いま在るものを読んで、同じ id を 2 つにしない。**
@@ -2305,10 +2324,7 @@ impl Engine {
             // 新しく作るときだけ版を書く。
             "version = 1\n".to_string()
         };
-        let block = format!(
-            "{head}\n[[operation]]\nid = {:?}\nrun = {:?}\ndescription = {:?}\nmax_per_hour = {}\n",
-            proposal.id, proposal.run, proposal.description, proposal.max_per_hour
-        );
+        let block = format!("{head}\n{}", operation_block(proposal, remote));
 
         let mut text = std::fs::read_to_string(&path).unwrap_or_default();
         text.push_str(&block);

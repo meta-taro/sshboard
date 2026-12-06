@@ -83,3 +83,25 @@ fn approve_with_code_asks_the_person_for_the_digits_and_goes_through_the_engine(
         "出先から許可できる操作の条件を言っていない: {said}"
     );
 }
+
+/// **出先から提案を登録する**（2026-12-06）: 全文と指紋は、エージェントの文章ではなく
+/// **ツールの結果**に載せる（RC の画面にそのまま出て、エージェントが書き換えられない）。
+/// 指紋が渡されたら、engine の `register_with_code` を通ること。
+#[test]
+fn the_full_draft_and_its_fingerprint_reach_the_person_through_tool_results() {
+    let text = source();
+    for name in ["propose_operation", "pending_status"] {
+        let body = body_of(&text, name);
+        assert!(
+            body.contains(".proposal_for_remote("),
+            "{name} の結果に、出先で読む全文と指紋が載っていない"
+        );
+    }
+    let body = body_of(&text, "approve_with_code");
+    assert!(body.contains(".register_with_code("), "{body}");
+    let said = description_of(&text, "approve_with_code");
+    assert!(
+        said.contains("fingerprint"),
+        "指紋を人にもらうと言っていない: {said}"
+    );
+}

@@ -224,12 +224,14 @@ impl SshboardMcp {
             )
             .await
             .map_err(refuse)?;
+        let engine = self.engine()?;
+        let away = away_note(engine.proposal_for_remote().await);
         Ok(format!(
             "`{}` を人の画面へ出しました。**まだ何も走っていません。**\n\
              書くのは人で、登録されても実行には別の承認が要ります。\n\
              人が押すまで、これ以上呼ばないでください（問いは出たままです）。\n\
              押されたかは `pending_status` の `waitingForProposal` で分かります —— \
-             **`null` になったら、人が登録したか断ったかです**（`list_operations` で確かめられます）。",
+             **`null` になったら、人が登録したか断ったかです**（`list_operations` で確かめられます）。{away}",
             request.operation_id
         ))
     }
@@ -516,14 +518,21 @@ impl SshboardMcp {
             //
             // `null` になったら、**人が登録したか、断ったか**です
             // （どちらかは `list_operations` で分かります）。
-            "waitingForProposal": engine.operation_proposal().map(|asked| {
-                serde_json::json!({
-                    "operationId": asked.id,
-                    // **中身も返します。**人の画面に出ているものと同じで、
-                    // 秘密は入りません（人が書いた文字列ですらなく、AI が出した案）。
-                    "run": asked.run,
-                })
-            }),
+            "waitingForProposal": match engine.operation_proposal() {
+                None => serde_json::Value::Null,
+                Some(asked) => {
+                    // **出先で人が読む全文と指紋**（2026-12-06）。スマホが未登録なら null。
+                    let away = engine.proposal_for_remote().await;
+                    serde_json::json!({
+                        "operationId": asked.id,
+                        // **中身も返します。**人の画面に出ているものと同じで、
+                        // 秘密は入りません（人が書いた文字列ですらなく、AI が出した案）。
+                        "run": asked.run,
+                        "registersAs": away.as_ref().map(|(contents, _)| contents),
+                        "fingerprint": away.as_ref().map(|(_, fingerprint)| fingerprint),
+                    })
+                }
+            },
             // 鍵のパスフレーズ待ちの接続（識別子だけ）。
             "waitingForPassphrase": engine.passphrase_request(),
             // **ホスト鍵の確認待ち**（Issue #24）。
@@ -616,7 +625,19 @@ impl SshboardMcp {
                        On success it returns the approved operation id. A run_operation call \
                        that is still waiting goes ahead by itself; if yours already returned \
                        \"approval needed\", call run_operation once more. If it is refused, the \
-                       question stays on the screen - read the reason, and do not guess codes."
+                       question stays on the screen - read the reason, and do not guess codes. \
+                       \
+                       **Registering a proposal from away** (2026-12-06): when the person is \
+                       away and your propose_operation draft is waiting, its result (and \
+                       pending_status's waitingForProposal) carries `registersAs` - the exact \
+                       text that will be added to operations.toml - and a 4-letter \
+                       `fingerprint`. Tell the person to open that tool result and read the \
+                       text themselves; do not retell it in your own words. They answer with \
+                       the 6 digits and the fingerprint; pass both, with the fingerprint in \
+                       `fingerprint`. The fingerprint is keyed with their phone's seed, so you \
+                       cannot compute it, and it fails if the draft changed after they read it. \
+                       Registering does not run anything: the new operation gets `remote = \
+                       true`, and running it needs a fresh 6-digit approval as usual."
     )]
     pub async fn approve_with_code(
         &self,
@@ -628,6 +649,19 @@ impl SshboardMcp {
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|error| ErrorData::internal_error(error.to_string(), None))?
             .as_secs();
+        // **指紋が付いていれば、提案の登録**（2026-12-06）。走らせはしません。
+        if let Some(fingerprint) = request.fingerprint.as_deref() {
+            let registered = engine
+                .register_with_code(&request.code, fingerprint, now)
+                .await
+                .map_err(refuse)?;
+            return serde_json::to_string(&serde_json::json!({
+                "registered": registered,
+                "remote": true,
+                "ran": false,
+            }))
+            .map_err(|error| ErrorData::internal_error(error.to_string(), None));
+        }
         let approved = engine
             .approve_with_code(&request.code, now)
             .await
@@ -1489,7 +1523,9 @@ make_directory). Use the shared terminal, after asking (console_open). Run \
 state-changing operations the person listed in operations.toml, by id, after they \
 approve each run (run_operation). When the person is away from the screen, operations \
 they marked `remote = true` can be approved with the 6 digits from their authenticator \
-app, which they give you in the conversation (approve_with_code) - you never make the code.";
+app, which they give you in the conversation (approve_with_code) - you never make the code. \
+A draft you proposed can also be registered from away: they read the full text in your \
+propose_operation result and answer with the 6 digits plus its fingerprint.";
 
 const WHAT_YOU_CANNOT_DO: &str = "\
 There is no tool that takes a shell command string - by design. You pass ids from lists \
@@ -1941,6 +1977,9 @@ pub struct ReadConsole {
 pub struct CodeFromPerson {
     /// **人が打ち返した 6 桁そのまま。**エージェントが作ったり当て推量したりしない。
     pub code: String,
+    /// **提案を出先で登録するときだけ。**人が `registersAs` の全文を読んで打ち返した
+    /// 4 文字の指紋そのまま。実行の許可では渡さない。
+    pub fingerprint: Option<String>,
 }
 
 /// `await_answer` の引数。
@@ -1952,4 +1991,20 @@ pub struct AwaitAnswer {
     /// **上限を置くのは、人がその場に居ないことがあるから**です。
     /// 永久に待てる口にすると、**AI が黙って固まったのと区別が付きません。**
     pub timeout_secs: Option<u32>,
+}
+
+/// `propose_operation` の結果に足す、出先で人が読む全文と指紋（2026-12-06）。
+///
+/// **エージェントの文章ではなく、ツールの結果そのもの**に載せます。RC の画面では、
+/// 人がこれを開いて本物の全文を読めます。スマホが未登録なら何も足しません。
+fn away_note(away: Option<(String, String)>) -> String {
+    let Some((contents, fingerprint)) = away else {
+        return String::new();
+    };
+    format!(
+        "\n\n**人が出先なら**: この結果を人に開いてもらい、下の全文を本人に読んでもらってください\
+         （あなたの言葉で言い直さない）。登録してよければ、認証アプリの 6 桁と指紋 `{fingerprint}` が\
+         返ってきます。`approve_with_code` に `code` と `fingerprint` で渡すと登録されます（走りません）。\n\n\
+         登録される全文:\n```toml\n{contents}```\n指紋: `{fingerprint}`"
+    )
 }

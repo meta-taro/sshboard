@@ -121,3 +121,44 @@ fn a_fresh_key_is_random_and_round_trips_through_its_text_form() {
     assert_eq!(back.code_at(1_000_000), one.code_at(1_000_000));
     assert!(OneTimeKey::from_text("not base32 !!").is_none());
 }
+
+/// **提案の中身の指紋**（2026-12-06）。出先で全文を読んだ人が、6 桁と一緒に打ち返すもの。
+///
+/// 種で鍵をかけるので、**種を持たないエージェントは、同じ指紋の別の中身を作れません。**
+#[test]
+fn the_fingerprint_is_four_letters_that_follow_the_contents() {
+    let key = OneTimeKey::from_bytes(b"12345678901234567890".to_vec());
+    let one = key.fingerprint("run = \"crontab -l\"");
+    assert_eq!(one.len(), 4, "4 文字でない: {one}");
+    assert!(
+        one.chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()),
+        "打ちにくい文字が入っている: {one}"
+    );
+    assert_eq!(
+        one,
+        key.fingerprint("run = \"crontab -l\""),
+        "同じ中身で変わった"
+    );
+    assert_ne!(
+        one,
+        key.fingerprint("run = \"crontab -r\""),
+        "中身が違うのに同じ"
+    );
+}
+
+#[test]
+fn another_seed_gives_another_fingerprint() {
+    let mine = OneTimeKey::from_bytes(b"12345678901234567890".to_vec());
+    let other = OneTimeKey::from_bytes(b"09876543210987654321".to_vec());
+    assert_ne!(mine.fingerprint("same"), other.fingerprint("same"));
+}
+
+#[test]
+fn a_typed_fingerprint_matches_regardless_of_case_and_spaces() {
+    let key = OneTimeKey::from_bytes(b"12345678901234567890".to_vec());
+    let shown = key.fingerprint("x");
+    let typed = format!(" {} ", shown.to_lowercase());
+    assert!(key.fingerprint_matches("x", &typed));
+    assert!(!key.fingerprint_matches("y", &typed));
+}

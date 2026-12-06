@@ -131,7 +131,36 @@ impl OneTimeKey {
             Some(step) => Verdict::Accepted { step },
         }
     }
+
+    /// **中身の指紋（4 文字）**（2026-12-06）。出先で提案の全文を読んだ人が、6 桁と一緒に打ち返します。
+    ///
+    /// 種で鍵をかけた HMAC から作るので、**種を持たないエージェントは、
+    /// 同じ指紋になる別の中身を手元で探せません。**読んだ中身と登録する中身が
+    /// 違えば、指紋が合わずに通りません。
+    pub fn fingerprint(&self, contents: &str) -> String {
+        let mut mac =
+            Hmac::<Sha1>::new_from_slice(&self.seed).expect("HMAC はどんな長さの鍵も受けます");
+        mac.update(FINGERPRINT_LABEL);
+        mac.update(contents.as_bytes());
+        let digest = mac.finalize().into_bytes();
+        data_encoding::BASE32_NOPAD.encode(&digest)[..FINGERPRINT_LETTERS].to_owned()
+    }
+
+    /// 打たれた指紋が、この中身のものか。大文字小文字と空白は問いません。
+    pub fn fingerprint_matches(&self, contents: &str, typed: &str) -> bool {
+        let typed: String = typed
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+            .to_ascii_uppercase();
+        same(&self.fingerprint(contents), &typed)
+    }
 }
+
+/// 指紋の長さ。人が出先で打ち返すので短く、種で鍵をかけるので 4 文字で足ります。
+const FINGERPRINT_LETTERS: usize = 4;
+/// 6 桁の計算と混ざらないように、指紋の計算にだけ付ける印。
+const FINGERPRINT_LABEL: &[u8] = b"sshboard-fingerprint:";
 
 /// 比べるのにかかる時間で、何桁目まで合っていたかを漏らさない。
 fn same(left: &str, right: &str) -> bool {

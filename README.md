@@ -445,10 +445,15 @@ works once; nothing is approved when no question is waiting; five wrong codes in
 it until you register again at the screen. Without any of this, **only a person at the
 screen** can answer, and with nobody there the operation does not run.
 
-**You cannot add a new operation while away.** Only a person at the screen can register a
-draft the agent sent with `propose_operation`: the 6 digits prove that a person answered,
-not that they read what the draft would run. Register the operations you expect to need
-away from the screen beforehand, at the screen, and mark them `remote = true`.
+**Adding a new operation while away** (from 0.1.63): when the agent sends a draft with
+`propose_operation`, **the tool result** carries the exact text that will be added to
+`operations.toml` and a 4-letter fingerprint. Open that result in the remote view and **read
+the text itself, not the agent's retelling**, then answer with the 6 digits and the
+fingerprint. The 6 digits alone only prove that a person answered; the fingerprint proves
+which text they read. It is keyed with your phone's seed, so the agent cannot produce
+another text with the same fingerprint, and a draft that changed after you read it does not
+pass. An operation registered this way gets `remote = true`. **Registering runs nothing**:
+running it needs a fresh 6-digit approval.
 
 ## What this will not do
 
