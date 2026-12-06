@@ -445,6 +445,11 @@ works once; nothing is approved when no question is waiting; five wrong codes in
 it until you register again at the screen. Without any of this, **only a person at the
 screen** can answer, and with nobody there the operation does not run.
 
+**You cannot add a new operation while away.** Only a person at the screen can register a
+draft the agent sent with `propose_operation`: the 6 digits prove that a person answered,
+not that they read what the draft would run. Register the operations you expect to need
+away from the screen beforehand, at the screen, and mark them `remote = true`.
+
 ## What this will not do
 
 | not doing | why |
