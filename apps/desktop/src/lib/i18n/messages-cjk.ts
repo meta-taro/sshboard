@@ -169,6 +169,8 @@ export const ko: Catalog = {
 	'console.held.me': '당신이 쥐고 있습니다',
 	'console.held.ai': 'AI가 쥐고 있습니다 — 입력이 잠겼습니다',
 	'console.blocked': '지금 AI가 이 터미널을 쥐고 있어 입력이 전달되지 않았습니다. 입력하려면 되찾으세요.',
+	'waiting.minutes': '{count}분째 기다리고 있습니다',
+	'notify.question': 'sshboard가 확인을 기다리고 있습니다',
 	// **AI が端末を使いたいと言っている**（D42）。
 	// 出せない問いは、無いのと同じ。
 	'console.request.title': 'AI가 콘솔을 사용하려고 합니다',
@@ -574,6 +576,8 @@ export const zhCN: Catalog = {
 	'console.held.me': '你正在占用',
 	'console.held.ai': 'AI 正在占用 — 你的输入已锁定',
 	'console.blocked': 'AI 正在占用这个终端，你输入的内容没有送达。要输入，请先收回。',
+	'waiting.minutes': '已等待 {count} 分钟',
+	'notify.question': 'sshboard 正在等待你的确认',
 	// **AI が端末を使いたいと言っている**（D42）。
 	// 出せない問いは、無いのと同じ。
 	'console.request.title': 'AI 想要使用终端',
@@ -979,6 +983,8 @@ export const zhTW: Catalog = {
 	'console.held.me': '你正在占用',
 	'console.held.ai': 'AI 正在占用 — 你的輸入已鎖定',
 	'console.blocked': 'AI 正在占用這個終端，你輸入的內容沒有送達。要輸入，請先收回。',
+	'waiting.minutes': '已等待 {count} 分鐘',
+	'notify.question': 'sshboard 正在等待你的確認',
 	// **AI が端末を使いたいと言っている**（D42）。
 	// 出せない問いは、無いのと同じ。
 	'console.request.title': 'AI 想要使用終端機',

@@ -198,6 +198,8 @@ const en = {
 	'console.held.me': 'You are holding it',
 	'console.held.ai': 'The AI is holding it — your typing is locked',
 	'console.blocked': 'The AI is holding this terminal, so your typing did not go through. Take it back to type.',
+	'waiting.minutes': 'Waiting for you for {count} min',
+	'notify.question': 'sshboard is waiting for your answer',
 	// **AI が端末を使いたいと言っている**（D42）。
 	// 出せない問いは、無いのと同じ。
 	'console.request.title': 'The AI wants to use the console',
@@ -643,6 +645,8 @@ const ja: Catalog = {
 	'console.held.me': 'あなたが握っています',
 	'console.held.ai': 'AI が握っています — あなたの入力は締まっています',
 	'console.blocked': 'いま AI がこの端末を握っているので、打った字は届いていません。打つには取り返してください。',
+	'waiting.minutes': '{count} 分待っています',
+	'notify.question': 'sshboard が確認を待っています',
 	// **AI が端末を使いたいと言っている**（D42）。
 	// 出せない問いは、無いのと同じ。
 	'console.request.title': 'AI が端末を使いたいと言っています',

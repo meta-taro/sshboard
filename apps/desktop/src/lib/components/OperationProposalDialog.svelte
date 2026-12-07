@@ -29,6 +29,7 @@
 	 * - **コマンドは 1 文字も省略せずに出します。**読めない同意は、同意ではありません
 	 */
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import WaitingFor from './WaitingFor.svelte';
 
 	import Icon from './Icon.svelte';
 
@@ -59,6 +60,8 @@
 		<header>
 			<h2><Icon name="warning" size={14} /> {i18n.t('propose.title')}</h2>
 		</header>
+		<!-- **何分待たせているか**（2026-12-07）。気づかれない問いを、待ち時間で読めるようにする。 -->
+		<WaitingFor />
 
 		<p class="what">{i18n.t('propose.what')}</p>
 

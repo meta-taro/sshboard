@@ -25,6 +25,7 @@
 
 	import Icon from './Icon.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import WaitingFor from './WaitingFor.svelte';
 
 	let {
 		id,
@@ -60,6 +61,8 @@
 		<header>
 			<h2><Icon name={mismatch ? 'warning' : 'lock'} size={18} /> {mismatch ? i18n.t('hostkey.title.mismatch') : i18n.t('hostkey.title')}</h2>
 		</header>
+		<!-- **何分待たせているか**（2026-12-07）。気づかれない問いを、待ち時間で読めるようにする。 -->
+		<WaitingFor />
 
 		<p class="note">
 			{mismatch ? i18n.t('hostkey.mismatch') : i18n.t('hostkey.body')}

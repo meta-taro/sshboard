@@ -169,6 +169,8 @@ export const de: Catalog = {
 	'console.held.me': 'Sie halten sie',
 	'console.held.ai': 'Die KI hält sie – Ihre Eingabe ist gesperrt',
 	'console.blocked': 'Die KI hält dieses Terminal, Ihre Eingabe kam nicht an. Holen Sie es zurück, um zu tippen.',
+	'waiting.minutes': 'Wartet seit {count} Min. auf Sie',
+	'notify.question': 'sshboard wartet auf Ihre Antwort',
 	// **AI が端末を使いたいと言っている**（D42）。
 	// 出せない問いは、無いのと同じ。
 	'console.request.title': 'Die KI möchte die Konsole benutzen',
@@ -573,6 +575,8 @@ export const fr: Catalog = {
 	'console.held.me': 'Vous le tenez',
 	'console.held.ai': "L'IA le tient — votre saisie est verrouillée",
 	'console.blocked': "L'IA tient ce terminal : votre saisie n'est pas passée. Reprenez-le pour taper.",
+	'waiting.minutes': 'Vous attend depuis {count} min',
+	'notify.question': 'sshboard attend votre réponse',
 	// **AI が端末を使いたいと言っている**（D42）。
 	// 出せない問いは、無いのと同じ。
 	'console.request.title': "L'IA souhaite utiliser la console",
@@ -979,6 +983,8 @@ export const es: Catalog = {
 	'console.held.me': 'Usted lo tiene',
 	'console.held.ai': 'La IA lo tiene: su escritura está bloqueada',
 	'console.blocked': 'La IA tiene esta terminal, así que lo que escribió no llegó. Recupérela para escribir.',
+	'waiting.minutes': 'Esperándole desde hace {count} min',
+	'notify.question': 'sshboard espera su respuesta',
 	// **AI が端末を使いたいと言っている**（D42）。
 	// 出せない問いは、無いのと同じ。
 	'console.request.title': 'La IA quiere usar la consola',

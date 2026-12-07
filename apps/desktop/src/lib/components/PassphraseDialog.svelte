@@ -18,6 +18,7 @@
 	 */
 	import Icon from '$lib/components/Icon.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import WaitingFor from './WaitingFor.svelte';
 
 	interface Props {
 		/** どの接続か。**識別子だけ**を出します（ホスト名は出さない・PRD §8）。 */
@@ -80,6 +81,8 @@
 		<header>
 			<h2><Icon name="key" size={15} /> {i18n.t('files.passphrase.title')}</h2>
 		</header>
+		<!-- **何分待たせているか**（2026-12-07）。気づかれない問いを、待ち時間で読めるようにする。 -->
+		<WaitingFor />
 
 		<p class="what" data-secret>{id}</p>
 		<p class="note">{i18n.t('files.passphrase.note')}</p>

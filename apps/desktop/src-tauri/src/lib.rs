@@ -8,6 +8,7 @@ mod allowlist_cmd;
 mod attention;
 mod bridge;
 mod bundle_cmd;
+mod call_person;
 mod capture;
 mod check_cmd;
 mod commands;
@@ -80,9 +81,12 @@ pub fn run() {
         // 無断で自分を書き換えるのは、この製品の性格に合いません。
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        // **問いが出たら OS の通知でも呼ぶ**（2026-12-07）。Rust の側からだけ使います。
+        .plugin(tauri_plugin_notification::init())
         // **押しても何も起きない項目を残さない。**受け手はここ 1 か所。
         .on_menu_event(menu::handle_event)
         .invoke_handler(tauri::generate_handler![
+            call_person::set_call_text,
             remote_cmd::remote_status,
             remote_cmd::remote_begin,
             remote_cmd::remote_confirm,

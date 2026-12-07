@@ -33,6 +33,7 @@
 	 */
 	import Icon from '$lib/components/Icon.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import WaitingFor from './WaitingFor.svelte';
 
 	interface Props {
 		/** 操作の識別子。**人が `operations.toml` に書いたもの。** */
@@ -128,6 +129,8 @@
 		<header>
 			<h2><Icon name="warning" size={18} /> {i18n.t('operation.request.title')}</h2>
 		</header>
+		<!-- **何分待たせているか**（2026-12-07）。気づかれない問いを、待ち時間で読めるようにする。 -->
+		<WaitingFor />
 
 		<p class="what">{id}</p>
 		{#if connection}

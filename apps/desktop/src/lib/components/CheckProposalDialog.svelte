@@ -20,6 +20,7 @@
 	 * 保存しても回りません —— 回すと各手順は帯に出てから走ります。
 	 */
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import WaitingFor from './WaitingFor.svelte';
 
 	interface Props {
 		proposal: ProposedCheck;
@@ -59,6 +60,7 @@
 		onkeydown={(event) => event.key === 'Escape' && onDismiss()}
 	>
 		<h2>{i18n.t('checkProposal.title')}</h2>
+		<WaitingFor />
 		<p class="note">{i18n.t('checkProposal.what')}</p>
 
 		<div class="names">

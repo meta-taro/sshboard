@@ -169,6 +169,8 @@ export const ptBR: Catalog = {
 	'console.held.me': 'Você está com ele',
 	'console.held.ai': 'A IA está com ele — sua digitação está bloqueada',
 	'console.blocked': 'A IA está com este terminal, então o que você digitou não chegou. Retome-o para digitar.',
+	'waiting.minutes': 'Esperando por você há {count} min',
+	'notify.question': 'sshboard está esperando sua resposta',
 	// **AI が端末を使いたいと言っている**（D42）。
 	// 出せない問いは、無いのと同じ。
 	'console.request.title': 'A IA quer usar o console',
@@ -574,6 +576,8 @@ export const ru: Catalog = {
 	'console.held.me': 'Занимаете вы',
 	'console.held.ai': 'Занимает ИИ — ваш ввод заблокирован',
 	'console.blocked': 'Этот терминал сейчас занимает ИИ, поэтому ввод не прошёл. Заберите его, чтобы печатать.',
+	'waiting.minutes': 'Ждёт вас {count} мин',
+	'notify.question': 'sshboard ждёт вашего ответа',
 	// **AI が端末を使いたいと言っている**（D42）。
 	// 出せない問いは、無いのと同じ。
 	'console.request.title': 'ИИ хочет использовать консоль',
@@ -978,6 +982,8 @@ export const it: Catalog = {
 	'console.held.me': 'La tieni tu',
 	'console.held.ai': "La tiene l'IA — il tuo input è bloccato",
 	'console.blocked': "Questo terminale ce l'ha l'IA, quindi quello che hai scritto non è arrivato. Riprendilo per scrivere.",
+	'waiting.minutes': 'Ti aspetta da {count} min',
+	'notify.question': 'sshboard aspetta la tua risposta',
 	// **AI が端末を使いたいと言っている**（D42）。
 	// 出せない問いは、無いのと同じ。
 	'console.request.title': "L'IA vuole usare la console",

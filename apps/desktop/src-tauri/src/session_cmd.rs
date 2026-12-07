@@ -485,6 +485,9 @@ fn nudge(app: &AppHandle) {
         eprintln!("[sshboard] 窓へ知らせを出せません: {error}");
     }
 
+    // **OS の通知でも呼ぶ**（2026-12-07）。点滅だけでは、30 分気づかれないことがありました。
+    crate::call_person::show(app);
+
     if how == crate::attention::How::Front {
         // **選んだ人だけ。**既定では通りません。
         if let Err(error) = window.set_focus() {
