@@ -21,6 +21,7 @@ mod remote_cmd;
 mod session_cmd;
 mod stdio_listen;
 mod stdio_proxy;
+mod stdio_stand_in;
 mod stream_host;
 mod version;
 

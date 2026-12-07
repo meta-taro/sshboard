@@ -297,7 +297,8 @@ fn report_startup_failure(message: &str) {
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
     for line in stdin.lock().lines().map_while(Result::ok) {
-        let Some(body) = error_response(request_id(&line), message) else {
+        // **理由を返す口だけを出します**（2026-12-07）。失敗を返すと、口ごと消えて理由が届きません。
+        let Some(body) = crate::stdio_stand_in::reply(&line, message) else {
             continue;
         };
         let _ = writeln!(stdout, "{body}");
@@ -429,7 +430,9 @@ async fn exchange(
                     Err(_) => {
                         // 起こしても繋がらない。**理由を人の言葉で返す。**
                         eprintln!("[sshboard] {NOT_RUNNING}（{error}）");
-                        return error_response(id, NOT_RUNNING).map(|line| vec![line]);
+                        // **接続ごと失敗させない。**理由を返す口だけを出します（2026-12-07）。
+                        return crate::stdio_stand_in::reply(&line, NOT_RUNNING)
+                            .map(|line| vec![line]);
                     }
                 }
             }
@@ -841,6 +844,41 @@ mod concurrency_tests {
             "**返事の無い相手を {waited:?} 待ちました。**\
              実機では、これが 120 秒返らない形になります"
         );
+    }
+}
+
+#[cfg(test)]
+mod offline_tests {
+    use super::*;
+
+    /// **アプリに繋がらなくても、接続ごと失敗させない**（2026-12-07・複数の席から）。
+    /// `initialize` には理由を添えて成功を返し、口の一覧には理由を返す 1 本だけを出す。
+    #[test]
+    fn an_unreachable_app_still_answers_initialize_with_the_reason() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let lines = runtime.block_on(async {
+            let client = http_client().expect("client");
+            let session = std::sync::Mutex::new(None);
+            let hello = std::sync::Mutex::new(None);
+            exchange(
+                &client,
+                // 1 番は誰も聞いていない。**すぐ断られます。**
+                "http://127.0.0.1:1/mcp",
+                "token",
+                &session,
+                &hello,
+                r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}"#.to_string(),
+            )
+            .await
+        });
+        let line = lines.expect("返事が無い").pop().expect("返事が空");
+        let got: Value = serde_json::from_str(&line).expect("JSON でない");
+        assert!(got.get("error").is_none(), "接続ごと失敗させている: {got}");
+        let said = got["result"]["instructions"].as_str().unwrap_or_default();
+        assert!(said.contains(NOT_RUNNING), "理由が無い: {said}");
     }
 }
 
