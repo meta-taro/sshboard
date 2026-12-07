@@ -28,9 +28,10 @@ const MAX_DIAGNOSTICS: usize = 200;
 
 /// **頼む口が、人の答えをその場で待つ長さ**（2026-12-02）。
 ///
-/// `await_answer` の上限と同じ 5 分。人が席を外していても、黙って固まりきらずに返ります
-/// （問いは画面に残るので、人はあとからでも押せます）。
-const ASK_WAIT: std::time::Duration = std::time::Duration::from_secs(300);
+/// **50 秒**（2026-12-07 に 5 分から縮めた）。席の側の呼びの上限（60 秒の所が多い）より
+/// 先に「まだ待っています」を返さないと、席が先に時間切れになり、問いだけが残りました
+/// （別の席からの報告）。続きは `await_answer` で待てます（問いは画面に残ります）。
+const ASK_WAIT: std::time::Duration = std::time::Duration::from_secs(50);
 
 /// 断り方を MCP の形へ。**接続先を混ぜない**（PRD §8）。
 /// **クライアントが取り消したら、待つのをやめる**（Issue #31 の③）。
@@ -260,7 +261,7 @@ impl SshboardMcp {
                        operations.toml, by id. **You cannot pass a command** - only an id, \
                        and only ids that are already in that file. If it needs approval, \
                        it puts the exact command on the human's screen and **waits right \
-                       there (up to 5 minutes) until they press a button** - when they allow \
+                       there (up to 50 seconds) until they press a button** - when they allow \
                        it, this same call goes on and returns the result, so do not call it \
                        again; when they refuse, it says so, and you must not ask again unless \
                        they tell you to. Only if nobody answers in time does it return \
@@ -553,6 +554,9 @@ impl SshboardMcp {
             // 走らせてよいかを尋ねている操作（識別子と、実際に打つもの）。
             // `needsSecret` は **人がその場でパスワードを入れる必要があるか**（D48）。
             // **秘密そのものは、ここにも他のどこにも流れません。**
+            // **最後に人が答えた操作の問い**（2026-12-07）。`waitingForOperation` が null に
+            // なったとき、許可（approved）か拒否か、許可済みでまだ走っていない（waitingToRun）かを読む。
+            "lastOperationAnswer": engine.last_operation_answer().await,
             "waitingForOperation": engine.operation_request().map(|asked| {
                 serde_json::json!({
                     "id": asked.id,
@@ -570,16 +574,18 @@ impl SshboardMcp {
     #[tool(
         description = "Wait until the person at the screen answers something you asked for, \
                        instead of polling pending_status in a loop. Blocks for up to \
-                       timeout_secs (default 60, max 300) and returns as soon as any pending \
+                       timeout_secs (default 50, max 300) and returns as soon as any pending \
                        question is answered - the console hold, a key passphrase, a host key, \
-                       or an operation approval. \
+                       or an operation approval. A question that appears after you call (for \
+                       example the host key of a connect you just started) is waited for too. \
                        \
                        Three outcomes, and they mean different things. **nothingPending**: no \
-                       question was waiting when you called, so there was nothing to wait for - \
-                       do not call this before asking for something. **answered**: the person \
+                       question appeared before the timeout, so there was nothing to wait for. \
+                       **answered**: the person \
                        acted; `answered` names what they answered and `waiting` what is still \
-                       open. It does NOT say whether they allowed or refused - read \
-                       pending_status or retry the operation to find that out. \
+                       open. For an operation, pending_status's `lastOperationAnswer` says \
+                       whether it was approved or refused and whether it is approved but has \
+                       not run yet (`waitingToRun` - call run_operation once more). \
                        **stillWaiting**: the timeout ran out and they have not answered yet, \
                        which is not the same as being refused - you may wait again. \
                        \
@@ -593,7 +599,7 @@ impl SshboardMcp {
         // **帯へ載せません**（`pending_status` と同じ扱い）。
         // **待っているだけで人の画面に何も出ない**、が要点です。
         let engine = self.engine()?;
-        let secs = request.timeout_secs.unwrap_or(60).clamp(1, 300);
+        let secs = request.timeout_secs.unwrap_or(50).clamp(1, 300);
         // **待つのが仕事の道具なので、取り消しがいちばん効きます。**
         // 呼んだ側が止めたのに、こちらが 300 秒抱え込むのは筋が通りません。
         let answered = until_cancelled(&ct, async {
@@ -1986,7 +1992,7 @@ pub struct CodeFromPerson {
 #[derive(Debug, Deserialize, rmcp::schemars::JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct AwaitAnswer {
-    /// 何秒まで待つか。**省略したら 60。**1〜300 へ丸めます。
+    /// 何秒まで待つか。**省略したら 50**（席の呼びの上限より短く）。1〜300 へ丸めます。
     ///
     /// **上限を置くのは、人がその場に居ないことがあるから**です。
     /// 永久に待てる口にすると、**AI が黙って固まったのと区別が付きません。**

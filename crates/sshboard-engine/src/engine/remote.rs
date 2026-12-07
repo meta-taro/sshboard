@@ -100,6 +100,8 @@ impl Engine {
 
         // **ここからは画面で［許可］を押したのと同じ**（札を 1 枚置き、問いを下ろす）。
         self.operation_request.send_replace(None);
+        self.remember_answer(&asked.id, &asked.connection, true)
+            .await;
         self.operation_approvals.lock().await.push(Approval {
             id: asked.id.clone(),
             connection: asked.connection.clone(),

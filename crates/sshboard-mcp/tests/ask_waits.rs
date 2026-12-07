@@ -105,3 +105,31 @@ fn the_full_draft_and_its_fingerprint_reach_the_person_through_tool_results() {
         "指紋を人にもらうと言っていない: {said}"
     );
 }
+
+/// **席の呼びの上限より先に返す**（2026-12-07・別の席からの報告）。
+/// 5 分待っていた間に、席の側が先に時間切れになり、問いだけが残りました。
+#[test]
+fn asking_returns_before_a_typical_client_timeout() {
+    let text = source();
+    let line = text
+        .lines()
+        .find(|line| line.contains("const ASK_WAIT"))
+        .expect("ASK_WAIT が無い");
+    let secs: u64 = line
+        .split("from_secs(")
+        .nth(1)
+        .and_then(|rest| rest.split(')').next())
+        .and_then(|n| n.trim().parse().ok())
+        .expect("秒数が読めない");
+    assert!(
+        secs <= 55,
+        "待つ長さが {secs} 秒。席の上限（60 秒の所が多い）を超える"
+    );
+}
+
+/// **許可されたのか断られたのかを、pending_status で読める**（2026-12-07）。
+#[test]
+fn pending_status_says_whether_the_last_question_was_approved_or_refused() {
+    let body = body_of(&source(), "pending_status");
+    assert!(body.contains(".last_operation_answer("), "{body}");
+}

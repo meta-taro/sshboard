@@ -1876,10 +1876,10 @@ async fn the_agent_can_wait_for_the_human_instead_of_asking_again() {
     let dir = tempfile::tempdir().expect("一時ディレクトリ");
     let engine = std::sync::Arc::new(engine_at(registry_offline(&dir)));
 
-    // **何も立っていないなら、待たずにすぐ返る。**
-    // 立っていない問いを待つと、AI は黙って固まります。
+    // **何も立たないまま上限が来たら、nothingPending で返る。**
+    // （2026-12-07 から、立っていなくても上限までは待ちます。上限があるので固まりません。）
     let nothing = engine
-        .wait_for_answer(std::time::Duration::from_secs(5))
+        .wait_for_answer(std::time::Duration::from_millis(200))
         .await;
     assert!(
         matches!(nothing, sshboard_engine::Answered::NothingPending),

@@ -29,6 +29,8 @@ use crate::open::{Opened, WriteAccess};
 use crate::transfers::{Direction, Outcome, Transfer, Transfers};
 
 /// 尋ねたら、人が押すまでその場で待つ（2026-12-02）。
+mod answers;
+pub use answers::OperationAnswer;
 mod asking;
 mod remote;
 
@@ -311,6 +313,8 @@ pub struct Engine {
     standing: Mutex<Vec<StandingAllowance>>,
     /// **出先の許可（6 桁）**の種と、使った数字・続けて違った回数（2026-12-04）。
     remote: Mutex<remote::RemoteGate>,
+    /// **最後に人が答えた操作の問い**（2026-12-07）。許可か拒否かを、あとから読むため。
+    last_answer: Mutex<Option<answers::Answered>>,
     /// **人が 1 回入れた sudo のパスワード**（接続ごと・2026-11-16）。
     ///
     /// 毎回入れさせると、人が AI に任せる意味がありません（オーナーの指摘）。
@@ -387,6 +391,7 @@ impl Engine {
             operation_approvals: Mutex::new(Vec::new()),
             standing: Mutex::new(Vec::new()),
             remote: Mutex::new(remote::RemoteGate::default()),
+            last_answer: Mutex::new(None),
             sudo_secrets: Mutex::new(std::collections::HashMap::new()),
             console_grant: Mutex::new(None),
             console_grant_changed,
@@ -517,12 +522,11 @@ impl Engine {
     /// **同じ顔にすると、AI は「断られた」と「まだ答えていない」を取り違えます。**
     /// 断られたなら諦めるべきで、まだなら待ち直してよい。**逆をやると害が出ます。**
     pub async fn wait_for_answer(&self, how_long: Duration) -> Answered {
-        // **いま立っている問いを数える。**立っていないなら待ちません ——
-        // 立っていない問いを待つと、AI は黙って固まります。
-        let standing = self.standing_questions().await;
-        if standing.is_empty() {
-            return Answered::NothingPending;
-        }
+        // **いま立っている問いを数える。**まだ立っていなくても、上限までは待ちます
+        // （2026-12-07・別の席から）。前はすぐ返していたので、問いが出る前に呼んだ席は
+        // 時間を区切って何度も呼び直していました。上限があるので、黙って固まりはしません。
+        let mut standing = self.standing_questions().await;
+        let mut ever_asked = !standing.is_empty();
 
         let mut console = self.console_request_changed.subscribe();
         let mut passphrase = self.passphrase_request.subscribe();
@@ -530,10 +534,17 @@ impl Engine {
         let mut operation = self.operation_request.subscribe();
 
         let deadline = tokio::time::Instant::now() + how_long;
+        let gave_up = |standing: Vec<String>, ever_asked: bool| {
+            if ever_asked {
+                Answered::StillWaiting { waiting: standing }
+            } else {
+                Answered::NothingPending
+            }
+        };
         loop {
             let left = deadline.saturating_duration_since(tokio::time::Instant::now());
             if left.is_zero() {
-                return Answered::StillWaiting { waiting: standing };
+                return gave_up(standing, ever_asked);
             }
             // **どれかが動いたら見に行く。**どれが動いたかは問いません ——
             // 動いたあとに数え直せば、何が残っているかはそこで分かります。
@@ -547,22 +558,24 @@ impl Engine {
             })
             .await;
             if moved.is_err() {
-                return Answered::StillWaiting { waiting: standing };
+                return gave_up(standing, ever_asked);
             }
             let now = self.standing_questions().await;
-            // **減っていたら、人が答えたということ。**
-            // 増えただけなら（別の問いが立った）、待ち続けます。
-            if now.len() < standing.len() {
-                let answered = standing
-                    .iter()
-                    .filter(|one| !now.contains(one))
-                    .cloned()
-                    .collect();
+            // **前に立っていた問いが消えていたら、人が答えたということ。**
+            // 増えただけなら（別の問いが立った）、それも含めて待ち続けます。
+            let answered: Vec<String> = standing
+                .iter()
+                .filter(|one| !now.contains(one))
+                .cloned()
+                .collect();
+            if !answered.is_empty() {
                 return Answered::Answered {
                     answered,
                     waiting: now,
                 };
             }
+            ever_asked |= !now.is_empty();
+            standing = now;
         }
     }
 
@@ -2476,6 +2489,7 @@ impl Engine {
         let on = asked.connection;
         let runs = asked.runs;
         self.operation_request.send_replace(None);
+        self.remember_answer(&id, &on, allow).await;
         if allow {
             // **入れたパスワードは、この接続のあいだ覚えます**（毎回入れさせない）。
             if let Some(typed) = secret.as_deref().filter(|typed| !typed.is_empty()) {
@@ -2814,6 +2828,7 @@ impl Engine {
         if approval.is_none() && (actor != Actor::Human || secret_missing) {
             // 画面へ出すのは、**上げ方を当てはめたあとの、実際に打つ文字列**です。
             // 覚えているなら、欄は出しません（毎回入れさせない）。
+            self.forget_answer().await;
             self.operation_request.send_replace(Some(OperationAsk {
                 id: operation.id.clone(),
                 runs: raised.command.clone(),
