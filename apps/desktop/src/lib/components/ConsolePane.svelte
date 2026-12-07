@@ -48,6 +48,7 @@
 		 * 2 枚開いた日に「どちらを止めるのか」が言えません。
 		 */
 		onstop,
+		ontake,
 		/** いま打鍵が行く面か。**人が見ている面を 1 つに決めるため。** */
 		active = false,
 		/** 人が握っているか。**握っていなければ打たない**（往復させずに止める）。 */
@@ -98,6 +99,8 @@
 		active?: boolean;
 		iHold?: boolean;
 		onstop?: (id: number) => void;
+		/** **人が取り返す**（AI が握っているのに打とうとしたとき・2026-12-07）。 */
+		ontake?: (id: number) => void;
 		clipboard: ClipboardPorts;
 		platform: TerminalPlatform;
 		onsearch?: (id: number, search: TerminalSearch | undefined) => void;
@@ -134,7 +137,12 @@
 			writeChunk(term, backlog);
 			term.onData((data) => {
 				// **握っていなければ打たない。**往復させて断られるより、画面で止める方が速い。
-				if (!iHold) return;
+				if (!iHold) {
+					// **打っても動かない、だけにしない**（2026-12-07・別の席から）。
+					// AI が握っているなら、そう言って取り返す口を出します。
+					if (pane.holder === 'ai') blocked = true;
+					return;
+				}
 				const bytes = Array.from(new TextEncoder().encode(data));
 				// **番号で送る。**接続の名前だと、2 枚開いた日にどちらか言えません。
 				invoke('console_type_into', { consoleId: pane.id, bytes }).catch((error: unknown) => {
@@ -172,6 +180,12 @@
 			term.dispose();
 			term = undefined;
 		}
+	});
+
+	/** **AI が握っているのに打とうとした。**理由と［取り返す］を出します。 */
+	let blocked = $state(false);
+	$effect(() => {
+		if (pane.holder !== 'ai') blocked = false;
 	});
 
 	/** 立っている合図に応えたか。**同じ合図で 2 回奪わない**（描き直しが挟まっても）。 */
@@ -234,6 +248,22 @@
 			</button>
 		{/if}
 	</header>
+	{#if blocked && pane.holder === 'ai'}
+		<div class="blocked" role="alert">
+			<span>{i18n.t('console.blocked')}</span>
+			{#if ontake}
+				<button
+					type="button"
+					onclick={() => {
+						blocked = false;
+						ontake(pane.id);
+					}}
+				>
+					{i18n.t('console.take')}
+				</button>
+			{/if}
+		</div>
+	{/if}
 	<!--
 		**触ったら、この面へ移る。**打鍵の行き先を、人が見ている面に合わせます。
 		`focusin` も拾います —— キーボードで入る人をマウス前提で落とさないため。
@@ -249,6 +279,32 @@
 </section>
 
 <style>
+	/* **AI が握っているのに打とうとした**ときの帯。AI の色で、理由と［取り返す］を出す。 */
+	.blocked {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.35rem 0.6rem;
+		border-bottom: 1px solid var(--ai);
+		background: var(--surface-2);
+		color: var(--fg);
+		font-size: var(--text-control);
+	}
+
+	.blocked button {
+		flex: none;
+		height: var(--control-h);
+		padding: 0 12px;
+		border: 0;
+		border-radius: var(--r-pill);
+		background: var(--shell-bg);
+		box-shadow: inset 0 0 0 1px var(--ai);
+		color: var(--ai);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
 	.pane {
 		display: flex;
 		flex-direction: column;

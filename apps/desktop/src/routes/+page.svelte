@@ -1286,6 +1286,20 @@
 		}
 	}
 
+	/**
+	 * **その面を取り返す**（2026-12-07）。AI が握っているのに打とうとしたとき、面に出る［取り返す］から。
+	 * 面の接続を名指しするので、2 枚開いていても違う面を取りません。
+	 */
+	async function takeConsoleOf(id: number) {
+		const pane = consolesOpen.find((open) => open.id === id);
+		try {
+			await invoke('console_take', { connection: pane?.connection ?? null });
+			await refreshConsoles();
+		} catch (error: unknown) {
+			failure = String(error);
+		}
+	}
+
 	/** 止める。**失敗しません**（D29 の停止ボタン）。**番号で止めます。** */
 	async function stopConsole() {
 		// **いま見ている面を止める。**肩の［止める］は面の番号を直接渡します。
@@ -2731,6 +2745,7 @@
 									findIsOpen={findFrom('console')}
 									onpick={(id) => (chosenConsole = id)}
 									onstop={(id) => void stopConsoleOf(id)}
+									ontake={(id) => void takeConsoleOf(id)}
 									onready={(id, write) => {
 										// **地図は作り直しません。**面の数は 2 つなので、
 										// 書き換えても描き直しは要りません（`$state` にしていません）。

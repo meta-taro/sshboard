@@ -12,7 +12,8 @@
  * **xterm そのものは偽ります。**jsdom に canvas がなく、
  * ここで見たいのは**配線**です —— 作った端に書き戻すか、打鍵がどの番号へ行くか。
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const invoke = vi.fn();
@@ -126,6 +127,29 @@ describe('端末 1 枚の面', () => {
 		// **番号で止める。**接続の名前だと、同じサーバに 2 枚ある日に
 		// どちらが止まったか言えません。
 		expect(stopped).toEqual([3]);
+	});
+
+	test('typing while the AI holds it says why and offers to take it back', async () => {
+		// **打っても動かない、だけだと人は「壊れた」と読みます**（2026-12-07・別の席から）。
+		// 障害対応中に人へパスワードを打ってもらおうとして、そこで止まりました。
+		const taken: number[] = [];
+		mount({
+			pane: { id: 4, connection: 'db-prod', holder: 'ai' as const },
+			iHold: false,
+			ontake: (id: number) => taken.push(id)
+		});
+		expect(screen.queryByRole('alert')).toBeNull();
+
+		made[0].onData.forEach((fn) => fn('x'));
+		await tick();
+
+		const notice = screen.getByRole('alert');
+		expect(notice.textContent).toContain(i18n.t('console.blocked'));
+		const take = within(notice).getByRole('button', { name: i18n.t('console.take') });
+		take.click();
+		expect(taken).toEqual([4]);
+		// **打った字は送りません**（握っていないので）。
+		expect(invoke).not.toHaveBeenCalledWith('console_type_into', expect.anything());
 	});
 
 	test('does not offer it on a pane the person is holding', () => {

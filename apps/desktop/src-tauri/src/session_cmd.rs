@@ -1158,9 +1158,14 @@ pub async fn console_resize(
 
 /// 取り返す。**人は常に勝ちます**（D29）。
 #[tauri::command]
-pub async fn console_take(engine: State<'_, Arc<Engine>>) -> Result<(), String> {
+pub async fn console_take(
+    connection: Option<String>,
+    engine: State<'_, Arc<Engine>>,
+) -> Result<(), String> {
+    // **面の［取り返す］は、その面の接続を名指しします**（2026-12-07）。
+    // 名指しが無ければ、いままでどおり人の画面の宛先。
     engine
-        .console_take(Actor::Human, None)
+        .console_take(Actor::Human, connection.as_deref())
         .await
         .map_err(|error| error.to_string())
 }

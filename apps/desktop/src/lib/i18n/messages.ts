@@ -197,6 +197,7 @@ const en = {
 	'console.held.none': 'Nobody is holding it',
 	'console.held.me': 'You are holding it',
 	'console.held.ai': 'The AI is holding it — your typing is locked',
+	'console.blocked': 'The AI is holding this terminal, so your typing did not go through. Take it back to type.',
 	// **AI が端末を使いたいと言っている**（D42）。
 	// 出せない問いは、無いのと同じ。
 	'console.request.title': 'The AI wants to use the console',
@@ -641,6 +642,7 @@ const ja: Catalog = {
 	'console.held.none': '誰も握っていません',
 	'console.held.me': 'あなたが握っています',
 	'console.held.ai': 'AI が握っています — あなたの入力は締まっています',
+	'console.blocked': 'いま AI がこの端末を握っているので、打った字は届いていません。打つには取り返してください。',
 	// **AI が端末を使いたいと言っている**（D42）。
 	// 出せない問いは、無いのと同じ。
 	'console.request.title': 'AI が端末を使いたいと言っています',
