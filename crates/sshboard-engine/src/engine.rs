@@ -30,7 +30,9 @@ use crate::transfers::{Direction, Outcome, Transfer, Transfers};
 
 /// 尋ねたら、人が押すまでその場で待つ（2026-12-02）。
 mod answers;
+mod closed;
 pub use answers::OperationAnswer;
+pub use closed::ClosedConnection;
 mod asking;
 mod remote;
 
@@ -91,6 +93,8 @@ struct Held {
     /// #8 で消せていない問いが「**AI 側から何か操作していましたか**」でした。
     /// **人に思い出してもらう質問にしない。**ここが答えます。
     last_closed: Option<(String, Actor)>,
+    /// **接続ごとの、最後に切れたとき**（2026-12-07）。網が切ったものも入ります。
+    closed: BTreeMap<String, closed::ClosedConnection>,
 }
 
 /// **待った結果**（2026-09-24）。
@@ -989,6 +993,12 @@ impl Engine {
         // 切った直後は誰でも分かりますが、**踏まれるのは 30 分後**です。
         if let (true, Some(actor)) = (closed.is_some(), by) {
             held.last_closed = Some((target.clone(), actor));
+        }
+        if closed.is_some() {
+            held.closed.insert(
+                target.clone(),
+                closed::closed_record(&target, by, closed::now_unix()),
+            );
         }
 
         // **宛先が無いまま開いている、を作らない。**残っている 1 本へ移す。

@@ -678,7 +678,7 @@ impl SshboardMcp {
 
     /// いま何が開いているか。**サーバーへは触りません。**
     #[tool(
-        description = "List every connection sshboard currently holds open, where the AI may write on each, and which one the person's screen is focused on (operationsGoTo). Your tools do not follow that focus - they take connection_id. Touches no remote server."
+        description = "List every connection sshboard currently holds open, where the AI may write on each, and which one the person's screen is focused on (operationsGoTo). Your tools do not follow that focus - they take connection_id. `closed` lists connections that are no longer open, with when sshboard noticed (noticedAt, UNIX seconds) and who closed them: human, ai, or network (the server or the network dropped it - connect again). Touches no remote server."
     )]
     pub async fn session_status(&self) -> Result<String, ErrorData> {
         self.show("session_status").await?;
@@ -686,10 +686,13 @@ impl SshboardMcp {
         let engine = self.engine()?;
         let open = engine.open_connections().await;
         let active = engine.active().await;
+        // **いつ・なぜ切れたか**（2026-12-07）。網が切ったものは `by: "network"`。
+        let closed = engine.closed_connections().await;
 
         serde_json::to_string(&serde_json::json!({
             // **開いているものは 1 本残らずここに出ます**（D25）。
             "open": open,
+            "closed": closed,
             // **人の画面の**操作がどれへ行くか。AI の道具はこれに従わない（connection_id で名指し）。
             "operationsGoTo": active.map(|open| open.id),
         }))

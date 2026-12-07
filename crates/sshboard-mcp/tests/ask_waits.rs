@@ -133,3 +133,10 @@ fn pending_status_says_whether_the_last_question_was_approved_or_refused() {
     let body = body_of(&source(), "pending_status");
     assert!(body.contains(".last_operation_answer("), "{body}");
 }
+
+/// **いつ・なぜ切れたかを session_status で読める**（2026-12-07・別の席からの報告）。
+#[test]
+fn session_status_says_when_and_why_each_connection_closed() {
+    let body = body_of(&source(), "session_status");
+    assert!(body.contains(".closed_connections("), "{body}");
+}
