@@ -38,7 +38,7 @@ export const ko: Catalog = {
 	'band.export.preview': '들어가는 것',
 	'band.export.go': '내보내기',
 	'journal.title': '지난 기록',
-	'journal.note': '기록에 나온 내용을 이 PC 안에 {days}일 동안 남기고, 지나면 지웁니다. 누가 무엇을 했는지(연결 이름과 경로 포함). 비밀번호와 명령 출력은 들어가지 않습니다.',
+	'journal.note': '기록에 나온 내용을 이 PC 안에 {days}일 동안 남기고, 지나면 지웁니다. 누가 무엇을 했는지(연결 이름과 경로 포함). 비밀번호와 명령 출력은 들어가지 않습니다. 사람이 터미널에 입력한 내용도 남기지 않습니다(입력한 비밀번호를 구별할 수 없기 때문).',
 	'journal.where': '보관 위치',
 	'journal.empty': '아직 남은 것이 없습니다. 지금부터의 기록이 남습니다.',
 	'journal.day.empty': '이 날에는 아무것도 없습니다.',
@@ -85,7 +85,7 @@ export const ko: Catalog = {
 	'propose.ceiling': '시간당',
 	'propose.note': '추가해도 실행되지 않습니다. 처음 실행할 때 이 명령을 다시 보여주고 물어봅니다.',
 	'propose.no': '추가 안 함',
-	'propose.yes': '추가',
+	'propose.yes': '추가 (아직 실행 안 함)',
 	// **立ち上げ直すと AI の目も切れる**（UI 案・2026-10-21）。
 	// GUI と MCP は同じ 1 本を共有している（禁止事項 3）。
 	'update.cuts.ai': '다시 시작하면 AI가 보고 있는 것이 끊어집니다. 당신 쪽은 아무것도 열려 있지 않습니다.',
@@ -445,7 +445,7 @@ export const zhCN: Catalog = {
 	'band.export.preview': '会写入的内容',
 	'band.export.go': '导出',
 	'journal.title': '过去的记录',
-	'journal.note': '记录中出现的内容在这台电脑里保留 {days} 天，过期后删除。谁做了什么（含连接名称和路径）。不含密码和命令输出。',
+	'journal.note': '记录中出现的内容在这台电脑里保留 {days} 天，过期后删除。谁做了什么（含连接名称和路径）。不含密码和命令输出。人在终端里输入的内容也不保留（无法分辨其中的密码）。',
 	'journal.where': '保存位置',
 	'journal.empty': '还没有保留任何内容。从现在起的记录会保留下来。',
 	'journal.day.empty': '这一天没有内容。',
@@ -492,7 +492,7 @@ export const zhCN: Catalog = {
 	'propose.ceiling': '每小时',
 	'propose.note': '添加后不会执行。首次执行时会再次显示这条命令并询问你。',
 	'propose.no': '不添加',
-	'propose.yes': '添加',
+	'propose.yes': '添加（暂不执行）',
 	// **立ち上げ直すと AI の目も切れる**（UI 案・2026-10-21）。
 	// GUI と MCP は同じ 1 本を共有している（禁止事項 3）。
 	'update.cuts.ai': '重新启动会断开 AI 正在查看的内容。你这边没有打开任何东西。',
@@ -852,7 +852,7 @@ export const zhTW: Catalog = {
 	'band.export.preview': '會寫入的內容',
 	'band.export.go': '匯出',
 	'journal.title': '過去的紀錄',
-	'journal.note': '紀錄中出現的內容在這台電腦裡保留 {days} 天，過期後刪除。誰做了什麼（含連線名稱與路徑）。不含密碼與指令輸出。',
+	'journal.note': '紀錄中出現的內容在這台電腦裡保留 {days} 天，過期後刪除。誰做了什麼（含連線名稱與路徑）。不含密碼與指令輸出。人在終端裡輸入的內容也不保留（無法分辨其中的密碼）。',
 	'journal.where': '保存位置',
 	'journal.empty': '還沒有保留任何內容。從現在起的紀錄會保留下來。',
 	'journal.day.empty': '這一天沒有內容。',
@@ -899,7 +899,7 @@ export const zhTW: Catalog = {
 	'propose.ceiling': '每小時',
 	'propose.note': '新增後不會執行。首次執行時會再次顯示這條命令並詢問你。',
 	'propose.no': '不新增',
-	'propose.yes': '新增',
+	'propose.yes': '新增（暫不執行）',
 	// **立ち上げ直すと AI の目も切れる**（UI 案・2026-10-21）。
 	// GUI と MCP は同じ 1 本を共有している（禁止事項 3）。
 	'update.cuts.ai': '重新啟動會斷開 AI 正在查看的內容。你這邊沒有打開任何東西。',

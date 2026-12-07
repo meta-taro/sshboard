@@ -38,7 +38,7 @@ export const de: Catalog = {
 	'band.export.preview': 'Was in die Datei kommt',
 	'band.export.go': 'Schreiben',
 	'journal.title': 'Früheres Protokoll',
-	'journal.note': 'Was im Protokoll stand, bleibt {days} Tage auf diesem Rechner und wird dann gelöscht. Wer was getan hat, mit Verbindungsnamen und Pfaden. Keine Passwörter, keine Befehlsausgaben.',
+	'journal.note': 'Was im Protokoll stand, bleibt {days} Tage auf diesem Rechner und wird dann gelöscht. Wer was getan hat, mit Verbindungsnamen und Pfaden. Keine Passwörter, keine Befehlsausgaben. Was jemand im Terminal tippt, wird ebenfalls nicht gespeichert (ein getipptes Passwort ließe sich nicht unterscheiden).',
 	'journal.where': 'Abgelegt in',
 	'journal.empty': 'Noch nichts abgelegt. Ab jetzt wird das Protokoll aufbewahrt.',
 	'journal.day.empty': 'An diesem Tag gibt es nichts.',
@@ -85,7 +85,7 @@ export const de: Catalog = {
 	'propose.ceiling': 'Pro Stunde',
 	'propose.note': 'Hinzufügen führt nichts aus. Beim ersten Lauf werden Sie erneut gefragt, mit genau diesem Befehl.',
 	'propose.no': 'Nicht hinzufügen',
-	'propose.yes': 'Hinzufügen',
+	'propose.yes': 'Hinzufügen (ohne Ausführen)',
 	// **立ち上げ直すと AI の目も切れる**（UI 案・2026-10-21）。
 	// GUI と MCP は同じ 1 本を共有している（禁止事項 3）。
 	'update.cuts.ai': 'Ein Neustart beendet die Sicht der KI. Bei Ihnen ist nichts offen.',
@@ -445,7 +445,7 @@ export const fr: Catalog = {
 	'band.export.preview': 'Ce qui entre dans le fichier',
 	'band.export.go': 'Exporter',
 	'journal.title': 'Bandeau passé',
-	'journal.note': 'Ce que le bandeau a affiché est gardé {days} jours sur cet ordinateur, puis supprimé. Qui a fait quoi, avec les noms de connexion et les chemins. Ni mots de passe, ni sorties de commandes.',
+	'journal.note': 'Ce que le bandeau a affiché est gardé {days} jours sur cet ordinateur, puis supprimé. Qui a fait quoi, avec les noms de connexion et les chemins. Ni mots de passe, ni sorties de commandes. Ce qu’une personne tape dans le terminal n’est pas gardé non plus (un mot de passe tapé ne se distinguerait pas).',
 	'journal.where': 'Rangé dans',
 	'journal.empty': 'Rien de gardé pour l\'instant. Le bandeau est gardé à partir de maintenant.',
 	'journal.day.empty': 'Rien ce jour-là.',
@@ -492,7 +492,7 @@ export const fr: Catalog = {
 	'propose.ceiling': 'Par heure',
 	'propose.note': 'L’ajouter ne l’exécute pas. Au premier lancement, on vous redemande, avec cette commande exacte.',
 	'propose.no': 'Ne pas ajouter',
-	'propose.yes': 'Ajouter',
+	'propose.yes': 'Ajouter (sans exécuter)',
 	// **立ち上げ直すと AI の目も切れる**（UI 案・2026-10-21）。
 	// GUI と MCP は同じ 1 本を共有している（禁止事項 3）。
 	'update.cuts.ai': 'Redémarrer coupe ce que l’IA regarde. Rien n’est ouvert de votre côté.',
@@ -852,7 +852,7 @@ export const es: Catalog = {
 	'band.export.preview': 'Lo que entra en el archivo',
 	'band.export.go': 'Exportar',
 	'journal.title': 'Registro anterior',
-	'journal.note': 'Lo que mostró el registro se guarda {days} días en este equipo y luego se borra. Quién hizo qué, con nombres de conexión y rutas. Sin contraseñas ni salida de comandos.',
+	'journal.note': 'Lo que mostró el registro se guarda {days} días en este equipo y luego se borra. Quién hizo qué, con nombres de conexión y rutas. Sin contraseñas ni salida de comandos. Lo que una persona escribe en la terminal tampoco se guarda (no se podría distinguir una contraseña escrita).',
 	'journal.where': 'Guardado en',
 	'journal.empty': 'Aún no hay nada guardado. A partir de ahora se guarda el registro.',
 	'journal.day.empty': 'Nada en este día.',
@@ -899,7 +899,7 @@ export const es: Catalog = {
 	'propose.ceiling': 'Por hora',
 	'propose.note': 'Añadirlo no lo ejecuta. La primera vez se te vuelve a preguntar, con este mismo comando.',
 	'propose.no': 'No añadir',
-	'propose.yes': 'Añadir',
+	'propose.yes': 'Añadir (sin ejecutar)',
 	// **立ち上げ直すと AI の目も切れる**（UI 案・2026-10-21）。
 	// GUI と MCP は同じ 1 本を共有している（禁止事項 3）。
 	'update.cuts.ai': 'Reiniciar corta lo que la IA está viendo. No tienes nada abierto.',

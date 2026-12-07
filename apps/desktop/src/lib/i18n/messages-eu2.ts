@@ -38,7 +38,7 @@ export const ptBR: Catalog = {
 	'band.export.preview': 'O que entra no ficheiro',
 	'band.export.go': 'Exportar',
 	'journal.title': 'Registro anterior',
-	'journal.note': 'O que o registro mostrou fica {days} dias neste computador e depois é apagado. Quem fez o quê, com nomes de conexão e caminhos. Sem senhas nem saída de comandos.',
+	'journal.note': 'O que o registro mostrou fica {days} dias neste computador e depois é apagado. Quem fez o quê, com nomes de conexão e caminhos. Sem senhas nem saída de comandos. O que uma pessoa digita no terminal também não fica (não dá para separar uma senha digitada).',
 	'journal.where': 'Guardado em',
 	'journal.empty': 'Nada guardado ainda. A partir de agora o registro é guardado.',
 	'journal.day.empty': 'Nada neste dia.',
@@ -85,7 +85,7 @@ export const ptBR: Catalog = {
 	'propose.ceiling': 'Por hora',
 	'propose.note': 'Adicionar não executa. Na primeira execução você é perguntado de novo, com este mesmo comando.',
 	'propose.no': 'Não adicionar',
-	'propose.yes': 'Adicionar',
+	'propose.yes': 'Adicionar (sem executar)',
 	// **立ち上げ直すと AI の目も切れる**（UI 案・2026-10-21）。
 	// GUI と MCP は同じ 1 本を共有している（禁止事項 3）。
 	'update.cuts.ai': 'Reiniciar encerra o que a IA está vendo. Você não tem nada aberto.',
@@ -445,7 +445,7 @@ export const ru: Catalog = {
 	'band.export.preview': 'Что попадёт в файл',
 	'band.export.go': 'Выгрузить',
 	'journal.title': 'Прошлый журнал',
-	'journal.note': 'То, что было в журнале, хранится на этом компьютере {days} дней, затем удаляется. Кто что сделал, с именами подключений и путями. Без паролей и вывода команд.',
+	'journal.note': 'То, что было в журнале, хранится на этом компьютере {days} дней, затем удаляется. Кто что сделал, с именами подключений и путями. Без паролей и вывода команд. То, что человек набирает в терминале, тоже не хранится (набранный пароль нельзя отличить).',
 	'journal.where': 'Хранится в',
 	'journal.empty': 'Пока ничего не сохранено. С этого момента журнал сохраняется.',
 	'journal.day.empty': 'В этот день ничего нет.',
@@ -492,7 +492,7 @@ export const ru: Catalog = {
 	'propose.ceiling': 'В час',
 	'propose.note': 'Добавление не запускает её. При первом запуске вас спросят снова и покажут ту же команду.',
 	'propose.no': 'Не добавлять',
-	'propose.yes': 'Добавить',
+	'propose.yes': 'Добавить (без запуска)',
 	// **立ち上げ直すと AI の目も切れる**（UI 案・2026-10-21）。
 	// GUI と MCP は同じ 1 本を共有している（禁止事項 3）。
 	'update.cuts.ai': 'Перезапуск разорвёт то, что видит ИИ. У вас ничего не открыто.',
@@ -852,7 +852,7 @@ export const it: Catalog = {
 	'band.export.preview': 'Che cosa finisce nel file',
 	'band.export.go': 'Esportare',
 	'journal.title': 'Registro passato',
-	'journal.note': 'Ciò che il registro ha mostrato resta su questo computer per {days} giorni, poi viene eliminato. Chi ha fatto cosa, con nomi di connessione e percorsi. Niente password né output dei comandi.',
+	'journal.note': 'Ciò che il registro ha mostrato resta su questo computer per {days} giorni, poi viene eliminato. Chi ha fatto cosa, con nomi di connessione e percorsi. Niente password né output dei comandi. Neanche ciò che una persona digita nel terminale viene tenuto (una password digitata non si distinguerebbe).',
 	'journal.where': 'Conservato in',
 	'journal.empty': 'Ancora niente conservato. Da ora il registro viene conservato.',
 	'journal.day.empty': 'Niente in questo giorno.',
@@ -899,7 +899,7 @@ export const it: Catalog = {
 	'propose.ceiling': 'All’ora',
 	'propose.note': 'Aggiungerlo non lo esegue. Alla prima esecuzione ti viene chiesto di nuovo, con questo stesso comando.',
 	'propose.no': 'Non aggiungere',
-	'propose.yes': 'Aggiungi',
+	'propose.yes': 'Aggiungi (senza eseguire)',
 	// **立ち上げ直すと AI の目も切れる**（UI 案・2026-10-21）。
 	// GUI と MCP は同じ 1 本を共有している（禁止事項 3）。
 	'update.cuts.ai': 'Riavviare interrompe ciò che l’IA sta guardando. Dalla tua parte non c’è nulla di aperto.',

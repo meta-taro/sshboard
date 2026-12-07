@@ -40,7 +40,7 @@ const en = {
 	'band.export.preview': 'What goes in the file',
 	'band.export.go': 'Write it out',
 	'journal.title': 'Past band',
-	'journal.note': 'What the band showed, kept on this computer for {days} days and then removed. Who did what, with connection names and paths. No passwords, no command output.',
+	'journal.note': 'What the band showed, kept on this computer for {days} days and then removed. Who did what, with connection names and paths. No passwords, no command output. What a person types in the terminal is not kept either (a typed password could not be told apart).',
 	'journal.where': 'Kept in',
 	'journal.empty': 'Nothing kept yet. Lines are kept from now on.',
 	'journal.day.empty': 'Nothing on this day.',
@@ -87,7 +87,7 @@ const en = {
 	'propose.ceiling': 'Per hour',
 	'propose.note': 'Adding it does not run it. The first run still asks you, and shows this exact command again.',
 	'propose.no': "Don't add",
-	'propose.yes': 'Add it',
+	'propose.yes': 'Add it (does not run it)',
 	// **立ち上げ直すと AI の目も切れる**（UI 案・2026-10-21）。
 	// GUI と MCP は同じ 1 本を共有している（禁止事項 3）。
 	'update.cuts.ai': "Restarting ends the AI's view of this session. Nothing of yours is open.",
@@ -487,7 +487,7 @@ const ja: Catalog = {
 	'band.export.preview': '入るもの',
 	'band.export.go': '書き出す',
 	'journal.title': '過去の帯',
-	'journal.note': '帯に出たものを、この PC の中に {days} 日だけ残し、過ぎたら消します。誰が何をしたか（接続の名前とパスを含む）。パスワードとコマンドの出力は入りません。',
+	'journal.note': '帯に出たものを、この PC の中に {days} 日だけ残し、過ぎたら消します。誰が何をしたか（接続の名前とパスを含む）。パスワードとコマンドの出力は入りません。人が端末で打った字も残しません（打ったパスワードを見分けられないため）。',
 	'journal.where': '置き場所',
 	'journal.empty': 'まだ何も残っていません。これからの帯が残ります。',
 	'journal.day.empty': 'この日は何もありません。',
@@ -534,7 +534,7 @@ const ja: Catalog = {
 	'propose.ceiling': '1 時間に',
 	'propose.note': '足しても走りません。最初に走るときは、このコマンドをもう一度出して、あなたに聞きます。',
 	'propose.no': '足さない',
-	'propose.yes': '足す',
+	'propose.yes': '足す（まだ走りません）',
 	// **立ち上げ直すと AI の目も切れる**（UI 案・2026-10-21）。
 	// GUI と MCP は同じ 1 本を共有している（禁止事項 3）。
 	'update.cuts.ai': '再起動すると、AI が見ているものが切れます。あなたの側は何も開いていません。',
