@@ -1131,6 +1131,39 @@ impl SshboardMcp {
         probe_json("service_status", ran)
     }
 
+    /// いくつかのサービスの自動起動と稼働（2026-12-07・別の席から）。読むだけ。
+    #[tool(
+        description = "For several systemd services at once, read whether each starts on boot \
+                       (is-enabled) and whether it is running now (is-active) - for example to \
+                       check what will come back after a reboot. Pass up to 30 unit names; each \
+                       is quoted, so none can become a command. Returns one row per unit with \
+                       systemctl's own words (enabled / disabled / static / not-found, active / \
+                       inactive / failed). Reads only; starts, stops and enables nothing."
+    )]
+    pub async fn services_overview(
+        &self,
+        Parameters(request): Parameters<ServiceNames>,
+        ct: CancellationToken,
+    ) -> Result<String, ErrorData> {
+        let engine = self.engine()?;
+        let ran = until_cancelled(
+            &ct,
+            engine.on(&request.connection_id, async {
+                engine
+                    .services_overview(Actor::Ai, &request.services)
+                    .await
+                    .map_err(refuse)
+            }),
+        )
+        .await?;
+        serde_json::to_string(&serde_json::json!({
+            "services": sshboard_engine::probes::parse_services_overview(&ran.out),
+            "exitCode": ran.status,
+            "stderr": ran.err,
+        }))
+        .map_err(|error| ErrorData::internal_error(error.to_string(), None))
+    }
+
     /// ログの末尾（D3・用途別）。
     #[tool(
         description = "Read the last lines of one log file on the connected server (tail). The \
@@ -1251,6 +1284,16 @@ fn probe_json(tool: &str, ran: sshboard_engine::Ran) -> Result<String, ErrorData
         "outputWasTruncated": out_cut || err_cut,
     }))
     .map_err(|error| ErrorData::internal_error(error.to_string(), None))
+}
+
+/// `services_overview` の引数。
+#[derive(Debug, Deserialize, rmcp::schemars::JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct ServiceNames {
+    /// どの接続で読むか。`list_connections` / `session_status` の識別子。
+    pub connection_id: String,
+    /// systemd のユニット名（30 個まで）。
+    pub services: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, rmcp::schemars::JsonSchema)]

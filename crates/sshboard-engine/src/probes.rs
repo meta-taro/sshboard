@@ -71,6 +71,56 @@ pub fn service_status(name: &str) -> Result<String, MissingArgument> {
     ))
 }
 
+/// 一度に読むサービスの上限。**長すぎる一覧で返りが遅くならないため。**
+pub const MAX_SERVICES: usize = 30;
+
+/// いくつかのサービスの「自動で立ち上がるか（is-enabled）・いま動いているか（is-active）」を
+/// 1 回で読む（2026-12-07・別の席から）。**読むだけ**で、名前は 1 つずつ囲います。
+///
+/// 1 行に 1 つ、`名前<TAB>is-enabled<TAB>is-active` で返ります。
+pub fn services_overview(names: &[String]) -> Result<String, MissingArgument> {
+    if names.is_empty() || names.iter().any(|name| name.trim().is_empty()) {
+        return Err(MissingArgument {
+            what: "サービス名"
+        });
+    }
+    if names.len() > MAX_SERVICES {
+        return Err(MissingArgument {
+            what: "サービス名（30 個まで）",
+        });
+    }
+    let quoted: Vec<String> = names.iter().map(|name| quote(name)).collect();
+    Ok(format!(
+        "for u in {}; do printf '%s\\t%s\\t%s\\n' \"$u\" \"$(systemctl is-enabled -- \"$u\" 2>&1)\" \"$(systemctl is-active -- \"$u\" 2>&1)\"; done",
+        quoted.join(" ")
+    ))
+}
+
+/// [`services_overview`] の 1 行。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ServiceState {
+    pub unit: String,
+    /// `enabled` / `disabled` / `static` / `not-found` など、systemctl の言葉そのまま。
+    pub enabled: String,
+    /// `active` / `inactive` / `failed` など。
+    pub active: String,
+}
+
+/// [`services_overview`] の返りを行に分ける。形の違う行は飛ばします。
+pub fn parse_services_overview(stdout: &str) -> Vec<ServiceState> {
+    stdout
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(3, '\t');
+            Some(ServiceState {
+                unit: parts.next()?.to_owned(),
+                enabled: parts.next()?.trim().to_owned(),
+                active: parts.next()?.trim().to_owned(),
+            })
+        })
+        .collect()
+}
+
 /// 探して返す件数の上限。**切らないと返ってきません。**
 pub const MAX_SEARCH_HITS: u32 = 500;
 

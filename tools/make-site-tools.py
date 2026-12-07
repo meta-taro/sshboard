@@ -40,7 +40,7 @@ GROUPS = [
                  "list_connections", "register_connection", "update_connection",
                  "mark_connection"]),
     ("look", ["list_directory", "stat", "read_file", "search", "read_log",
-              "disk_usage", "process_list", "network_listen", "service_status",
+              "disk_usage", "process_list", "network_listen", "service_status", "services_overview",
               "runtime_versions"]),
     ("write", ["make_directory", "upload_file", "write_file", "rename_file", "remove_file"]),
     # `propose_operation` は**走らせる口ではありません**（2026-10-23）——

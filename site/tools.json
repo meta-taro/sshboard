@@ -1,5 +1,5 @@
 {
- "total": 48,
+ "total": 49,
  "groups": [
   {
    "key": "connect",
@@ -76,6 +76,10 @@
     {
      "name": "service_status",
      "line": "Show the status of one systemd service on the connected server."
+    },
+    {
+     "name": "services_overview",
+     "line": "For several systemd services at once, read whether each starts on boot (is-enabled) and whether it is running now (is-active) - for example to check what will c…"
     },
     {
      "name": "runtime_versions",

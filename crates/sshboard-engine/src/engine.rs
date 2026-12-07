@@ -3230,6 +3230,17 @@ impl Engine {
         self.exec(actor, &command).await
     }
 
+    /// いくつかのサービスの自動起動（is-enabled）と稼働（is-active）。**名前は囲われます**（`probes`）。
+    pub async fn services_overview(
+        &self,
+        actor: Actor,
+        names: &[String],
+    ) -> Result<Ran, EngineError> {
+        let command = crate::probes::services_overview(names)
+            .map_err(|missing| EngineError::BadArgument(missing.to_string()))?;
+        self.exec(actor, &command).await
+    }
+
     /// ログの末尾。**追いかけません**（追うのは [`Engine::follow`]）。
     pub async fn read_log(&self, actor: Actor, path: &str, lines: u32) -> Result<Ran, EngineError> {
         let command = crate::probes::read_log(path, lines)

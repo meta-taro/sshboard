@@ -76,7 +76,8 @@
 
 > **用途別の読み取りツールは書き終わりました**（`stat` / `search` / `disk_usage` /
 > `process_list` / `service_status` / `read_log` / `network_listen` / `runtime_versions`）。
-> MCP は **48 本**です（`grep -rho '#\[tool(' crates/sshboard-mcp/src/ | wc -l` で数えられます）。
+> MCP は **49 本**です（`grep -rho '#\[tool(' crates/sshboard-mcp/src/ | wc -l` で数えられます）。
+> 2026-12-07 に `services_overview` を足しました（**いくつかのサービスの自動起動と稼働を 1 回で読む**。読むだけ・名前は 1 つずつ囲う）。
 > 2026-12-06 に `approve_with_code` へ `fingerprint` を足しました（**出先から提案を登録する**。人はツールの結果で全文を読み、6 桁と指紋を打ち返す。指紋はスマホの種で鍵をかけるのでエージェントは作れない。登録しても走らない）。
 > 2026-12-04 に `approve_with_code` を足しました（**出先の許可**。人が RC で打ち返したスマホの 6 桁を渡すだけ。`remote = true` の操作だけ・種はエージェントが持たない）。
 > 2026-11-27 に `withdraw_proposal` を足しました（**AI が自分の返事待ちの提案を取り下げる**。何も書かず、何も走らない）。
