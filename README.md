@@ -153,7 +153,7 @@ other SFTP client and terminal. **Only the agent's side is fenced.**
 ### What the agent may call (Phase 1 — reading)
 
 `list_connections` / `list_directory` / `stat` / `read_file` / `search` / `download` /
-`disk_usage` / `process_list` / `service_status` / `runtime_versions` / `read_log` /
+`disk_usage` / `process_list` / `service_status` / `services_overview` / `runtime_versions` / `read_log` /
 `network_listen` / `run_readonly` (allowlist) / `list_checks` / `run_check` / `propose_check` (health checks)
 
 **There is no `run_command(cmd)`.** One such tool does everything, and once you have it

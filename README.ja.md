@@ -150,7 +150,7 @@ Filesystem      Size  Used Avail Use% Mounted on
 ### AI が呼べるもの（Phase 1・読み取りのみ）
 
 `list_connections` / `list_directory` / `stat` / `read_file` / `search` / `download` /
-`disk_usage` / `process_list` / `service_status` / `runtime_versions` / `read_log` /
+`disk_usage` / `process_list` / `service_status` / `services_overview` / `runtime_versions` / `read_log` /
 `network_listen` / `run_readonly`（許可リスト方式）/ `list_checks` / `run_check` / `propose_check`（点検表）
 
 **`run_command(cmd)` を作りません。**1 つ置けば全部できてしまい、破壊的操作を防ぐ手段が
@@ -209,7 +209,7 @@ Filesystem      Size  Used Avail Use% Mounted on
 
 AI が呼べるもの:
 `list_connections` / `list_directory` / `stat` / `read_file` / `search` / `download` /
-`disk_usage` / `process_list` / `service_status` / `runtime_versions` /
+`disk_usage` / `process_list` / `service_status` / `services_overview` / `runtime_versions` /
 `read_log` / `network_listen` / `run_readonly`（許可リスト方式）
 
 ### `run_command(cmd)` を作りません
