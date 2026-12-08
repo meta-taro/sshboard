@@ -456,6 +456,59 @@ async fn no_tool_description_claims_only_one_connection_can_be_open() {
 }
 
 #[tokio::test]
+async fn the_disconnect_description_says_to_leave_the_connection_open_until_the_person_asks() {
+    // **つないだら、人が「抜けて」と言うまで切らない**（2026-12-09）。
+    //
+    // 接続には人の手間が乗っています（su・パスワード・承認）。
+    // エージェントが「作業が終わったから」と自分の判断で切ると、
+    // 人がそれを全部やり直すことになります。
+    // **呼ぶ側は説明文しか持たない**ので、説明文に書きます。
+    // Arrange
+    let endpoint = serve(ServeParts {
+        band: Band::new(),
+        stream: Arc::new(OutputStream::new()),
+        connections_watch: Arc::new(ConnectionsWatch::new()),
+        engine: None,
+        capture: None,
+        view: None,
+        token: None,
+        port: 0,
+        ack_timeout: Duration::from_secs(5),
+    })
+    .await
+    .expect("MCP が立ち上がらない");
+    let client = reqwest::Client::new();
+
+    // Act
+    let init = post(&client, &endpoint, None, INIT_BODY).await;
+    let session = init
+        .headers()
+        .get("mcp-session-id")
+        .map(|v| v.to_str().unwrap().to_owned());
+    let _ = init.text().await;
+    post(&client, &endpoint, session.as_deref(), INITIALIZED_BODY).await;
+    let body = post(&client, &endpoint, session.as_deref(), LIST_BODY)
+        .await
+        .text()
+        .await
+        .unwrap();
+    let listed = payload(&body);
+
+    // Assert
+    let disconnect = described(&listed, "disconnect").to_lowercase();
+    assert!(
+        disconnect.contains("only when the person asks"),
+        "`disconnect` の説明に、人が頼んだときだけ切ると書かれていない: {disconnect}"
+    );
+    assert!(
+        disconnect.contains("leave it open"),
+        "`disconnect` の説明に、終わってもつないだまま残すと書かれていない: {disconnect}"
+    );
+
+    endpoint.shutdown();
+}
+
+#[tokio::test]
 async fn the_mcp_port_is_bound_to_loopback_only() {
     // 外から叩ける口を開けていないこと（PRD §8 / 21）。
     // Arrange & Act
@@ -781,6 +834,13 @@ async fn the_server_says_what_it_is_before_any_tool_is_called() {
     assert!(
         said.contains(env!("CARGO_PKG_VERSION")),
         "版を名乗っていない: {said}"
+    );
+    // **つないだら、人が頼むまで切らない**（2026-12-09）。`disconnect` の説明は
+    // 呼ぶ気になった AI しか読みません。**作業を終えたところで切る**癖は、
+    // 道具を開く前に止める必要があります。
+    assert!(
+        said.contains("leave it open"),
+        "つないだまま残すことを、最初に言っていない: {said}"
     );
     // **続きの読み方を示す。**
     assert!(

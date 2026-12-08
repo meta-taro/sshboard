@@ -44,6 +44,9 @@ them to paste server output to you.\n\
 Connections have ids and names only. You never see host names, IP addresses, user \
 names, or key paths, and must not put such things in what you write or quote.\n\
 \n\
+Once a connection is open, leave it open when your work is done. Opening it may have \
+cost the person a password, a user switch or an approval; disconnect only when they ask.\n\
+\n\
 Call about_sshboard for the full picture, what you may and may not do, and what changed \
 in each version.";
 

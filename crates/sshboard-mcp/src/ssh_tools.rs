@@ -115,7 +115,7 @@ impl SshboardMcp {
 
     /// 開いている接続を閉じる。**省略するといまの宛先。**
     #[tool(
-        description = "Close one open SSH connection. Omit connection_id to close the one operations currently go to."
+        description = "Close one open SSH connection. Call this only when the person asks you to disconnect. When your work is done, leave it open: the person may have typed a password, switched user or approved something to open it, and closing it makes them do all of that again. Omit connection_id to close the one operations currently go to."
     )]
     pub async fn disconnect(
         &self,
