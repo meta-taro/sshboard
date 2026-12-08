@@ -262,6 +262,43 @@ pub async fn remote_file_remove(
         .map_err(|error| error.to_string())
 }
 
+/// 画面で打たれた権限（`644` / `0750`）を読む。**8 進数 3〜4 桁だけ。**
+fn parse_mode(typed: &str) -> Result<u32, String> {
+    let typed = typed.trim();
+    let shaped = (3..=4).contains(&typed.len()) && typed.chars().all(|c| ('0'..='7').contains(&c));
+    if !shaped {
+        return Err(format!("権限は 8 進数 3〜4 桁で書いてください（{typed}）"));
+    }
+    u32::from_str_radix(typed, 8).map_err(|error| error.to_string())
+}
+
+/// いまの権限（`0644`）。サーバーが返さなければ `None`。
+#[tauri::command]
+pub async fn remote_file_mode(
+    path: String,
+    engine: State<'_, Arc<Engine>>,
+) -> Result<Option<String>, String> {
+    engine
+        .stat(Actor::Human, &path)
+        .await
+        .map(|facts| facts.permissions)
+        .map_err(|error| error.to_string())
+}
+
+/// 人の画面から、ファイルの権限を変える（Phase 2）。**AI には無い口。**
+#[tauri::command]
+pub async fn remote_file_chmod(
+    path: String,
+    mode: String,
+    engine: State<'_, Arc<Engine>>,
+) -> Result<(), String> {
+    let mode = parse_mode(&mode)?;
+    engine
+        .set_permissions(Actor::Human, &path, mode)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Uploaded {
@@ -562,7 +599,18 @@ fn join_remote(dir: &str, name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{join_remote, safe_local_name, should_nudge};
+    use super::{join_remote, parse_mode, safe_local_name, should_nudge};
+
+    /// **権限は 8 進数 3〜4 桁だけ**（`u+x` の形や 5 桁は、打ち間違いとして断る）。
+    #[test]
+    fn a_mode_is_three_or_four_octal_digits_only() {
+        assert_eq!(parse_mode("644"), Ok(0o644));
+        assert_eq!(parse_mode(" 0750 "), Ok(0o750));
+        assert!(parse_mode("888").is_err());
+        assert!(parse_mode("64").is_err());
+        assert!(parse_mode("07777").is_err());
+        assert!(parse_mode("u+x").is_err());
+    }
 
     /// **答えた直後に点滅させない**（Issue #30）。
     ///

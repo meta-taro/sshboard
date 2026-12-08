@@ -9,11 +9,13 @@
 	- **打つのは名前だけ。**今見ている階層から動かしません（`newNameProblem`）
 	- 宛先が既に在れば、Rust 側が断ります（**潰さない**）
 	- ディレクトリは対象外（再帰で消すのは、間違えたときに失うものの幅が違う）
+	- **権限を変える**は 8 進数 3〜4 桁だけ。今の権限を欄に入れてから出す。**AI には無い口**
 -->
 <script lang="ts">
 	import { invoke } from '@tauri-apps/api/core';
 
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { isFileMode } from '$lib/file-mode';
 	import { newNameProblem } from '$lib/new-name';
 	import { joinPath } from '$lib/session.svelte';
 
@@ -29,8 +31,9 @@
 
 	let { dir, name, disabled, ondone, onfail }: Props = $props();
 
-	let mode = $state<'idle' | 'rename' | 'confirm'>('idle');
+	let mode = $state<'idle' | 'rename' | 'chmod' | 'confirm'>('idle');
 	let typed = $state('');
+	let typedMode = $state('');
 	let busy = $state(false);
 
 	// **選び直したら、確かめ直す。**前のファイルの「消しますか」を残すと、
@@ -40,6 +43,7 @@
 		void name;
 		mode = 'idle';
 		typed = '';
+		typedMode = '';
 	});
 
 	const problem = $derived(newNameProblem(typed, name));
@@ -54,6 +58,27 @@
 	function startRename() {
 		typed = name;
 		mode = 'rename';
+	}
+
+	/** 今の権限を欄に入れてから出す。**読めなければ空で出す**（打てば変えられる）。 */
+	async function startChmod() {
+		typedMode = '';
+		mode = 'chmod';
+		try {
+			typedMode = (await invoke<string | null>('remote_file_mode', { path: joinPath(dir, name) })) ?? '';
+		} catch (error: unknown) {
+			onfail(String(error));
+		}
+	}
+
+	function chmod() {
+		if (!isFileMode(typedMode) || busy) return;
+		const next = typedMode.trim();
+		void act(
+			'remote_file_chmod',
+			{ path: joinPath(dir, name), mode: next },
+			i18n.t('files.chmoded', { mode: next })
+		);
 	}
 
 	async function act(command: string, args: Record<string, string>, message: string) {
@@ -88,6 +113,7 @@
 <div class="actions">
 	{#if mode === 'idle'}
 		<button type="button" onclick={startRename} {disabled}>{i18n.t('files.rename')}</button>
+		<button type="button" onclick={startChmod} {disabled}>{i18n.t('files.chmod')}</button>
 		<button type="button" class="danger" onclick={() => (mode = 'confirm')} {disabled}>
 			{i18n.t('files.delete')}
 		</button>
@@ -105,6 +131,27 @@
 		<button type="button" onclick={() => (mode = 'idle')}>{i18n.t('files.cancel')}</button>
 		{#if hint}
 			<p class="hint">{hint}</p>
+		{/if}
+	{:else if mode === 'chmod'}
+		<input
+			class="mode"
+			bind:value={typedMode}
+			onkeydown={(event) => event.key === 'Enter' && chmod()}
+			aria-label={i18n.t('files.chmod.to')}
+			inputmode="numeric"
+			spellcheck="false"
+		/>
+		<button
+			type="button"
+			class="primary"
+			onclick={chmod}
+			disabled={disabled || busy || !isFileMode(typedMode)}
+		>
+			{i18n.t('files.chmod.yes')}
+		</button>
+		<button type="button" onclick={() => (mode = 'idle')}>{i18n.t('files.cancel')}</button>
+		{#if typedMode.trim() !== '' && !isFileMode(typedMode)}
+			<p class="hint">{i18n.t('files.chmod.bad')}</p>
 		{/if}
 	{:else}
 		<p class="ask" role="alert" data-secret>{i18n.t('files.delete.ask', { name })}</p>
@@ -126,6 +173,10 @@
 	.actions input {
 		flex: 1 1 10rem;
 		min-width: 0;
+	}
+	.actions input.mode {
+		flex: 0 0 6rem;
+		font-family: var(--font-mono);
 	}
 	.danger {
 		color: var(--danger);

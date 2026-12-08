@@ -23,6 +23,15 @@ for (const width of [860, 1300]) {
 			await entry.click();
 			const actions = page.locator('.actions');
 			await expect(actions).toBeVisible();
+			// 並んだ 3 つの釦（名前・権限・消す）も、面の中に収まる。
+			await expect(actions.locator('button')).toHaveCount(3);
+			const idleRight = await page
+				.locator(`[data-remote-entry="${FILE}"]`)
+				.evaluate((li) => li.closest('ul')!.getBoundingClientRect().right);
+			for (const button of await actions.locator('button').all()) {
+				const box = (await button.boundingBox())!;
+				expect(box.x + box.width, 'idle right edge').toBeLessThanOrEqual(idleRight + 1);
+			}
 			await actions.locator('button.danger').click();
 			const ask = actions.locator('[role="alert"]');
 			await expect(ask).toContainText(FILE);

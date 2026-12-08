@@ -132,6 +132,8 @@ pub fn run() {
             session_cmd::remote_ensure_dir,
             session_cmd::remote_file_rename,
             session_cmd::remote_file_remove,
+            session_cmd::remote_file_mode,
+            session_cmd::remote_file_chmod,
             session_cmd::remote_upload,
             session_cmd::remote_download,
             session_cmd::local_list_dir,

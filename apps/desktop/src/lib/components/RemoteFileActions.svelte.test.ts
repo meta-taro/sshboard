@@ -115,3 +115,41 @@ describe('名前を変える', () => {
 		expect(screen.getByText(i18n.t('files.rename.slash'))).toBeTruthy();
 	});
 });
+
+describe('権限を変える', () => {
+	test('starts from the current mode and sends the typed one', async () => {
+		invoke.mockImplementation((cmd: string) =>
+			Promise.resolve(cmd === 'remote_file_mode' ? '0644' : undefined)
+		);
+		show('run.sh');
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.chmod') }));
+		const field = (await screen.findByDisplayValue('0644')) as HTMLInputElement;
+		expect(invoke).toHaveBeenCalledWith('remote_file_mode', { path: '/srv/app/run.sh' });
+
+		await fireEvent.input(field, { target: { value: '0750' } });
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.chmod.yes') }));
+
+		await waitFor(() =>
+			expect(invoke).toHaveBeenCalledWith('remote_file_chmod', {
+				path: '/srv/app/run.sh',
+				mode: '0750'
+			})
+		);
+		expect(done).toHaveLength(1);
+	});
+
+	test('will not send something that is not 3 or 4 octal digits', async () => {
+		invoke.mockImplementation((cmd: string) =>
+			Promise.resolve(cmd === 'remote_file_mode' ? '0644' : undefined)
+		);
+		show('run.sh');
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.chmod') }));
+		const field = await screen.findByDisplayValue('0644');
+		await fireEvent.input(field, { target: { value: 'u+x' } });
+
+		const go = screen.getByRole('button', { name: i18n.t('files.chmod.yes') }) as HTMLButtonElement;
+		expect(go.disabled).toBe(true);
+		expect(screen.getByText(i18n.t('files.chmod.bad'))).toBeTruthy();
+		expect(invoke).not.toHaveBeenCalledWith('remote_file_chmod', expect.anything());
+	});
+});

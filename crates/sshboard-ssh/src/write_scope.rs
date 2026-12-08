@@ -28,6 +28,8 @@ pub enum Refusal {
     HasParentComponent,
     /// 絶対パスだが、どの許可ディレクトリの下でもない。
     OutsideScope,
+    /// **人の画面でだけできる操作**（権限の変更など）。囲いの中でも AI には通さない。
+    PersonOnly,
 }
 
 impl std::fmt::Display for Refusal {
@@ -40,6 +42,11 @@ impl std::fmt::Display for Refusal {
             ),
             Refusal::NotAbsolute => write!(f, "絶対パスで指定してください"),
             Refusal::HasParentComponent => write!(f, "パスに `..` は使えません"),
+            Refusal::PersonOnly => write!(
+                f,
+                "これは人の画面でだけできる操作です（AI には渡していません）。\
+                 要るなら、人に sshboard の画面で頼んでください"
+            ),
             Refusal::OutsideScope => write!(
                 f,
                 "書き込み許可ディレクトリの外です。\

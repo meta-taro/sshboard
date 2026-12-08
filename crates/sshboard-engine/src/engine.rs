@@ -3348,6 +3348,20 @@ impl Engine {
         Ok(self.session().await?.remove_file(actor, path).await?)
     }
 
+    /// ファイルの権限を変える。**人の画面だけ**（AI は SSH の層で断る）。
+    pub async fn set_permissions(
+        &self,
+        actor: Actor,
+        path: &str,
+        mode: u32,
+    ) -> Result<(), EngineError> {
+        Ok(self
+            .session()
+            .await?
+            .set_permissions(actor, path, mode)
+            .await?)
+    }
+
     /// 1 件控える。**中身も秘密も持ちません**（名前と大きさだけ）。
     async fn note_transfer(
         &self,

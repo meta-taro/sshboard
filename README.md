@@ -149,8 +149,9 @@ Filesystem      Size  Used Avail Use% Mounted on
 
 **You are not restricted.** The two-pane file browser and the terminal tab work like any
 other SFTP client and terminal. **Only the agent's side is fenced.**
-Pick one file on the server side to rename it (in the same directory) or delete it —
-deleting asks once more, because the server has no trash.
+Pick one file on the server side to rename it (in the same directory), change its permissions
+(octal, e.g. `0750`), or delete it — deleting asks once more, because the server has no trash.
+The agent cannot change permissions, even inside its write directories.
 
 ### What the agent may call (Phase 1 — reading)
 

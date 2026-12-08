@@ -3716,3 +3716,47 @@ async fn the_person_can_rename_and_remove_a_file_outside_the_agents_write_roots(
         "消したはずのファイルが残っている"
     );
 }
+
+// --- 人の画面からの権限の変更（Phase 2・2026-12-08） ---------------------------
+//
+// SFTP クライアントなら普通にある「権限を変える」が人の画面に無かった。
+// **AI には渡さない**（パーミッション変更は AI の側では Phase 2 のまま）。
+// 囲いの中でも断る —— 囲いは「どこへ書くか」の線で、権限を変えてよいかの線ではない。
+
+#[tokio::test]
+async fn the_person_can_change_a_files_mode_but_the_agent_cannot() {
+    if !server_is_up().await {
+        println!("テスト用サーバーが建っていません（想定内・飛ばします）");
+        return;
+    }
+    let (_dir, engine, base) = connected_with_upload_root().await;
+    let path = format!("{base}/script.sh");
+    engine
+        .upload_bytes(Actor::Ai, &path, b"#!/bin/sh\n")
+        .await
+        .expect("上げられない");
+
+    engine
+        .set_permissions(Actor::Human, &path, 0o750)
+        .await
+        .expect("人が権限を変えられない");
+    let facts = engine.stat(Actor::Human, &path).await.expect("読めない");
+    assert_eq!(facts.permissions.as_deref(), Some("0750"));
+
+    // **囲いの中でも、AI は権限を変えられない。**
+    let refused = engine.set_permissions(Actor::Ai, &path, 0o777).await;
+    assert!(
+        matches!(refused, Err(EngineError::Ssh(SshError::WriteRefused(_)))),
+        "AI が権限を変えられている: {refused:?}"
+    );
+    let after = engine.stat(Actor::Human, &path).await.expect("読めない");
+    assert_eq!(
+        after.permissions.as_deref(),
+        Some("0750"),
+        "AI の頼みで権限が変わった"
+    );
+
+    // **8 進数 4 桁を超える値は送らない**（種別のビットを書き換えない）。
+    let too_big = engine.set_permissions(Actor::Human, &path, 0o10_000).await;
+    assert!(too_big.is_err(), "権限の範囲外を通した");
+}

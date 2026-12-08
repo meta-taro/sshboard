@@ -1135,6 +1135,39 @@ impl SshSession {
         }
     }
 
+    /// ファイルの権限を変える（Phase 2・2026-12-08）。**人の画面だけ。**
+    ///
+    /// AI には渡しません —— 囲いの中でも断ります。囲いは「どこへ書くか」の線で、
+    /// 実行できるようにする・誰でも読めるようにする、の線ではありません。
+    /// **8 進数 4 桁（`0o7777`）まで。**ファイルの種別のビットは書き換えません。
+    pub async fn set_permissions(
+        &self,
+        actor: Actor,
+        path: &str,
+        mode: u32,
+    ) -> Result<(), SshError> {
+        if actor != Actor::Human {
+            return Err(SshError::WriteRefused(Refusal::PersonOnly));
+        }
+        if mode > 0o7777 {
+            return Err(SshError::Command(format!(
+                "権限は 8 進数 4 桁までです（{mode:o} は範囲外）"
+            )));
+        }
+        self.show(actor, &format!("chmod {mode:04o} {path}"))
+            .await?;
+
+        let sftp = self.sftp().await?;
+        let attributes = russh_sftp::protocol::FileAttributes {
+            permissions: Some(mode),
+            ..Default::default()
+        };
+        match sftp.set_metadata(path, attributes).await {
+            Ok(()) => Ok(()),
+            Err(error) => Err(write_failure(&sftp, path, error).await),
+        }
+    }
+
     /// 対話コンソールを 1 本開く（D29）。**PTY を要求し、シェルを起こします。**
     ///
     /// 出力は `into` へ流れ、**GUI へは生・MCP へは素**で配られます（Issue 005）。
