@@ -13,6 +13,7 @@
 	import Icon from './Icon.svelte';
 	import ConnectPanel from '$lib/components/ConnectPanel.svelte';
 	import Toast from './Toast.svelte';
+	import RemoteFileActions from './RemoteFileActions.svelte';
 	import type { Connection } from '$lib/connections';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import {
@@ -427,6 +428,14 @@
 		} finally {
 			loading = false;
 		}
+	}
+
+	/** 名前を変えた・消したあと。**選びを外す**（同じ名前を次の操作へ持ち越さない）。 */
+	async function afterRemoteChange(message: string) {
+		failure = null;
+		notice = message;
+		pickedRemote = [];
+		await refresh();
 	}
 
 	async function makeDir() {
@@ -963,6 +972,16 @@
 							{localPath}
 						</span>
 					</div>
+					{#if pickedRemote.length === 1}
+						<!-- **1 つ選んだときだけ**、名前を変える・消す（Phase 2）。複数を一度に消す口は作らない。 -->
+						<RemoteFileActions
+							dir={remotePath}
+							name={pickedRemote[0]}
+							disabled={!connected || loading}
+							ondone={afterRemoteChange}
+							onfail={(error) => (failure = error)}
+						/>
+					{/if}
 					{#if pickedRemote.length > 0}
 						<!-- **既定は上書きしない。**落とす側が壊すのは人の手元のファイル。 -->
 						<label class="overwrite">

@@ -235,6 +235,33 @@ pub async fn remote_ensure_dir(path: String, engine: State<'_, Arc<Engine>>) -> 
         .map_err(|error| error.to_string())
 }
 
+/// 人の画面から、サーバーのファイル 1 つの名前を変える（Phase 2）。
+/// **人は囲いで縛らない**が、宛先が在れば潰さず、ディレクトリは動かさない（エンジン側）。
+#[tauri::command]
+pub async fn remote_file_rename(
+    from: String,
+    to: String,
+    engine: State<'_, Arc<Engine>>,
+) -> Result<(), String> {
+    engine
+        .rename_file(Actor::Human, &from, &to)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// 人の画面から、サーバーのファイル 1 つを消す（Phase 2）。
+/// **確かめるのは画面**（もう一度押してから呼ぶ）。ディレクトリは消さない。
+#[tauri::command]
+pub async fn remote_file_remove(
+    path: String,
+    engine: State<'_, Arc<Engine>>,
+) -> Result<(), String> {
+    engine
+        .remove_file(Actor::Human, &path)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Uploaded {

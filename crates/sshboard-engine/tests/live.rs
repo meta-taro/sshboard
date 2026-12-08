@@ -3662,3 +3662,57 @@ async fn the_agent_can_remove_one_file_but_not_a_directory_or_anything_outside()
         "囲いの外を消せている: {outside:?}"
     );
 }
+
+// --- 人の画面からの改名・削除（Phase 2・2026-12-08） ---------------------------
+//
+// 人の画面には上げる・落とす・作るはあっても、消す・名前を変えるが無く、
+// 普通の SFTP クライアントでできることに端末が要った。**人は囲いで縛らない**ので、
+// AI の書き込み先の外でも通ること、それでも宛先は潰さないことを確かめる。
+
+#[tokio::test]
+async fn the_person_can_rename_and_remove_a_file_outside_the_agents_write_roots() {
+    if !server_is_up().await {
+        println!("テスト用サーバーが建っていません（想定内・飛ばします）");
+        return;
+    }
+    let (_dir, engine, _base) = connected_with_upload_root().await;
+    let outside = format!("/home/probe/{}", fresh_name("person"));
+    engine
+        .ensure_dir(Actor::Human, &outside)
+        .await
+        .expect("人が作れない");
+    let from = format!("{outside}/a.txt");
+    let to = format!("{outside}/b.txt");
+    engine
+        .upload_bytes(Actor::Human, &from, b"mine")
+        .await
+        .expect("人が上げられない");
+
+    engine
+        .rename_file(Actor::Human, &from, &to)
+        .await
+        .expect("囲いの外でも人は名前を変えられるはず");
+    assert_eq!(
+        engine.read_file(Actor::Human, &to).await.expect("読めない"),
+        b"mine"
+    );
+
+    // **人でも宛先は潰さない。**
+    engine
+        .upload_bytes(Actor::Human, &from, b"again")
+        .await
+        .expect("上げられない");
+    assert!(
+        engine.rename_file(Actor::Human, &from, &to).await.is_err(),
+        "人の改名が宛先を潰した"
+    );
+
+    engine
+        .remove_file(Actor::Human, &to)
+        .await
+        .expect("囲いの外でも人は消せるはず");
+    assert!(
+        engine.read_file(Actor::Human, &to).await.is_err(),
+        "消したはずのファイルが残っている"
+    );
+}
