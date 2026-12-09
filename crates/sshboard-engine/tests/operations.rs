@@ -1159,3 +1159,56 @@ async fn withdrawing_another_id_leaves_the_run_request_alone() {
         Some("reload-httpd".to_string())
     );
 }
+
+// --- 登録済みの id の提案は居残らせない（実機・2026-12-09）-------------------------
+//
+// 人が登録したあとに AI が同じ id を出し直すと、提案が `waitingForProposal` に居残りました。
+// 画面で押しても「既に在ります」で登録できず、**人には下げる手が断るしか無い**形でした。
+
+#[tokio::test]
+async fn proposing_an_id_that_is_already_registered_is_refused() {
+    let dir = tempfile::tempdir().expect("一時ディレクトリが作れない");
+    let engine = engine_in(&dir);
+    engine
+        .register_operation(&proposal("restart"))
+        .expect("登録できない");
+
+    let again = engine
+        .propose_operation(Actor::Ai, proposal("restart"))
+        .await;
+
+    assert!(
+        matches!(again, Err(EngineError::BadArgument(ref why)) if why.contains("restart")),
+        "**登録済みの id の提案を受けた**: {again:?}"
+    );
+    assert!(
+        engine.operation_proposal().is_none(),
+        "登録済みの id の提案が居残っている"
+    );
+}
+
+#[tokio::test]
+async fn a_waiting_proposal_whose_id_got_registered_elsewhere_is_no_longer_waiting() {
+    // 人が operations.toml を手で書いて同じ id を足した場合。
+    let dir = tempfile::tempdir().expect("一時ディレクトリが作れない");
+    let engine = engine_in(&dir);
+    engine
+        .propose_operation(Actor::Ai, proposal("restart"))
+        .await
+        .expect("提案が通らない");
+    let other = tempfile::tempdir().expect("一時ディレクトリが作れない");
+    let by_hand = engine_in(&other);
+    by_hand
+        .register_operation(&proposal("restart"))
+        .expect("手で書く代わり");
+    std::fs::copy(
+        other.path().join("operations.toml"),
+        dir.path().join("operations.toml"),
+    )
+    .expect("写せない");
+
+    assert!(
+        engine.operation_proposal().is_none(),
+        "**登録済みになった提案が、まだ待っていることになっている**"
+    );
+}

@@ -2227,7 +2227,22 @@ impl Engine {
     /// いま人に問うている操作。**秘密は載りません。**
     /// **AI が出した提案**（まだ登録されていません）。
     pub fn operation_proposal(&self) -> Option<OperationProposal> {
-        self.operation_proposal.borrow().clone()
+        let waiting = self.operation_proposal.borrow().clone()?;
+        // **登録済みになった id は、もう待っていない**（実機・2026-12-09）。
+        // 人が手で operations.toml に足した場合も含めて、居残らせない。
+        if self.is_registered(&waiting.id) {
+            self.operation_proposal.send_replace(None);
+            return None;
+        }
+        Some(waiting)
+    }
+
+    /// `operations.toml` にその id が在るか。読めなければ「無い」と見る
+    /// （読めない一覧は走らせる側で断るので、ここで提案まで消さない）。
+    fn is_registered(&self, id: &str) -> bool {
+        Operations::load_or_empty(&self.operations_path())
+            .map(|listed| listed.get(id).is_some())
+            .unwrap_or(false)
     }
 
     pub fn subscribe_operation_proposal(&self) -> watch::Receiver<Option<OperationProposal>> {
@@ -2251,6 +2266,16 @@ impl Engine {
             proposal.id, proposal.run, proposal.description, proposal.max_per_hour
         );
         Operations::parse(&as_toml).map_err(|error| EngineError::BadArgument(error.to_string()))?;
+
+        // **登録済みの id は受けない**（実機・2026-12-09）。受けると提案が居残り、
+        // 画面で押しても「既に在ります」で登録できない。
+        if self.is_registered(&proposal.id) {
+            return Err(EngineError::BadArgument(format!(
+                "{} はもう登録されています。run_operation で走らせてください\
+                 （中身を変えたいなら、人に operations.toml を直してもらってください）",
+                proposal.id
+            )));
+        }
 
         // **黙って上書きしない**（2026-10-26）。**帯へ出す前に**見ます ——
         // 断ったものを「聞いています」と帯に出すと、人は聞かれたと読みます。
