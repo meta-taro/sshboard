@@ -10,7 +10,12 @@
 	 *
 	 * **既定は「いいえ」側**です。`Escape` と外側はどちらも `onno` に行きます ——
 	 * 迷って閉じた人に、やったことにしない。
+	 *
+	 * **開いたら、焦点は［いいえ］に置きます**（開いた勢いの Enter で、やったことにしない）。
+	 * 閉じたら、開く前に居た所へ焦点を返します（`safeFocus`）。
 	 */
+	import { safeFocus } from '$lib/dialog-focus';
+
 	let {
 		title,
 		body,
@@ -26,9 +31,16 @@
 		onyes: () => void;
 		onno: () => void;
 	} = $props();
+
+	function onKeydown(event: KeyboardEvent) {
+		// **Escape は「いいえ」。**問いを黙って消さない —— 答えとして扱います。
+		if (event.key !== 'Escape') return;
+		event.preventDefault();
+		onno();
+	}
 </script>
 
-<svelte:window onkeydown={(event) => event.key === 'Escape' && onno()} />
+<svelte:window onkeydown={onKeydown} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div class="veil" role="presentation" onclick={onno}>
@@ -49,7 +61,7 @@
 		</header>
 		<p class="body">{body}</p>
 		<div class="actions">
-			<button type="button" onclick={onno}>{no}</button>
+			<button type="button" use:safeFocus onclick={onno}>{no}</button>
 			<button type="button" class="cta" onclick={onyes}>{yes}</button>
 		</div>
 	</div>

@@ -74,6 +74,7 @@ export const ptBR: Catalog = {
 	'ai.stop.title': 'Parar a IA?',
 	'ai.stop.what': 'Isso também fecha o acesso MCP, então a IA não pode voltar sozinha. Para permitir de novo, reinicie o sshboard. O que estiver rodando também para.',
 	'ai.stop.yes': 'Parar',
+	'ai.stop.no': 'Deixar rodando',
 
 	// **AI が「この操作を足してよいか」と出す提案**（実運用の報告・2026-10-23）。
 	// **AI はファイルを書きません。**書くのは画面で、登録と実行は別の行為です。
@@ -295,9 +296,10 @@ export const ptBR: Catalog = {
 	"files.rename.slash": "Digite só um nome – fica nesta pasta (sem /).",
 	"files.rename.dots": "“.” e “..” não são nomes.",
 	"files.delete": "Excluir",
-	"files.delete.ask": "Excluir {name} do servidor? Não dá para desfazer.",
+	"files.delete.ask": "Excluir {path} do servidor? Não dá para desfazer.",
 	"files.delete.yes": "Excluir de vez",
 	"files.cancel": "Cancelar",
+	"conn.manager": "Gerenciar conexões",
 	"files.renamed": "Renomeado para {name}",
 	"files.removed": "{name} excluído",
 	"conn.write": "Diretórios onde a IA pode escrever",
@@ -497,6 +499,7 @@ export const ru: Catalog = {
 	'ai.stop.title': 'Остановить ИИ?',
 	'ai.stop.what': 'Это также закроет вход MCP — ИИ не сможет вернуться сам. Чтобы снова разрешить, перезапустите sshboard. Запущенное тоже остановится.',
 	'ai.stop.yes': 'Остановить',
+	'ai.stop.no': 'Не останавливать',
 
 	// **AI が「この操作を足してよいか」と出す提案**（実運用の報告・2026-10-23）。
 	// **AI はファイルを書きません。**書くのは画面で、登録と実行は別の行為です。
@@ -718,9 +721,10 @@ export const ru: Catalog = {
 	"files.rename.slash": "Введите только имя — файл останется в этой папке (без /).",
 	"files.rename.dots": "«.» и «..» не являются именами.",
 	"files.delete": "Удалить",
-	"files.delete.ask": "Удалить {name} с сервера? Это необратимо.",
+	"files.delete.ask": "Удалить {path} с сервера? Это необратимо.",
 	"files.delete.yes": "Удалить навсегда",
 	"files.cancel": "Отмена",
+	"conn.manager": "Управление подключениями",
 	"files.renamed": "Переименовано в {name}",
 	"files.removed": "{name} удалён",
 	"conn.write": "Каталоги, куда ИИ может писать",
@@ -920,6 +924,7 @@ export const it: Catalog = {
 	'ai.stop.title': 'Fermare l’IA?',
 	'ai.stop.what': 'Chiude anche l’accesso MCP, quindi l’IA non può tornare da sola. Per riammetterla, riavvia sshboard. Anche ciò che è in corso si ferma.',
 	'ai.stop.yes': 'Ferma',
+	'ai.stop.no': 'Lascia andare',
 
 	// **AI が「この操作を足してよいか」と出す提案**（実運用の報告・2026-10-23）。
 	// **AI はファイルを書きません。**書くのは画面で、登録と実行は別の行為です。
@@ -1141,9 +1146,10 @@ export const it: Catalog = {
 	"files.rename.slash": "Scrivi solo un nome: resta in questa cartella (niente /).",
 	"files.rename.dots": "“.” e “..” non sono nomi.",
 	"files.delete": "Elimina",
-	"files.delete.ask": "Eliminare {name} dal server? Non si può annullare.",
+	"files.delete.ask": "Eliminare {path} dal server? Non si può annullare.",
 	"files.delete.yes": "Elimina definitivamente",
 	"files.cancel": "Annulla",
+	"conn.manager": "Gestione delle connessioni",
 	"files.renamed": "Rinominato in {name}",
 	"files.removed": "{name} eliminato",
 	"conn.write": "Cartelle in cui l'IA può scrivere",

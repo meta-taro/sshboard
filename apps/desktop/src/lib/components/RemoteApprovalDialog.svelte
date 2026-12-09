@@ -14,6 +14,7 @@
 	 * **画面の指示どおりに進めれば済む**形にしています（①読む ②打つ）。
 	 * 登録のあいだ、実行体は画面の撮影を断ります（QR に種が写っているため）。
 	 */
+	import { safeFocus } from '$lib/dialog-focus';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	interface Props {
@@ -100,7 +101,8 @@
 		<p class="note">{i18n.t('remote.help')}</p>
 
 		<div class="actions">
-			<button type="button" onclick={onClose}>{i18n.t('about.close')}</button>
+			<!-- **焦点は「閉じる」に置く。**開いた勢いの Enter で、何も変えない。 -->
+			<button type="button" use:safeFocus onclick={onClose}>{i18n.t('about.close')}</button>
 		</div>
 	</div>
 </div>

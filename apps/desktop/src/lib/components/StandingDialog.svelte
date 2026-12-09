@@ -13,6 +13,7 @@
 	 * 1 件ずつ外せるようにします。外すと、次からまた尋ねます。
 	 * アプリを終えるか［AI を止める］を押すと、全部外れます（保存しません）。
 	 */
+	import { safeFocus } from '$lib/dialog-focus';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	interface Props {
@@ -61,7 +62,9 @@
 		<p class="note">{i18n.t('standing.help')}</p>
 
 		<div class="actions">
-			<button type="button" class="cta" onclick={onClose}>{i18n.t('about.close')}</button>
+			<button type="button" class="cta" use:safeFocus onclick={onClose}>
+				{i18n.t('about.close')}
+			</button>
 		</div>
 	</div>
 </div>

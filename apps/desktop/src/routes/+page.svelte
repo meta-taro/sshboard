@@ -48,6 +48,7 @@
 	} from '$lib/components/AllowlistDialog.svelte';
 	import KeyHelpDialog from '$lib/components/KeyHelpDialog.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import { stopAi as stopAiNow } from '$lib/stop-ai';
 	import TransferList from '$lib/components/TransferList.svelte';
 	import type { TransferLine } from '$lib/components/TransferList.svelte';
 	import OperationProposalDialog from '$lib/components/OperationProposalDialog.svelte';
@@ -242,37 +243,27 @@
 	/**
 	 * **AI を止める**（UI 案・2026-10-21）。
 	 *
-	 * 止めるのは**いま走っているもの**です ——
-	 * 流れている出力（`stop_stream`）と、AI が握っている端末（`console_stop`）。
-	 *
-	 * **MCP そのものを閉じる口はまだありません。**
-	 * 「AI を二度と繋げない」ではなく「**いまの手を止める**」です。
-	 * 文言もそこに合わせています（案の `AI を止める`）。
+	 * 止めるのは 4 つです —— 口（`mcp_stop`）・「外すまで許可」（`standing_revoke_all`）・
+	 * 流れている出力（`stop_stream`）・AI が握っている端末（`console_stop_of` を面ごとに）。
 	 */
 	async function stopAi() {
 		failure = null;
-		try {
-			// **出力を先に止める。**端末を先に閉じると、残りが流れ続けます。
-			await invoke('stop_stream');
-			if (holder === 'ai') await invoke('console_stop');
-			// **口も閉じる**（2026-10-23）。
-			//
-			// それまでは**走っているものしか止めていませんでした** ——
-			// 口が空いたままなので、AI は次の呼びかけで戻ってきます。
-			// 「止めた」と言って止まっていないのが、いちばん悪い形です。
-			//
-			// **戻すにはアプリを立ち上げ直します。**開き直す口は作りません ——
-			// 「止めたのに勝手に戻る」を作らないためです。
-			//
-			// **「外すまで許可」も全部外す**（D47 改）。止めたのに許可だけ残る、を作らない。
-			await invoke('standing_revoke_all');
-			// 端末の期限付きの許可も、同じ口で外れています（実行体側）。画面の帯も消す。
-			consoleGrant = null;
-			await invoke('mcp_stop');
-			mcp = null;
-		} catch (error: unknown) {
-			failure = String(error);
-		}
+		// **1 つの失敗で、残りを止め損ねない**（手順は `$lib/stop-ai`）。
+		//
+		// 出力を止め、「外すまで許可」を外し、口（MCP）を閉じ、最後に
+		// AI が握っている面を**番号で 1 枚ずつ**止めます。以前は 1 本の `try` に
+		// 並べてあり、端末を止める所で失敗すると口が開いたままでした。
+		//
+		// **戻すにはアプリを立ち上げ直します。**開き直す口は作りません ——
+		// 「止めたのに勝手に戻る」を作らないためです。
+		const result = await stopAiNow(invoke, consolesOpen);
+		// 端末の期限付きの許可も、同じ口で外れています（実行体側）。画面の帯も消す。
+		if (result.allowancesRevoked) consoleGrant = null;
+		// **閉じられなかったのに「閉じた」と描かない。**
+		if (result.mcpClosed) mcp = null;
+		await refreshConsoles();
+		// **握り潰さない。**止まらなかったものが在れば、理由を全部出します。
+		if (result.failures.length > 0) failure = result.failures.join(' / ');
 	}
 
 	/** **止める前に 1 回聞く。**口を閉じると、戻すには立ち上げ直しが要ります。 */
@@ -1288,12 +1279,13 @@
 
 	/**
 	 * **その面を取り返す**（2026-12-07）。AI が握っているのに打とうとしたとき、面に出る［取り返す］から。
-	 * 面の接続を名指しするので、2 枚開いていても違う面を取りません。
+	 *
+	 * **面の番号で指します。**接続の名前で指すと、同じ接続に 2 枚開いている日に
+	 * 実行体が断ります（どちらの話か決められない）—— 2 枚並べた日に限って取り返せませんでした。
 	 */
 	async function takeConsoleOf(id: number) {
-		const pane = consolesOpen.find((open) => open.id === id);
 		try {
-			await invoke('console_take', { connection: pane?.connection ?? null });
+			await invoke('console_take_of', { consoleId: id });
 			await refreshConsoles();
 		} catch (error: unknown) {
 			failure = String(error);
@@ -2489,7 +2481,7 @@
 			title={i18n.t('ai.stop.title')}
 			body={i18n.t('ai.stop.what')}
 			yes={i18n.t('ai.stop.yes')}
-			no={i18n.t('propose.no')}
+			no={i18n.t('ai.stop.no')}
 			onyes={() => {
 				stopAiAsking = false;
 				void stopAi();

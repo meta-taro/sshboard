@@ -76,6 +76,7 @@ const en = {
 	'ai.stop.title': 'Stop the AI?',
 	'ai.stop.what': 'This closes the MCP mouth as well, so the AI cannot come back on its own. To let it back in, restart sshboard. Anything running now stops too.',
 	'ai.stop.yes': 'Stop it',
+	'ai.stop.no': 'Keep it running',
 
 	// **AI が「この操作を足してよいか」と出す提案**（実運用の報告・2026-10-23）。
 	// **AI はファイルを書きません。**書くのは画面で、登録と実行は別の行為です。
@@ -331,9 +332,10 @@ const en = {
 	"files.rename.slash": "Type a name only — it stays in this folder (no /).",
 	"files.rename.dots": "“.” and “..” are not names.",
 	"files.delete": "Delete",
-	"files.delete.ask": "Delete {name} from the server? This cannot be undone.",
+	"files.delete.ask": "Delete {path} from the server? This cannot be undone.",
 	"files.delete.yes": "Delete it",
 	"files.cancel": "Cancel",
+	"conn.manager": "Manage connections",
 	"files.renamed": "Renamed to {name}",
 	"files.removed": "Deleted {name}",
 	"conn.write": "Directories the AI may write to",
@@ -539,6 +541,7 @@ const ja: Catalog = {
 	'ai.stop.title': 'AI を止めますか？',
 	'ai.stop.what': 'MCP の口も閉じるので、AI は自分では戻れません。戻すにはアプリを立ち上げ直します。いま走っているものも止まります。',
 	'ai.stop.yes': '止める',
+	'ai.stop.no': '止めない',
 
 	// **AI が「この操作を足してよいか」と出す提案**（実運用の報告・2026-10-23）。
 	// **AI はファイルを書きません。**書くのは画面で、登録と実行は別の行為です。
@@ -794,9 +797,10 @@ const ja: Catalog = {
 	"files.rename.slash": "名前だけを打ってください（この階層のまま・/ は使えません）",
 	"files.rename.dots": "「.」と「..」は名前に使えません",
 	"files.delete": "消す",
-	"files.delete.ask": "{name} をサーバーから消します。戻せません。",
+	"files.delete.ask": "{path} をサーバーから消します。戻せません。",
 	"files.delete.yes": "消す（戻せません）",
 	"files.cancel": "やめる",
+	"conn.manager": "接続の登録",
 	"files.renamed": "{name} に変えました",
 	"files.removed": "{name} を消しました",
 	"conn.write": "AI が書いてよいディレクトリ",

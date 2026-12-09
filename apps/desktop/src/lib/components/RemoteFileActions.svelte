@@ -13,8 +13,10 @@
 -->
 <script lang="ts">
 	import { invoke } from '@tauri-apps/api/core';
+	import { tick } from 'svelte';
 
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { isComposingKey } from '$lib/ime';
 	import { isFileMode } from '$lib/file-mode';
 	import { newNameProblem } from '$lib/new-name';
 	import { joinPath } from '$lib/session.svelte';
@@ -37,10 +39,24 @@
 
 	let { connection, dir, name, disabled, ondone, onfail }: Props = $props();
 
-	let mode = $state<'idle' | 'rename' | 'chmod' | 'confirm'>('idle');
+	type Mode = 'idle' | 'rename' | 'chmod' | 'confirm';
+	/** 開いた釦。**やめたとき、焦点をここへ返す。** */
+	type Opened = Exclude<Mode, 'idle'>;
+
+	let mode = $state<Mode>('idle');
 	let typed = $state('');
 	let typedMode = $state('');
+	/** 権限の欄を人が触ったか。**触ったあとは、遅れて届いた「今の権限」で上書きしない。** */
+	let modeTouched = false;
 	let busy = $state(false);
+
+	let renameButton: HTMLButtonElement | undefined = $state();
+	let chmodButton: HTMLButtonElement | undefined = $state();
+	let deleteButton: HTMLButtonElement | undefined = $state();
+	let renameField: HTMLInputElement | undefined = $state();
+	let modeField: HTMLInputElement | undefined = $state();
+	let cancelButton: HTMLButtonElement | undefined = $state();
+	let openedBy: Opened | null = null;
 
 	// **選び直したら、確かめ直す。**前のファイルの「消しますか」を残すと、
 	// 見ていないファイルを 1 回の押下で消します。
@@ -51,6 +67,7 @@
 		mode = 'idle';
 		typed = '';
 		typedMode = '';
+		openedBy = null;
 	});
 
 	const problem = $derived(newNameProblem(typed, name));
@@ -62,25 +79,80 @@
 				: null
 	);
 
-	function startRename() {
+	async function startRename() {
 		typed = name;
 		mode = 'rename';
+		openedBy = 'rename';
+		// **そのまま打てるように。**名前を選んでおく（打てば置き換わる）。
+		await tick();
+		renameField?.focus();
+		renameField?.select();
 	}
 
 	/** 今の権限を欄に入れてから出す。**読めなければ空で出す**（打てば変えられる）。 */
 	async function startChmod() {
 		if (connection === null) return;
+		// **尋ねたときの相手を控える。**返事が届くまでに選び直されたら、その返事は捨てる。
+		const asked = { connection, dir, name };
+		const stillAsked = () =>
+			mode === 'chmod' &&
+			connection === asked.connection &&
+			dir === asked.dir &&
+			name === asked.name;
 		typedMode = '';
+		modeTouched = false;
 		mode = 'chmod';
+		openedBy = 'chmod';
+		await tick();
+		modeField?.focus();
 		try {
-			typedMode =
-				(await invoke<string | null>('remote_file_mode', {
-					connection,
-					path: joinPath(dir, name)
-				})) ?? '';
+			const current = await invoke<string | null>('remote_file_mode', {
+				connection: asked.connection,
+				path: joinPath(asked.dir, asked.name)
+			});
+			// **別のファイルの権限を、いまの欄へ入れない。**人が打ったものも潰さない。
+			if (!stillAsked() || modeTouched) return;
+			typedMode = current ?? '';
+			await tick();
+			modeField?.select();
 		} catch (error: unknown) {
-			onfail(String(error));
+			// **もう見ていないファイルの失敗を、いまのファイルの失敗として出さない。**
+			if (stillAsked()) onfail(String(error));
 		}
+	}
+
+	async function startDelete() {
+		mode = 'confirm';
+		openedBy = 'confirm';
+		// **焦点は「やめる」に置く。**開いた勢いの Enter で消さない。
+		await tick();
+		cancelButton?.focus();
+	}
+
+	/** やめる。**焦点を、開いた釦へ返す**（キーボードの人が場所を見失わないように）。 */
+	async function backToIdle() {
+		const opener = openedBy;
+		mode = 'idle';
+		openedBy = null;
+		await tick();
+		const button =
+			opener === 'rename' ? renameButton : opener === 'chmod' ? chmodButton : deleteButton;
+		if (opener !== null) button?.focus();
+	}
+
+	/** `Escape` はやめる。**何も送らない。** */
+	function onEscape(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || mode === 'idle') return;
+		event.preventDefault();
+		event.stopPropagation();
+		void backToIdle();
+	}
+
+	/** Enter で送る。**変換を確定する Enter では送らない**（打ちかけの名前で変えない）。 */
+	function onFieldKey(event: KeyboardEvent, submit: () => void) {
+		if (isComposingKey(event)) return;
+		if (event.key === 'Enter') submit();
+		else onEscape(event);
 	}
 
 	function chmod() {
@@ -125,31 +197,44 @@
 
 <div class="actions">
 	{#if mode === 'idle'}
-		<button type="button" onclick={startRename} {disabled}>{i18n.t('files.rename')}</button>
-		<button type="button" onclick={startChmod} {disabled}>{i18n.t('files.chmod')}</button>
-		<button type="button" class="danger" onclick={() => (mode = 'confirm')} {disabled}>
+		<button type="button" bind:this={renameButton} onclick={startRename} {disabled}>
+			{i18n.t('files.rename')}
+		</button>
+		<button type="button" bind:this={chmodButton} onclick={startChmod} {disabled}>
+			{i18n.t('files.chmod')}
+		</button>
+		<button type="button" class="danger" bind:this={deleteButton} onclick={startDelete} {disabled}>
 			{i18n.t('files.delete')}
 		</button>
 	{:else if mode === 'rename'}
 		<input
+			bind:this={renameField}
 			bind:value={typed}
-			onkeydown={(event) => event.key === 'Enter' && rename()}
+			onkeydown={(event) => onFieldKey(event, rename)}
 			aria-label={i18n.t('files.rename.to')}
 			spellcheck="false"
 			data-secret
 		/>
-		<button type="button" class="primary" onclick={rename} disabled={disabled || busy || problem !== null}>
+		<button
+			type="button"
+			class="primary"
+			onclick={rename}
+			onkeydown={onEscape}
+			disabled={disabled || busy || problem !== null}
+		>
 			{i18n.t('files.rename.yes')}
 		</button>
-		<button type="button" onclick={() => (mode = 'idle')}>{i18n.t('files.cancel')}</button>
+		<button type="button" onclick={backToIdle} onkeydown={onEscape}>{i18n.t('files.cancel')}</button>
 		{#if hint}
 			<p class="hint">{hint}</p>
 		{/if}
 	{:else if mode === 'chmod'}
 		<input
 			class="mode"
+			bind:this={modeField}
 			bind:value={typedMode}
-			onkeydown={(event) => event.key === 'Enter' && chmod()}
+			oninput={() => (modeTouched = true)}
+			onkeydown={(event) => onFieldKey(event, chmod)}
 			aria-label={i18n.t('files.chmod.to')}
 			inputmode="numeric"
 			spellcheck="false"
@@ -158,20 +243,32 @@
 			type="button"
 			class="primary"
 			onclick={chmod}
+			onkeydown={onEscape}
 			disabled={disabled || busy || !isFileMode(typedMode)}
 		>
 			{i18n.t('files.chmod.yes')}
 		</button>
-		<button type="button" onclick={() => (mode = 'idle')}>{i18n.t('files.cancel')}</button>
+		<button type="button" onclick={backToIdle} onkeydown={onEscape}>{i18n.t('files.cancel')}</button>
 		{#if typedMode.trim() !== '' && !isFileMode(typedMode)}
 			<p class="hint">{i18n.t('files.chmod.bad')}</p>
 		{/if}
 	{:else}
-		<p class="ask" role="alert" data-secret>{i18n.t('files.delete.ask', { name })}</p>
-		<button type="button" class="danger" onclick={remove} disabled={disabled || busy}>
+		<!-- **どのフォルダのものかも出す。**同じ名前は別のフォルダにも在る。 -->
+		<p class="ask" role="alert" data-secret>
+			{i18n.t('files.delete.ask', { path: joinPath(dir, name) })}
+		</p>
+		<button
+			type="button"
+			class="danger"
+			onclick={remove}
+			onkeydown={onEscape}
+			disabled={disabled || busy}
+		>
 			{i18n.t('files.delete.yes')}
 		</button>
-		<button type="button" onclick={() => (mode = 'idle')}>{i18n.t('files.cancel')}</button>
+		<button type="button" bind:this={cancelButton} onclick={backToIdle} onkeydown={onEscape}>
+			{i18n.t('files.cancel')}
+		</button>
 	{/if}
 </div>
 

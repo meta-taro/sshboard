@@ -529,7 +529,7 @@
 	class:dragging
 	style:--list-width="{listWidth}px"
 	bind:this={manager}
-	aria-label="接続の登録"
+	aria-label={i18n.t('conn.manager')}
 >
 	<aside class="list shell">
 		<div class="core list-core">

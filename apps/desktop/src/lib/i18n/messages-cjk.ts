@@ -74,6 +74,7 @@ export const ko: Catalog = {
 	'ai.stop.title': 'AI를 중지할까요?',
 	'ai.stop.what': 'MCP 입구도 닫으므로 AI는 스스로 돌아올 수 없습니다. 다시 허용하려면 앱을 재시작합니다. 지금 실행 중인 것도 멈춥니다.',
 	'ai.stop.yes': '중지',
+	'ai.stop.no': '계속 실행',
 
 	// **AI が「この操作を足してよいか」と出す提案**（実運用の報告・2026-10-23）。
 	// **AI はファイルを書きません。**書くのは画面で、登録と実行は別の行為です。
@@ -295,9 +296,10 @@ export const ko: Catalog = {
 	"files.rename.slash": "이름만 입력하세요(이 폴더 그대로 · / 사용 불가)",
 	"files.rename.dots": "“.”와 “..”는 이름으로 쓸 수 없습니다",
 	"files.delete": "삭제",
-	"files.delete.ask": "서버에서 {name}을(를) 삭제합니다. 되돌릴 수 없습니다.",
+	"files.delete.ask": "서버에서 {path}을(를) 삭제합니다. 되돌릴 수 없습니다.",
 	"files.delete.yes": "삭제(되돌릴 수 없음)",
 	"files.cancel": "취소",
+	"conn.manager": "연결 등록",
 	"files.renamed": "{name}(으)로 바꿨습니다",
 	"files.removed": "{name}을(를) 삭제했습니다",
 	"conn.write": "AI가 써도 되는 디렉터리",
@@ -497,6 +499,7 @@ export const zhCN: Catalog = {
 	'ai.stop.title': '要停止 AI 吗？',
 	'ai.stop.what': '同时关闭 MCP 入口，AI 无法自行返回。要重新允许，请重启应用。正在运行的也会停止。',
 	'ai.stop.yes': '停止',
+	'ai.stop.no': '继续运行',
 
 	// **AI が「この操作を足してよいか」と出す提案**（実運用の報告・2026-10-23）。
 	// **AI はファイルを書きません。**書くのは画面で、登録と実行は別の行為です。
@@ -718,9 +721,10 @@ export const zhCN: Catalog = {
 	"files.rename.slash": "只输入名称（保留在此目录 · 不能用 /）",
 	"files.rename.dots": "“.” 和 “..” 不能作为名称",
 	"files.delete": "删除",
-	"files.delete.ask": "将从服务器删除 {name}。无法恢复。",
+	"files.delete.ask": "将从服务器删除 {path}。无法恢复。",
 	"files.delete.yes": "删除（无法恢复）",
 	"files.cancel": "取消",
+	"conn.manager": "连接管理",
 	"files.renamed": "已重命名为 {name}",
 	"files.removed": "已删除 {name}",
 	"conn.write": "允许 AI 写入的目录",
@@ -920,6 +924,7 @@ export const zhTW: Catalog = {
 	'ai.stop.title': '要停止 AI 嗎？',
 	'ai.stop.what': '同時關閉 MCP 入口，AI 無法自行返回。要重新允許，請重啟應用程式。正在執行的也會停止。',
 	'ai.stop.yes': '停止',
+	'ai.stop.no': '繼續執行',
 
 	// **AI が「この操作を足してよいか」と出す提案**（実運用の報告・2026-10-23）。
 	// **AI はファイルを書きません。**書くのは画面で、登録と実行は別の行為です。
@@ -1141,9 +1146,10 @@ export const zhTW: Catalog = {
 	"files.rename.slash": "只輸入名稱（保留在此目錄 · 不能用 /）",
 	"files.rename.dots": "「.」與「..」不能作為名稱",
 	"files.delete": "刪除",
-	"files.delete.ask": "將從伺服器刪除 {name}。無法復原。",
+	"files.delete.ask": "將從伺服器刪除 {path}。無法復原。",
 	"files.delete.yes": "刪除（無法復原）",
 	"files.cancel": "取消",
+	"conn.manager": "連線管理",
 	"files.renamed": "已重新命名為 {name}",
 	"files.removed": "已刪除 {name}",
 	"conn.write": "允許 AI 寫入的目錄",

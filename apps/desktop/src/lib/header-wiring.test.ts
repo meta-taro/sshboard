@@ -24,6 +24,9 @@ import { describe, expect, test } from 'vitest';
 // **Vite の `?raw` でソースをそのまま読みます。**`node:fs` は
 // `svelte-check` の tsconfig に node の型が無く、**型検査だけが落ちます。**
 import source from '../routes/+page.svelte?raw';
+// **止める手順は `stop-ai.ts` へ切り出しました**（画面を描かずに、順番と失敗の扱いを
+// 確かめるため・`stop-ai.test.ts`）。ここでは配線と、手順の並びを見張ります。
+import stopAiSource from './stop-ai.ts?raw';
 
 describe('画面を伏せる', () => {
 	test('gives the person a button to press', () => {
@@ -67,10 +70,14 @@ describe('AI を止める', () => {
 		// **口が空いたままだと、AI は次の呼びかけで戻ってきます** ——
 		// 「止めた」と言って止まっていないのが、いちばん悪い形。
 		const at = source.indexOf('async function stopAi()');
-		const body = source.slice(at, at + 900);
-		expect(body).toContain("invoke('mcp_stop')");
-		// **口を閉じるのは最後。**先に閉じると、走っているものを止める呼びかけが届かない。
-		expect(body.indexOf("invoke('stop_stream')")).toBeLessThan(body.indexOf("invoke('mcp_stop')"));
+		const body = source.slice(at, source.indexOf('\n\t}\n', at));
+		// 画面は手順を呼ぶだけ。**開いている面を全部渡す**（どれを AI が握っているかは手順が見る）。
+		expect(body).toContain('stopAiNow(invoke, consolesOpen)');
+		expect(stopAiSource).toContain("attempt('mcp_stop')");
+		// **出力を止めるのは、口を閉じるより先。**
+		expect(stopAiSource.indexOf("attempt('stop_stream')")).toBeLessThan(
+			stopAiSource.indexOf("attempt('mcp_stop')")
+		);
 	});
 
 	test('cannot be pressed when there is nothing to stop and no mouth open', () => {
@@ -83,11 +90,8 @@ describe('AI を止める', () => {
 
 	test('stops the output before closing the console', () => {
 		// **順番が要る。**端末を先に閉じると、残りが流れ続けます。
-		const at = source.indexOf('async function stopAi()');
-		expect(at).toBeGreaterThan(-1);
-		const body = source.slice(at, at + 600);
-		const stream = body.indexOf("invoke('stop_stream')");
-		const console_ = body.indexOf("invoke('console_stop')");
+		const stream = stopAiSource.indexOf("attempt('stop_stream')");
+		const console_ = stopAiSource.indexOf("attempt('console_stop_of'");
 		expect(stream).toBeGreaterThan(-1);
 		expect(console_).toBeGreaterThan(-1);
 		expect(stream).toBeLessThan(console_);
@@ -95,7 +99,18 @@ describe('AI を止める', () => {
 
 	test('only takes the console away when the AI is the one holding it', () => {
 		// 人が握っている端末を、止めるボタンで閉じてしまわない。
-		expect(source).toContain("if (holder === 'ai') await invoke('console_stop');");
+		// **面ごとに見る**（以前は画面全体で 1 つの握り手を見て、接続の名前で 1 本だけ止めていた。
+		// 同じ接続に 2 枚ある日は実行体が断り、その先の「口を閉じる」まで届かなかった）。
+		expect(stopAiSource).toContain("panes.filter((open) => open.holder === 'ai')");
+		expect(stopAiSource).not.toContain("'console_stop'");
+	});
+
+	test('a failure while stopping does not skip closing the mouth', () => {
+		// **1 本の `try` に並べない。**並べると、途中の失敗で残りが全部飛ぶ。
+		const at = source.indexOf('async function stopAi()');
+		const body = source.slice(at, source.indexOf('\n\t}\n', at));
+		expect(body).not.toContain("invoke('mcp_stop')");
+		expect(body).not.toContain("invoke('console_stop')");
 	});
 });
 
@@ -456,17 +471,23 @@ describe('今後も許可の配線（D47 改・2026-10-26）', () => {
 
 	test('stopping the AI takes every standing allowance away, before closing the mouth', () => {
 		// **止めたのに、許可だけ残る**を作らない。
-		const at = source.indexOf('async function stopAi()');
-		const body = source.slice(at, source.indexOf('\n\t}\n', at));
-		expect(body).toContain("invoke('standing_revoke_all')");
-		expect(body.indexOf("invoke('standing_revoke_all')")).toBeLessThan(
-			body.indexOf("invoke('mcp_stop')")
+		expect(stopAiSource).toContain("attempt('standing_revoke_all')");
+		expect(stopAiSource.indexOf("attempt('standing_revoke_all')")).toBeLessThan(
+			stopAiSource.indexOf("attempt('mcp_stop')")
 		);
+		// **外せなかったのに、外れたように描かない。**帯を消すのは、外せたときだけ。
+		expect(source).toContain('if (result.allowancesRevoked) consoleGrant = null;');
 	});
 
 	test('the menu opens the list, and taking one away reaches the engine', () => {
 		expect(source).toContain('<StandingDialog');
 		expect(source).toContain("invoke<Standing[]>('standing_list')");
 		expect(source).toContain("invoke('standing_revoke'");
+	});
+	test('the stop dialog says "keep it running" on its safe button, not a borrowed word', () => {
+		// **「足さない」（提案の言葉）が、AI を止める箱の［いいえ］に出ていた**（2026-12-09）。
+		// 止める確かめの［いいえ］は「止めない」。借りてきた言葉は、押した先を読み違えさせます。
+		const stopDialog = source.slice(source.indexOf("title={i18n.t('ai.stop.title')}"));
+		expect(stopDialog.slice(0, 400)).toContain("no={i18n.t('ai.stop.no')}");
 	});
 });

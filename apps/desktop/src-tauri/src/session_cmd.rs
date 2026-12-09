@@ -1271,6 +1271,10 @@ pub async fn console_type(bytes: Vec<u8>, engine: State<'_, Arc<Engine>>) -> Res
         .map_err(|error| error.to_string())
 }
 
+/// 端末の大きさの下限。**これより小さい値を実行体へ渡さない**（シェルの折り返しが壊れる）。
+const MIN_COLS: u32 = 20;
+const MIN_ROWS: u32 = 5;
+
 #[tauri::command]
 pub async fn console_resize(
     cols: u32,
@@ -1278,7 +1282,7 @@ pub async fn console_resize(
     engine: State<'_, Arc<Engine>>,
 ) -> Result<(), String> {
     engine
-        .console_resize(None, cols.max(20), rows.max(5))
+        .console_resize(None, cols.max(MIN_COLS), rows.max(MIN_ROWS))
         .await
         .map_err(|error| error.to_string())
 }
@@ -1400,6 +1404,35 @@ pub async fn console_type_into(
 ) -> Result<(), String> {
     engine
         .console_type_into(Actor::Human, console_id, &bytes)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// 番号で取り返す（面の［取り返す］）。**人は常に勝ちます。**
+///
+/// 接続の名前で指す `console_take` は、同じ接続に 2 枚ある日に断ります
+/// （どちらの話か決められない）。面は自分の番号を知っているので、番号で指します。
+#[tauri::command]
+pub async fn console_take_of(
+    console_id: u64,
+    engine: State<'_, Arc<Engine>>,
+) -> Result<(), String> {
+    engine
+        .console_take_of(Actor::Human, console_id)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// 番号で指した面へ、窓の大きさを伝える。**面ごとに大きさが違う**（2 枚並べた日）。
+#[tauri::command]
+pub async fn console_resize_of(
+    console_id: u64,
+    cols: u32,
+    rows: u32,
+    engine: State<'_, Arc<Engine>>,
+) -> Result<(), String> {
+    engine
+        .console_resize_of(console_id, cols.max(MIN_COLS), rows.max(MIN_ROWS))
         .await
         .map_err(|error| error.to_string())
 }

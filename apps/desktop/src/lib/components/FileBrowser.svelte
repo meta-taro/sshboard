@@ -16,6 +16,7 @@
 	import RemoteFileActions from './RemoteFileActions.svelte';
 	import type { Connection } from '$lib/connections';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { isComposingKey } from '$lib/ime';
 	import {
 		back as histBack,
 		canBack,
@@ -52,7 +53,22 @@
 	/** 印の色をタブへ出すためだけに持ちます。**繋ぐのは `ConnectPanel` の仕事。** */
 	let registered = $state<Connection[]>([]);
 
+	/**
+	 * **いま出ている一覧の場所。**操作（落とす・消す・名前を変える・作る）はここへ送る。
+	 *
+	 * **読み直しが通ったときだけ変わります。**場所の欄（`remoteDraft`）とは別です ——
+	 * 欄をそのまま使っていた頃、打っただけで Enter を押す前に［消す］を押すと、
+	 * 一覧に出ていないフォルダの同じ名前が消えました。
+	 */
 	let remotePath = $state('.');
+	/** 場所の欄に打っているもの。**下書き。**Enter か［↻］で読みに行く。 */
+	let remoteDraft = $state('.');
+	/** 最後に読みに行った場所（読めなかったときも）。**［↑］はここから上がる。** */
+	let lastTried = '.';
+	/** 読み直しの通し番号。**遅れて届いた古い返事を捨てるため。** */
+	let refreshSeq = 0;
+	/** 道のり（戻る／進む）が、どの接続のものか。**接続が変わったら持ち越さない。** */
+	let histOn: string | null = null;
 	let entries = $state<Listed[]>([]);
 	let loading = $state(false);
 
@@ -139,8 +155,7 @@
 			if (!connected) return;
 			const next = mirrorMove(remotePath, move, '/');
 			if (next === null || next === remotePath) return;
-			remotePath = next;
-			await refresh();
+			await refresh(next);
 		} else {
 			const next = mirrorMove(localPath, move, localSeparator);
 			if (next === null || next === localPath) return;
@@ -168,8 +183,7 @@
 		if (!canBack(remoteHist) || !connected) return;
 		navigating = true;
 		remoteHist = histBack(remoteHist);
-		remotePath = histCurrent(remoteHist);
-		await refresh();
+		await refresh(histCurrent(remoteHist));
 		navigating = false;
 	}
 
@@ -177,8 +191,7 @@
 		if (!canForward(remoteHist) || !connected) return;
 		navigating = true;
 		remoteHist = histForward(remoteHist);
-		remotePath = histCurrent(remoteHist);
-		await refresh();
+		await refresh(histCurrent(remoteHist));
 		navigating = false;
 	}
 
@@ -217,7 +230,8 @@
 
 		if (event.key === 'F5') {
 			event.preventDefault();
-			void (connected ? refresh() : loadLocal(localPath));
+			// **最後に読みに行った所を読み直す**（読めなかった場所の読み直しも含めて）。
+			void (connected ? refresh(lastTried) : loadLocal(localPath));
 			return;
 		}
 		if (!event.altKey || inField) return;
@@ -301,14 +315,23 @@
 		if (id === session.activeId) return;
 		try {
 			await session.focus(id);
-			remotePath = '.';
-			await refresh();
+			await refresh('.');
 		} catch (error: unknown) {
 			failure = String(error);
 		}
 	}
 
-	async function refresh() {
+	/**
+	 * サーバー側を読む。**通ったときだけ、その場所が「いま見ている階層」になる。**
+	 *
+	 * 場所を渡さなければ、いま出ている階層を読み直します。
+	 */
+	async function refresh(path: string = remotePath) {
+		// **いちばん新しい呼び出しだけが、画面を書き換える。**
+		// 遅い返事があとから届いて新しい一覧を上書きすると、
+		// 人は新しい場所だと思って、古い場所のものを操作します。
+		const seq = ++refreshSeq;
+		const isLatest = () => seq === refreshSeq;
 		// **繋がっていないなら、古い警告も古い一覧も残さない**（Issue #8）。
 		//
 		// 以前はここで素通りしており、**前に出た警告が消えないまま残りました。**
@@ -321,19 +344,31 @@
 			entries = [];
 			return;
 		}
+		// **接続が変わったら、道のりは持ち越さない。**前の接続の場所へ「戻る」と、
+		// この接続に在るとは限らない場所を読みに行きます。
+		if (target !== histOn) {
+			remoteHist = createHistory('.');
+			histOn = target;
+		}
+		lastTried = path;
+		remoteDraft = path;
 		loading = true;
 		failure = null;
 		// **一覧を読み直したら選択は捨てる。**名前で持っているので、
 		// 階層が変われば同じ名前が別のファイルを指す。
 		pickedRemote = [];
 		try {
-			entries = await invoke<Listed[]>('remote_list_dir', {
+			const listed = await invoke<Listed[]>('remote_list_dir', {
 				connection: target,
-				path: remotePath
+				path
 			});
+			if (!isLatest()) return;
+			entries = listed;
+			remotePath = path;
 			listedOn = target;
-			if (!navigating) remoteHist = visit(remoteHist, remotePath);
+			if (!navigating) remoteHist = visit(remoteHist, path);
 		} catch (error: unknown) {
+			if (!isLatest()) return;
 			// **古い一覧を残さない**（Issue #8）。
 			//
 			// 残すと、**読めなかった場所に、前の場所の中身が出たまま**になります。
@@ -346,7 +381,7 @@
 			// （AI 側が切っていた、という筋も含めて）。
 			await session.refresh();
 		} finally {
-			loading = false;
+			if (isLatest()) loading = false;
 		}
 	}
 
@@ -393,14 +428,13 @@
 	}
 
 	async function enter(name: string) {
-		remotePath = remotePath === '.' ? name : joinPath(remotePath, name);
-		await refresh();
+		await refresh(remotePath === '.' ? name : joinPath(remotePath, name));
 		await mirror('remote', { kind: 'into', name });
 	}
 
 	async function goUp() {
-		remotePath = parentOf(remotePath);
-		await refresh();
+		// **最後に読みに行った所から上がる。**読めなかった場所からも、一つ上へ抜けられる。
+		await refresh(parentOf(lastTried));
 		await mirror('remote', { kind: 'up' });
 	}
 
@@ -546,9 +580,10 @@
 	async function openAsked(asked: FilesRequest) {
 		lastRead = asked.connectionId;
 		try {
-			if (asked.connectionId !== session.activeId) await session.focus(asked.connectionId);
-			if (asked.path) remotePath = asked.path;
-			await refresh();
+			// 場所の指定が無ければ、同じ接続なら今の階層のまま、別の接続なら入った所から。
+			const sameConnection = asked.connectionId === session.activeId;
+			if (!sameConnection) await session.focus(asked.connectionId);
+			await refresh(asked.path || (sameConnection ? remotePath : '.'));
 			// **選ぶだけ。**落とすのは人が［ダウンロード］を押したとき。
 			const name = asked.select;
 			if (!name) return;
@@ -574,8 +609,7 @@
 		const target = session.activeId;
 		if (!target || target === lastRead) return;
 		lastRead = target;
-		remotePath = '.';
-		void refresh();
+		void refresh('.');
 	});
 
 	onMount(() => {
@@ -695,9 +729,8 @@
 		<ConnectPanel
 			heading={session.all.length === 0 ? i18n.t('files.choose') : undefined}
 			onconnected={() => {
-				remotePath = '.';
 				addingAnother = false;
-				void refresh();
+				void refresh('.');
 			}}
 		/>
 	{/if}
@@ -761,7 +794,10 @@
 					<input
 						class="path"
 						bind:value={localPath}
-						onkeydown={(event) => event.key === 'Enter' && loadLocal(localPath)}
+						onkeydown={(event) => {
+							if (isComposingKey(event)) return;
+							if (event.key === 'Enter') void loadLocal(localPath);
+						}}
 						aria-label={i18n.t('files.local')}
 						spellcheck="false"
 					/>
@@ -905,8 +941,12 @@
 					</button>
 					<input
 						class="path"
-						bind:value={remotePath}
-						onkeydown={(event) => event.key === 'Enter' && refresh()}
+						bind:value={remoteDraft}
+						onkeydown={(event) => {
+							// **変換を確定する Enter では動かない。**打ちかけの場所を読みに行かない。
+							if (isComposingKey(event)) return;
+							if (event.key === 'Enter') void refresh(remoteDraft);
+						}}
 						disabled={!connected}
 						aria-label={i18n.t('files.remote')}
 						spellcheck="false"
@@ -914,7 +954,7 @@
 					<button
 						type="button"
 						class="ghost"
-						onclick={refresh}
+						onclick={() => refresh(remoteDraft)}
 						disabled={!connected || loading}
 						aria-label={i18n.t('files.refresh')}
 						title={i18n.t('files.refresh')}
@@ -1015,7 +1055,11 @@
 					<div class="sending">
 						<input
 							bind:value={newDirName}
-							onkeydown={(event) => event.key === 'Enter' && makeDir()}
+							onkeydown={(event) => {
+								// **変換を確定する Enter では作らない**（打ちかけの名前のフォルダができる）。
+								if (isComposingKey(event)) return;
+								if (event.key === 'Enter') void makeDir();
+							}}
 							placeholder={i18n.t('files.newdir')}
 							aria-label={i18n.t('files.newdir')}
 							disabled={!connected}

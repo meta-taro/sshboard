@@ -47,7 +47,7 @@ export function createTerminal(host: HTMLElement, fontSize = 12, typable = false
  * （実際にそうなっていました・2026-09-01）。桁数が合わないと、
  * サーバー側が折り返しの位置を誤り、**表示が崩れます。**
  *
- * 大きさが変わると `onResize` が出るので、そこから `console_resize` が
+ * 大きさが変わると `onResize` が出るので、そこから `console_resize_of` が
  * サーバーへ伝わります。**配線はあったのに、変わる元が無かった。**
  */
 export function attachFit(terminal: Terminal, host: HTMLElement): () => void {

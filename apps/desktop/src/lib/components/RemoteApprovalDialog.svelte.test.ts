@@ -91,4 +91,10 @@ describe('出先の許可の登録', () => {
 		render(RemoteApprovalDialog, { props: props({ setup: SETUP, failure: '6 桁が合いません' }) });
 		expect(screen.getByText('6 桁が合いません')).toBeTruthy();
 	});
+
+	test('starts with the keyboard on close, not on a button that changes the registration', () => {
+		// **開いた勢いの Enter で、登録を外さない・始めない。**
+		render(RemoteApprovalDialog, { props: props({ registered: true }) });
+		expect(document.activeElement).toBe(screen.getByRole('button', { name: i18n.t('about.close') }));
+	});
 });

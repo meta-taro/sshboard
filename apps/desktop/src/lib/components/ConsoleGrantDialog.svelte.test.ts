@@ -90,4 +90,10 @@ describe('端末の期限付きの許可', () => {
 		render(ConsoleGrantDialog, { props: props() });
 		expect(screen.getByText('measure vm').hasAttribute('data-secret')).toBe(true);
 	});
+
+	test('starts with the keyboard on close, not on the button that grants', () => {
+		// **開いた勢いの Enter で、許可を出さない。**
+		render(ConsoleGrantDialog, { props: props() });
+		expect(document.activeElement).toBe(screen.getByRole('button', { name: i18n.t('about.close') }));
+	});
 });

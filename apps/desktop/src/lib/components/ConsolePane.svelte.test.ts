@@ -23,6 +23,8 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invoke(...
 interface FakeTerm {
 	written: number[][];
 	onData: Array<(data: string) => void>;
+	/** 大きさが変わった知らせの受け口。**どの番号へ伝えたか**を確かめるため。 */
+	onResize: Array<(size: { cols: number; rows: number }) => void>;
 	options: { fontSize: number };
 	element: HTMLElement;
 	/** 打てる状態にした回数。**開いたのに打てない、を捕まえるため。** */
@@ -35,13 +37,13 @@ vi.mock('$lib/terminal.svelte', () => ({
 	createTerminal: (host: HTMLElement, fontSize: number) => {
 		const element = document.createElement('div');
 		host.appendChild(element);
-		const term: FakeTerm = { written: [], onData: [], options: { fontSize }, element, focused: 0 };
+		const term: FakeTerm = { written: [], onData: [], onResize: [], options: { fontSize }, element, focused: 0 };
 		made.push(term);
 		return {
 			element,
 			options: term.options,
 			onData: (fn: (data: string) => void) => term.onData.push(fn),
-			onResize: () => {},
+			onResize: (fn: (size: { cols: number; rows: number }) => void) => term.onResize.push(fn),
 			dispose: () => {},
 			focus: () => {
 				term.focused += 1;
@@ -308,6 +310,33 @@ describe('端末 1 枚の面', () => {
 		await view.rerender({ active: true, wantFocus: false });
 		await view.rerender({ active: true, wantFocus: true });
 		expect(made[0].focused).toBe(2);
+	});
+
+	test('tells the engine the size of this pane, by its number', () => {
+		// **番号で伝える。**番号が無いと、同じ接続に 2 枚ある日に実行体が断り、
+		// どちらの面も 80×24 のまま折り返しが崩れます（2 枚は幅が違う）。
+		mount({ pane: { id: 7, connection: 'test-a', holder: 'human' as const } });
+
+		made[0].onResize[0]({ cols: 120, rows: 40 });
+
+		expect(invoke).toHaveBeenCalledWith('console_resize_of', {
+			consoleId: 7,
+			cols: 120,
+			rows: 40
+		});
+	});
+
+	test('says so when the size could not be passed on', async () => {
+		// **握り潰さない。**伝わらなかったのに黙っていると、崩れた折り返しの理由が分かりません。
+		invoke.mockRejectedValue('resize refused');
+		const failures: string[] = [];
+		mount({ onfailure: (message: string) => failures.push(message) });
+
+		made[0].onResize[0]({ cols: 120, rows: 40 });
+		await tick();
+		await tick();
+
+		expect(failures).toEqual(['resize refused']);
 	});
 
 	test('marks the pane the keystrokes go to', () => {

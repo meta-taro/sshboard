@@ -179,3 +179,182 @@ describe('どの接続の一覧かが分からないときは、何も送らな�
 		expect(done).toHaveLength(0);
 	});
 });
+
+describe('消す前の確かめに、どのフォルダのものかを出す', () => {
+	// **名前だけでは、どこのファイルかが分からない。**同じ名前は別のフォルダにも在る。
+	test('shows the folder together with the name', async () => {
+		show('app.conf', '/srv/app');
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.delete') }));
+
+		expect(screen.getByRole('alert').textContent).toContain('/srv/app/app.conf');
+	});
+});
+
+describe('キーボードだけで使える', () => {
+	test('entering rename puts the keyboard in the field with the name selected', async () => {
+		show('app.conf');
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.rename') }));
+
+		const field = screen.getByRole('textbox', { name: i18n.t('files.rename.to') }) as HTMLInputElement;
+		await waitFor(() => expect(document.activeElement).toBe(field));
+		expect(field.selectionStart).toBe(0);
+		expect(field.selectionEnd).toBe('app.conf'.length);
+	});
+
+	test('entering chmod puts the keyboard in the field, and selects the mode once it arrives', async () => {
+		invoke.mockImplementation((cmd: string) =>
+			Promise.resolve(cmd === 'remote_file_mode' ? '0644' : undefined)
+		);
+		show('run.sh');
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.chmod') }));
+
+		const field = (await screen.findByDisplayValue('0644')) as HTMLInputElement;
+		await waitFor(() => expect(document.activeElement).toBe(field));
+		await waitFor(() => expect(field.selectionEnd).toBe(4));
+		expect(field.selectionStart).toBe(0);
+	});
+
+	test('the delete confirmation starts on the safe button', async () => {
+		show();
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.delete') }));
+
+		// **開いた勢いの Enter で消えない。**
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole('button', { name: i18n.t('files.cancel') }))
+		);
+	});
+
+	test('Escape leaves rename and returns to the button that opened it', async () => {
+		show();
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.rename') }));
+		const field = screen.getByRole('textbox', { name: i18n.t('files.rename.to') });
+		await fireEvent.keyDown(field, { key: 'Escape' });
+
+		const opener = await screen.findByRole('button', { name: i18n.t('files.rename') });
+		await waitFor(() => expect(document.activeElement).toBe(opener));
+		expect(invoke).not.toHaveBeenCalled();
+	});
+
+	test('Escape leaves chmod and returns to the button that opened it', async () => {
+		show();
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.chmod') }));
+		const field = screen.getByRole('textbox', { name: i18n.t('files.chmod.to') });
+		await fireEvent.keyDown(field, { key: 'Escape' });
+
+		const opener = await screen.findByRole('button', { name: i18n.t('files.chmod') });
+		await waitFor(() => expect(document.activeElement).toBe(opener));
+	});
+
+	test('Escape leaves the delete confirmation without deleting', async () => {
+		show();
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.delete') }));
+		const cancel = screen.getByRole('button', { name: i18n.t('files.cancel') });
+		await fireEvent.keyDown(cancel, { key: 'Escape' });
+
+		const opener = await screen.findByRole('button', { name: i18n.t('files.delete') });
+		await waitFor(() => expect(document.activeElement).toBe(opener));
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(invoke).not.toHaveBeenCalled();
+	});
+});
+
+describe('変換を確定する Enter では送らない', () => {
+	// **日本語などの入力では、Enter は「変換の確定」。**そこで送ると、打ちかけの名前で変わる。
+	test('a composing Enter does not rename', async () => {
+		show();
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.rename') }));
+		const field = screen.getByRole('textbox', { name: i18n.t('files.rename.to') });
+		await fireEvent.input(field, { target: { value: '設定.conf' } });
+
+		await fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+		// WebKit は確定の Enter を `isComposing: false`・`keyCode: 229` で出す。
+		await fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 });
+		expect(invoke).not.toHaveBeenCalled();
+
+		// 確定したあとの Enter では送る。
+		await fireEvent.keyDown(field, { key: 'Enter' });
+		await waitFor(() =>
+			expect(invoke).toHaveBeenCalledWith('remote_file_rename', expect.anything())
+		);
+	});
+
+	test('a composing Enter does not change the mode', async () => {
+		invoke.mockImplementation((cmd: string) =>
+			Promise.resolve(cmd === 'remote_file_mode' ? '0644' : undefined)
+		);
+		show('run.sh');
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.chmod') }));
+		const field = await screen.findByDisplayValue('0644');
+
+		await fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+		await fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 });
+
+		expect(invoke).not.toHaveBeenCalledWith('remote_file_chmod', expect.anything());
+	});
+});
+
+describe('遅れて届いた「今の権限」を、別のものへ書かない', () => {
+	/** 手で解く約束。**返事の遅い実行体**を作る。 */
+	function deferred<T>() {
+		let resolve!: (value: T) => void;
+		const promise = new Promise<T>((done) => (resolve = done));
+		return { promise, resolve };
+	}
+
+	test('a late reply for another file does not land in this file’s field', async () => {
+		// Arrange —— a.conf の権限を尋ねたまま、b.conf を選び直して尋ね直す。
+		const slow = deferred<string>();
+		invoke.mockImplementation((cmd: string, args?: { path?: string }) => {
+			if (cmd !== 'remote_file_mode') return Promise.resolve(undefined);
+			return args?.path === '/srv/app/a.conf' ? slow.promise : Promise.resolve('0600');
+		});
+		const view = show('a.conf');
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.chmod') }));
+		await view.rerender({ name: 'b.conf' });
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.chmod') }));
+		const field = (await screen.findByDisplayValue('0600')) as HTMLInputElement;
+
+		// Act —— a.conf の返事が、いまごろ届く。
+		slow.resolve('0777');
+		await slow.promise;
+		await Promise.resolve();
+
+		// Assert —— **b.conf の欄に a.conf の権限を入れない**（そのまま押すと 0777 になる）。
+		expect(field.value).toBe('0600');
+	});
+
+	test('a late reply does not overwrite what the person already typed', async () => {
+		const slow = deferred<string>();
+		invoke.mockImplementation((cmd: string) =>
+			cmd === 'remote_file_mode' ? slow.promise : Promise.resolve(undefined)
+		);
+		show('run.sh');
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.chmod') }));
+		const field = screen.getByRole('textbox', { name: i18n.t('files.chmod.to') }) as HTMLInputElement;
+		await fireEvent.input(field, { target: { value: '0750' } });
+
+		slow.resolve('0644');
+		await slow.promise;
+		await Promise.resolve();
+
+		expect(field.value).toBe('0750');
+	});
+
+	test('a late reply after cancelling does not come back as an error for nothing', async () => {
+		let fail!: (reason: string) => void;
+		const slow = new Promise<string>((_, reject) => (fail = reject));
+		invoke.mockImplementation((cmd: string) =>
+			cmd === 'remote_file_mode' ? slow : Promise.resolve(undefined)
+		);
+		const view = show('a.conf');
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.chmod') }));
+		await view.rerender({ name: 'b.conf' });
+
+		fail('No such file');
+		await slow.catch(() => undefined);
+		await Promise.resolve();
+
+		// **もう見ていないファイルの失敗を、いまのファイルの失敗として出さない。**
+		expect(failed).toEqual([]);
+	});
+});

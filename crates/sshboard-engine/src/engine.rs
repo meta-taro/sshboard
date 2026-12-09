@@ -34,6 +34,8 @@ mod closed;
 pub use answers::OperationAnswer;
 pub use closed::ClosedConnection;
 mod asking;
+/// 端末を番号で指す口（握りを取り返す・窓の大きさ）。
+mod by_id;
 mod remote;
 
 /// OS ストアの区分名。**接続一覧には参照名しか置かない**（D11）。
@@ -1661,15 +1663,7 @@ impl Engine {
             .only_console_on(&target)
             .await?
             .ok_or(EngineError::ConsoleNotOpen)?;
-        // **錠の外で送ります**（打鍵と同じ理由）。
-        let console = self
-            .console
-            .lock()
-            .await
-            .by_id(id)
-            .and_then(|open| open.console.clone())
-            .ok_or(EngineError::ConsoleNotOpen)?;
-        Ok(console.resize(cols, rows).await?)
+        self.console_resize_of(id, cols, rows).await
     }
 
     /// 握りを取り返す。**人は常に勝ちます**（D29）。

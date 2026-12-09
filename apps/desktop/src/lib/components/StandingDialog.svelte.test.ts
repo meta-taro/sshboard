@@ -49,4 +49,10 @@ describe('許可を続けている操作の一覧', () => {
 		render(StandingDialog, { props: { allowances: LIST, onRevoke: vi.fn(), onClose: vi.fn() } });
 		expect(screen.getByText('web-01').hasAttribute('data-secret')).toBe(true);
 	});
+
+	test('starts with the keyboard on close, not behind the box', () => {
+		// **開いたら、Tab を探さずに閉じられる。**外す釦には置かない（勢いの Enter で外さない）。
+		render(StandingDialog, { props: { allowances: LIST, onRevoke: vi.fn(), onClose: vi.fn() } });
+		expect(document.activeElement).toBe(screen.getByRole('button', { name: i18n.t('about.close') }));
+	});
 });

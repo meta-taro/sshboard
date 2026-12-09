@@ -150,9 +150,14 @@
 				});
 			});
 			term.onResize(({ cols, rows }) => {
-				invoke('console_resize', { cols, rows }).catch(() => {
-					/* まだ開いていないだけ。**開いてから効く。** */
-				});
+				// **番号で伝える**（打鍵と同じ）。番号が無いと、同じ接続に 2 枚ある日に
+				// 実行体が断り、どちらの面も古い大きさのまま折り返しが崩れます。
+				invoke('console_resize_of', { consoleId: pane.id, cols, rows }).catch(
+					(error: unknown) => {
+						// **握り潰さない。**伝わらなかったなら、折り返しが崩れる理由を人が読めるように。
+						onfailure(String(error));
+					}
+				);
 			});
 			// **窓に追従させる。**無いと 80×24 で固定され、上の `onResize` も一度も出ません。
 			detach.push(attachFit(term, at));

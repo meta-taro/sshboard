@@ -149,6 +149,8 @@ pub fn run() {
             session_cmd::console_open_another,
             session_cmd::console_type_into,
             session_cmd::console_stop_of,
+            session_cmd::console_take_of,
+            session_cmd::console_resize_of,
             session_cmd::console_request,
             session_cmd::operation_request,
             session_cmd::operation_proposal,

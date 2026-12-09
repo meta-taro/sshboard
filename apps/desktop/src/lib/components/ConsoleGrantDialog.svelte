@@ -21,6 +21,7 @@
 	 * - 期限は 1・3・24 時間。**24 時間より長くは出せません**（実行体も断ります）
 	 * - 人が打っている端末は取りません。アプリを終えるか［AI を止める］で外れます
 	 */
+	import { safeFocus } from '$lib/dialog-focus';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	interface Props {
@@ -111,7 +112,8 @@
 		<p class="note">{i18n.t('grant.help')}</p>
 
 		<div class="actions">
-			<button type="button" onclick={onClose}>{i18n.t('about.close')}</button>
+			<!-- **焦点は「閉じる」に置く。**開いた勢いの Enter で、何も変えない。 -->
+			<button type="button" use:safeFocus onclick={onClose}>{i18n.t('about.close')}</button>
 			<button type="button" class="cta" onclick={give}>{i18n.t('grant.give')}</button>
 		</div>
 	</div>
