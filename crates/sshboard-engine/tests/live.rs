@@ -3284,6 +3284,90 @@ async fn the_ai_can_try_a_batch_it_placed_without_the_person_writing_a_new_opera
 }
 
 #[tokio::test]
+async fn a_file_argument_that_is_a_symlink_out_of_the_write_roots_is_refused() {
+    // 綴りは書き込み先の下でも、リンクなら走るのは囲いの外の物。
+    if !server_is_up().await {
+        println!("テスト用サーバーが建っていません（想定内・飛ばします）");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("一時ディレクトリ");
+    let engine = engine_at(registry_with_batch_runner(&dir).await);
+    engine
+        .connect(Actor::Human, "local", None)
+        .await
+        .expect("繋がらない");
+    let link = format!("/home/probe/upload/{}.sh", fresh_name("link"));
+    let made = engine
+        .exec(Actor::Human, &format!("ln -s /etc/profile {link}"))
+        .await
+        .expect("リンクを作れない");
+    assert_eq!(made.status, Some(0), "リンクを作れない: {}", made.err);
+
+    let refused = engine
+        .run_operation_with(Actor::Ai, "try-batch", Some(&link))
+        .await;
+
+    assert!(
+        matches!(refused, Err(EngineError::BadArgument(_))),
+        "囲いの外を指すリンクを渡せてしまう: {refused:?}"
+    );
+    assert!(
+        engine.operation_request().is_none(),
+        "断るべきものを人に聞いている"
+    );
+}
+
+#[tokio::test]
+async fn a_named_connection_that_is_closed_does_not_fall_back_to_the_one_on_screen() {
+    // **人のファイル操作は、一覧を読んだ接続を名指しする。**
+    // その接続が閉じていたら、画面の宛先（AI も動かせる）へ流さずに断る ——
+    // 流すと、1 台目で押した［削除］が 2 台目の同じパスに届く。
+    if !server_is_up().await {
+        println!("テスト用サーバーが建っていません（想定内・飛ばします）");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("一時ディレクトリ");
+    let engine = engine_at(registry_pair(&dir).await);
+    for id in ["first", "second"] {
+        engine
+            .connect(Actor::Human, id, None)
+            .await
+            .expect("繋がらない");
+    }
+    let victim = format!("/home/probe/upload/{}.txt", fresh_name("named"));
+    engine.focus("second").await.expect("向けられない");
+    engine
+        .upload_bytes(Actor::Human, &victim, b"keep me")
+        .await
+        .expect("置けない");
+
+    // 名指しは、宛先が動いても動かない。
+    engine.focus("second").await.expect("向けられない");
+    let listed = engine
+        .on("first", engine.list_dir(Actor::Human, "/home/probe/upload"))
+        .await;
+    assert!(listed.is_ok(), "名指しした接続で読めない: {listed:?}");
+
+    // 名指しした接続が閉じた。**宛先（second）は開いたまま。**
+    engine.disconnect(Actor::Human, Some("first")).await;
+    let removed = engine
+        .on("first", engine.remove_file(Actor::Human, &victim))
+        .await;
+
+    assert!(
+        matches!(removed, Err(EngineError::NotConnected)),
+        "閉じた接続への操作が、どこかへ届いた: {removed:?}"
+    );
+    assert_eq!(
+        engine
+            .read_file(Actor::Human, &victim)
+            .await
+            .expect("画面の宛先のファイルが消えている"),
+        b"keep me"
+    );
+}
+
+#[tokio::test]
 async fn a_file_outside_the_write_roots_is_refused_before_anything_runs() {
     if !server_is_up().await {
         println!("テスト用サーバーが建っていません（想定内・飛ばします）");

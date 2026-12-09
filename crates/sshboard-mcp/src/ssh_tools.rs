@@ -274,7 +274,7 @@ impl SshboardMcp {
                        `{file}` (list_operations shows `takesFile`), pass `file`: a path under \
                        this connection's write roots - typically a batch or cron file you \
                        uploaded. It is single-quoted into the command; anything outside the \
-                       write roots is refused. This is how you try out a batch you placed and \
+                       write roots, or a symbolic link, is refused. This is how you try out a batch you placed and \
                        install it into cron without the person writing a new operation for each \
                        one. There is also an hourly \
                        ceiling per operation. Use list_operations to see what exists. \
@@ -811,20 +811,20 @@ impl SshboardMcp {
         let bytes = until_cancelled(
             &ct,
             engine.on(&request.connection_id, async {
+                // **上限で読むのをやめる。**丸ごと読んでから大きさを見ると、
+                // 終わらないファイルや巨大なログでメモリを使い切る。
                 engine
-                    .read_file(Actor::Ai, &request.path)
+                    .read_file_capped(Actor::Ai, &request.path, MAX_BYTES as u64)
                     .await
                     .map_err(refuse)
             }),
         )
         .await?;
 
+        // 上限より長く返ってきたら、超えている（本当の大きさは、読んでいないので分からない）。
         if bytes.len() > MAX_BYTES {
             return Err(ErrorData::invalid_params(
-                format!(
-                    "file is {} bytes, over sshboard's {MAX_BYTES} byte limit",
-                    bytes.len()
-                ),
+                format!("file is over sshboard's {MAX_BYTES} byte limit"),
                 None,
             ));
         }
@@ -865,7 +865,7 @@ impl SshboardMcp {
 
     /// 手元のファイルを 1 つ上げる。**囲いの中だけ**（D22）。
     #[tool(
-        description = "Upload one local file to the connected server. Only inside the write directories a human configured for that connection. Overwrites the destination if it exists."
+        description = "Upload one local file to the connected server. Only inside the write directories a human configured for that connection. Overwrites the destination if it exists. Local secrets are refused: anything under ~/.ssh or sshboard's own settings directory, and any file that reads like a private key - ask the person to upload those from the screen."
     )]
     pub async fn upload_file(
         &self,

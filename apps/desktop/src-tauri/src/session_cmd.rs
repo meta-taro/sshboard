@@ -164,20 +164,35 @@ pub async fn session_focus(id: String, engine: State<'_, Arc<Engine>>) -> Result
     engine.focus(&id).await.map_err(|error| error.to_string())
 }
 
+/// # 人のファイル操作は、接続を名指しする
+///
+/// ここから下の `remote_*` は、どれも `connection`（一覧を読んだ接続の識別子）を受け取り、
+/// `Engine::on` の中で動かします。**画面の宛先（`held.active`）には頼りません。**
+///
+/// 宛先は AI も動かせます（`focus_connection`）。パスだけを受け取っていた頃は、
+/// 人が 1 台目で［削除］を押す直前に宛先が動くと、**同じパスが 2 台目で消えました**
+/// （人の操作なので、書き込みの囲いも掛からない）。
 #[tauri::command]
 pub async fn remote_list_dir(
+    connection: String,
     path: String,
     engine: State<'_, Arc<Engine>>,
 ) -> Result<Vec<Listed>, String> {
+    engine
+        .on(&connection, list_dir_marked(&engine, &path))
+        .await
+}
+
+async fn list_dir_marked(engine: &Engine, path: &str) -> Result<Vec<Listed>, String> {
     let entries = engine
-        .list_dir(Actor::Human, &path)
+        .list_dir(Actor::Human, path)
         .await
         .map_err(|error| error.to_string())?;
 
     // **印は 1 件ずつ Rust に聞く。**`WriteScope` の規則を画面側へ写さないため。
     let mut listed: Vec<Listed> = Vec::with_capacity(entries.len());
     for entry in entries {
-        let full = join_remote(&path, &entry.name);
+        let full = join_remote(path, &entry.name);
         let writable = engine.ai_may_write(&full, entry.is_dir).await;
         listed.push(Listed {
             name: entry.name,
@@ -196,6 +211,9 @@ pub async fn remote_list_dir(
     Ok(listed)
 }
 
+/// 画面へ出すために読む量の上限（AI の `read_file` と同じ 8 MiB）。
+const MAX_SHOWN_BYTES: u64 = 8 * 1024 * 1024;
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReadResult {
@@ -211,13 +229,25 @@ pub struct ReadResult {
 /// **読めなかったことを黙らず、画面へ伝えます。**
 #[tauri::command]
 pub async fn remote_read_file(
+    connection: String,
     path: String,
     engine: State<'_, Arc<Engine>>,
 ) -> Result<ReadResult, String> {
+    // **上限で読むのをやめる。**画面に出すための口で、丸ごと読むと
+    // 終わらないファイルや巨大なログで画面ごと固まる。手元へ落とす側には上限を付けない。
     let bytes = engine
-        .read_file(Actor::Human, &path)
+        .on(
+            &connection,
+            engine.read_file_capped(Actor::Human, &path, MAX_SHOWN_BYTES),
+        )
         .await
         .map_err(|error| error.to_string())?;
+    if bytes.len() as u64 > MAX_SHOWN_BYTES {
+        return Err(format!(
+            "{path} は {MAX_SHOWN_BYTES} バイトを超えています。画面には出せません\
+             （手元へ落として開いてください）"
+        ));
+    }
 
     let text = String::from_utf8_lossy(&bytes);
     Ok(ReadResult {
@@ -228,9 +258,13 @@ pub async fn remote_read_file(
 }
 
 #[tauri::command]
-pub async fn remote_ensure_dir(path: String, engine: State<'_, Arc<Engine>>) -> Result<(), String> {
+pub async fn remote_ensure_dir(
+    connection: String,
+    path: String,
+    engine: State<'_, Arc<Engine>>,
+) -> Result<(), String> {
     engine
-        .ensure_dir(Actor::Human, &path)
+        .on(&connection, engine.ensure_dir(Actor::Human, &path))
         .await
         .map_err(|error| error.to_string())
 }
@@ -239,12 +273,13 @@ pub async fn remote_ensure_dir(path: String, engine: State<'_, Arc<Engine>>) -> 
 /// **人は囲いで縛らない**が、宛先が在れば潰さず、ディレクトリは動かさない（エンジン側）。
 #[tauri::command]
 pub async fn remote_file_rename(
+    connection: String,
     from: String,
     to: String,
     engine: State<'_, Arc<Engine>>,
 ) -> Result<(), String> {
     engine
-        .rename_file(Actor::Human, &from, &to)
+        .on(&connection, engine.rename_file(Actor::Human, &from, &to))
         .await
         .map_err(|error| error.to_string())
 }
@@ -253,11 +288,12 @@ pub async fn remote_file_rename(
 /// **確かめるのは画面**（もう一度押してから呼ぶ）。ディレクトリは消さない。
 #[tauri::command]
 pub async fn remote_file_remove(
+    connection: String,
     path: String,
     engine: State<'_, Arc<Engine>>,
 ) -> Result<(), String> {
     engine
-        .remove_file(Actor::Human, &path)
+        .on(&connection, engine.remove_file(Actor::Human, &path))
         .await
         .map_err(|error| error.to_string())
 }
@@ -275,11 +311,12 @@ fn parse_mode(typed: &str) -> Result<u32, String> {
 /// いまの権限（`0644`）。サーバーが返さなければ `None`。
 #[tauri::command]
 pub async fn remote_file_mode(
+    connection: String,
     path: String,
     engine: State<'_, Arc<Engine>>,
 ) -> Result<Option<String>, String> {
     engine
-        .stat(Actor::Human, &path)
+        .on(&connection, engine.stat(Actor::Human, &path))
         .await
         .map(|facts| facts.permissions)
         .map_err(|error| error.to_string())
@@ -288,13 +325,17 @@ pub async fn remote_file_mode(
 /// 人の画面から、ファイルの権限を変える（Phase 2）。**AI には無い口。**
 #[tauri::command]
 pub async fn remote_file_chmod(
+    connection: String,
     path: String,
     mode: String,
     engine: State<'_, Arc<Engine>>,
 ) -> Result<(), String> {
     let mode = parse_mode(&mode)?;
     engine
-        .set_permissions(Actor::Human, &path, mode)
+        .on(
+            &connection,
+            engine.set_permissions(Actor::Human, &path, mode),
+        )
         .await
         .map_err(|error| error.to_string())
 }
@@ -310,6 +351,7 @@ pub struct Uploaded {
 /// 手元のファイルを上げる。**1 件ずつ帯に出ます。**
 #[tauri::command]
 pub async fn remote_upload(
+    connection: String,
     local_paths: Vec<String>,
     remote_dir: String,
     engine: State<'_, Arc<Engine>>,
@@ -326,7 +368,10 @@ pub async fn remote_upload(
         // **1 件失敗したら、そこで止める。**残りを黙って続けると、
         // どこまで上がったのかが分からなくなる。
         let bytes = engine
-            .upload_file(Actor::Human, &path, &remote)
+            .on(
+                &connection,
+                engine.upload_file(Actor::Human, &path, &remote),
+            )
             .await
             .map_err(|error| format!("{name}: {error}"))?;
         done.push(Uploaded {
@@ -352,6 +397,7 @@ pub struct Downloaded {
 /// 既定では、同じ名前が手元にあれば断ります（product-baseline §13）。
 #[tauri::command]
 pub async fn remote_download(
+    connection: String,
     names: Vec<String>,
     remote_dir: String,
     local_dir: String,
@@ -386,11 +432,14 @@ pub async fn remote_download(
         // **1 件失敗したら、そこで止める**（上げる側と同じ）。
         // 残りを黙って続けると、どこまで落ちたのかが分からなくなる。
         let bytes = engine
-            .download_file(
-                Actor::Human,
-                &join_remote(&remote_dir, name),
-                &local,
-                on_conflict,
+            .on(
+                &connection,
+                engine.download_file(
+                    Actor::Human,
+                    &join_remote(&remote_dir, name),
+                    &local,
+                    on_conflict,
+                ),
             )
             .await
             .map_err(|error| format!("{name}: {error}"))?;

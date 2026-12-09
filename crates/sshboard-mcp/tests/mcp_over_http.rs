@@ -584,6 +584,75 @@ async fn a_caller_without_the_token_gets_nowhere() {
     endpoint.shutdown();
 }
 
+/// 合言葉は正しいまま、ヘッダーを 1 つ足して `initialize` を投げる。
+async fn init_with_header(endpoint: &McpEndpoint, name: &str, value: &str) -> reqwest::Response {
+    reqwest::Client::new()
+        .post(endpoint.url())
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/json, text/event-stream")
+        .header("Authorization", format!("Bearer {}", endpoint.token()))
+        .header(name, value)
+        .body(INIT_BODY)
+        .send()
+        .await
+        .expect("MCP へ届かない")
+}
+
+async fn bare_endpoint() -> McpEndpoint {
+    serve(ServeParts {
+        band: Band::new(),
+        stream: Arc::new(OutputStream::new()),
+        connections_watch: Arc::new(ConnectionsWatch::new()),
+        engine: None,
+        capture: None,
+        view: None,
+        token: None,
+        port: 0,
+        ack_timeout: Duration::from_secs(5),
+    })
+    .await
+    .expect("MCP が立ち上がらない")
+}
+
+#[tokio::test]
+async fn a_request_addressed_to_another_host_name_is_refused() {
+    // **合言葉の手前にもう 1 枚**（DNS の付け替えで、外のページが
+    // 自分の名前のまま 127.0.0.1 へ届く形を止める）。宛名が手元でなければ通さない。
+    let endpoint = bare_endpoint().await;
+    let port = endpoint.addr().port();
+
+    let elsewhere = init_with_header(&endpoint, "Host", &format!("attacker.example:{port}")).await;
+    let by_name = init_with_header(&endpoint, "Host", &format!("localhost:{port}")).await;
+    let by_address = init_with_header(&endpoint, "Host", &format!("127.0.0.1:{port}")).await;
+
+    assert_eq!(elsewhere.status(), 403, "手元でない宛名で通っている");
+    assert_eq!(by_name.status(), 200, "localhost で通らない");
+    assert_eq!(by_address.status(), 200, "127.0.0.1 で通らない");
+
+    endpoint.shutdown();
+}
+
+#[tokio::test]
+async fn a_request_that_carries_an_origin_is_refused() {
+    // **`Origin` を付けて来るのはブラウザのページ。**MCP のクライアントは付けない。
+    // 合言葉が合っていても通さない（ページに合言葉が渡った日の、もう 1 枚）。
+    let endpoint = bare_endpoint().await;
+
+    let from_a_page = init_with_header(&endpoint, "Origin", "https://attacker.example").await;
+    let from_a_local_page = init_with_header(&endpoint, "Origin", "http://localhost:5173").await;
+    let plain = post(&reqwest::Client::new(), &endpoint, None, INIT_BODY).await;
+
+    assert_eq!(from_a_page.status(), 403, "Origin 付きで通っている");
+    assert_eq!(
+        from_a_local_page.status(),
+        403,
+        "手元のページからなら通している"
+    );
+    assert_eq!(plain.status(), 200, "Origin の無い普通の呼びが通らない");
+
+    endpoint.shutdown();
+}
+
 #[tokio::test]
 async fn the_token_is_different_for_every_endpoint() {
     // 起動ごとに変わらないなら、1 回覗かれた時点で以後ずっと通る。

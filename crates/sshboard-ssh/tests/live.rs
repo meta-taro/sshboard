@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use sshboard_band::{Actor, Band};
 use sshboard_diag::Diagnostics;
-use sshboard_ssh::{Auth, SshError, SshSession, Target};
+use sshboard_ssh::{Auth, Refusal, SshError, SshSession, Target};
 use sshboard_stream::OutputStream;
 
 const HOST: &str = "127.0.0.1";
@@ -1211,4 +1211,270 @@ async fn a_successful_login_is_recorded_once() {
         .filter(|event| event.message == "認証が通りました")
         .count();
     assert_eq!(said, 1, "「認証が通りました」が {said} 回出ている");
+}
+
+// --- 読む量に上限を付ける ------------------------------------------------------
+
+/// **終わらないファイルを読ませても、上限で止まる。**
+///
+/// 丸ごと読んでから大きさを見ると、`/dev/zero` や巨大なログでメモリを使い切る。
+/// 上限より 1 バイトだけ多く返す（**超えたことが呼ぶ側に分かる最小の量**）。
+#[tokio::test]
+async fn a_capped_read_stops_at_the_cap_even_when_the_file_never_ends() {
+    if !server_is_up().await {
+        println!("テスト用サーバーが建っていません（想定内・飛ばします）");
+        return;
+    }
+    let session = trusted_session(Band::new()).await;
+
+    let bytes = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        session.read_file_capped(Actor::Ai, "/dev/zero", 1024),
+    )
+    .await
+    .expect("上限で止まらず、読み続けている")
+    .expect("読めない");
+
+    assert_eq!(bytes.len(), 1025, "上限 + 1 バイトで止まっていない");
+}
+
+#[tokio::test]
+async fn a_capped_read_returns_a_small_file_whole() {
+    if !server_is_up().await {
+        println!("テスト用サーバーが建っていません（想定内・飛ばします）");
+        return;
+    }
+    let session = trusted_session(Band::new()).await;
+
+    let whole = session
+        .read_file(Actor::Human, "/var/log/japanese-euc.log")
+        .await
+        .expect("読めない");
+    let capped = session
+        .read_file_capped(Actor::Human, "/var/log/japanese-euc.log", 8 * 1024 * 1024)
+        .await
+        .expect("読めない");
+
+    assert_eq!(capped, whole, "上限に届かないファイルが欠けている");
+}
+
+// --- 囲いは、リンクを解いたあとの場所で見る --------------------------------------
+//
+// 文字列だけで見ると、囲いの中に在るシンボリックリンク 1 本で、AI の書き込みが外へ届く
+// （`root/config.yml -> /etc/app/config.yml`・`root/current -> /opt/x`）。
+
+fn fresh(prefix: &str) -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    format!("{prefix}-{}-{nanos}", std::process::id())
+}
+
+/// 囲い（`…/root`）と、その隣の囲いの外（`…/outside`）を作って繋ぐ。
+/// 外には `kept.txt`（中身 `original`）を置く。
+async fn fenced() -> (SshSession, String, String) {
+    let base = format!("/home/probe/upload/{}", fresh("links"));
+    let (root, outside) = (format!("{base}/root"), format!("{base}/outside"));
+    let session = writable_session(&[&root]).await;
+    let made = session
+        .exec(
+            Actor::Human,
+            &format!("mkdir -p {root} {outside} && printf original > {outside}/kept.txt"),
+        )
+        .await
+        .expect("下ごしらえができない");
+    assert_eq!(made.status, Some(0), "下ごしらえが失敗: {}", made.err);
+    (session, root, outside)
+}
+
+async fn sh(session: &SshSession, command: &str) -> String {
+    let ran = session.exec(Actor::Human, command).await.expect("打てない");
+    assert_eq!(ran.status, Some(0), "{command} が失敗: {}", ran.err);
+    ran.out
+}
+
+fn refused_as(result: Result<impl std::fmt::Debug, SshError>, expected: Refusal, what: &str) {
+    match result {
+        Err(SshError::WriteRefused(why)) => assert_eq!(why, expected, "{what}"),
+        other => panic!("{what}: 断っていない {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn an_ai_write_onto_a_symlink_is_refused_and_the_target_is_untouched() {
+    if !server_is_up().await {
+        println!("テスト用サーバーが建っていません（想定内・飛ばします）");
+        return;
+    }
+    let (session, root, outside) = fenced().await;
+    sh(
+        &session,
+        &format!("ln -s {outside}/kept.txt {root}/config.yml"),
+    )
+    .await;
+    // 先の無いリンクも同じ（辿ると、外に新しいファイルができる）。
+    sh(
+        &session,
+        &format!("ln -s {outside}/new.txt {root}/dangling.yml"),
+    )
+    .await;
+
+    refused_as(
+        session
+            .upload(Actor::Ai, &format!("{root}/config.yml"), b"overwritten")
+            .await,
+        Refusal::Symlink,
+        "リンクへの上書き",
+    );
+    refused_as(
+        session
+            .upload(Actor::Ai, &format!("{root}/dangling.yml"), b"created")
+            .await,
+        Refusal::Symlink,
+        "先の無いリンクへの書き込み",
+    );
+    refused_as(
+        session
+            .remove_file(Actor::Ai, &format!("{root}/config.yml"))
+            .await,
+        Refusal::Symlink,
+        "リンクの削除",
+    );
+    refused_as(
+        session
+            .rename_file(
+                Actor::Ai,
+                &format!("{root}/config.yml"),
+                &format!("{root}/moved.yml"),
+            )
+            .await,
+        Refusal::Symlink,
+        "リンクの改名",
+    );
+
+    let listed = sh(&session, &format!("cat {outside}/kept.txt; ls {outside}")).await;
+    assert_eq!(listed, "originalkept.txt\n", "囲いの外が変わっている");
+}
+
+#[tokio::test]
+async fn an_ai_write_through_a_symlinked_directory_is_refused() {
+    if !server_is_up().await {
+        println!("テスト用サーバーが建っていません（想定内・飛ばします）");
+        return;
+    }
+    let (session, root, outside) = fenced().await;
+    sh(
+        &session,
+        &format!("ln -s {outside} {root}/current && printf mine > {root}/mine.txt"),
+    )
+    .await;
+    let through = format!("{root}/current");
+
+    refused_as(
+        session
+            .upload(Actor::Ai, &format!("{through}/planted.txt"), b"x")
+            .await,
+        Refusal::ResolvesOutsideScope,
+        "リンクの先への書き込み",
+    );
+    refused_as(
+        session
+            .ensure_dir(Actor::Ai, &format!("{through}/made/deeper"))
+            .await,
+        Refusal::ResolvesOutsideScope,
+        "リンクの先でのディレクトリ作成",
+    );
+    refused_as(
+        session
+            .remove_file(Actor::Ai, &format!("{through}/kept.txt"))
+            .await,
+        Refusal::ResolvesOutsideScope,
+        "リンクの先の削除",
+    );
+    refused_as(
+        session
+            .rename_file(
+                Actor::Ai,
+                &format!("{root}/mine.txt"),
+                &format!("{through}/mine.txt"),
+            )
+            .await,
+        Refusal::ResolvesOutsideScope,
+        "リンクの先への持ち出し",
+    );
+    refused_as(
+        session
+            .rename_file(
+                Actor::Ai,
+                &format!("{through}/kept.txt"),
+                &format!("{root}/taken.txt"),
+            )
+            .await,
+        Refusal::ResolvesOutsideScope,
+        "リンクの先からの持ち込み",
+    );
+
+    let listed = sh(&session, &format!("cat {outside}/kept.txt; ls {outside}")).await;
+    assert_eq!(listed, "originalkept.txt\n", "囲いの外が変わっている");
+}
+
+#[tokio::test]
+async fn a_write_root_that_is_itself_a_symlink_still_takes_ai_writes() {
+    // **人が書き込み先に指したのがリンクのことはある**（`…/current` など）。
+    // 人が名指しした場所なので、解いた先を囲いとして扱う。
+    if !server_is_up().await {
+        println!("テスト用サーバーが建っていません（想定内・飛ばします）");
+        return;
+    }
+    let base = format!("/home/probe/upload/{}", fresh("linked-root"));
+    let (real, link) = (format!("{base}/releases/1"), format!("{base}/current"));
+    let session = writable_session(&[&link]).await;
+    sh(&session, &format!("mkdir -p {real} && ln -s {real} {link}")).await;
+
+    session
+        .ensure_dir(Actor::Ai, &format!("{link}/conf"))
+        .await
+        .expect("リンクで指した書き込み先にディレクトリを作れない");
+    session
+        .upload(Actor::Ai, &format!("{link}/conf/app.yml"), b"ok")
+        .await
+        .expect("リンクで指した書き込み先へ書けない");
+    session
+        .rename_file(
+            Actor::Ai,
+            &format!("{link}/conf/app.yml"),
+            &format!("{link}/conf/app.yml.bak"),
+        )
+        .await
+        .expect("改名できない");
+    session
+        .remove_file(Actor::Ai, &format!("{link}/conf/app.yml.bak"))
+        .await
+        .expect("消せない");
+}
+
+#[tokio::test]
+async fn a_person_still_writes_through_symlinks() {
+    // **人（GUI）は制限しない。**普通の SFTP クライアントと同じに動く。
+    if !server_is_up().await {
+        println!("テスト用サーバーが建っていません（想定内・飛ばします）");
+        return;
+    }
+    let (session, root, outside) = fenced().await;
+    sh(
+        &session,
+        &format!("ln -s {outside}/kept.txt {root}/config.yml"),
+    )
+    .await;
+
+    session
+        .upload(Actor::Human, &format!("{root}/config.yml"), b"by hand")
+        .await
+        .expect("人がリンク越しに書けない");
+
+    assert_eq!(
+        sh(&session, &format!("cat {outside}/kept.txt")).await,
+        "by hand"
+    );
 }

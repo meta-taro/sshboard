@@ -30,6 +30,10 @@ pub enum Refusal {
     OutsideScope,
     /// **人の画面でだけできる操作**（権限の変更など）。囲いの中でも AI には通さない。
     PersonOnly,
+    /// 宛先そのものがシンボリックリンク。**辿った先がどこでも、AI には触らせない。**
+    Symlink,
+    /// 途中のシンボリックリンクを解くと、許可ディレクトリの外へ出る。
+    ResolvesOutsideScope,
 }
 
 impl std::fmt::Display for Refusal {
@@ -46,6 +50,17 @@ impl std::fmt::Display for Refusal {
                 f,
                 "これは人の画面でだけできる操作です（AI には渡していません）。\
                  要るなら、人に sshboard の画面で頼んでください"
+            ),
+            Refusal::Symlink => write!(
+                f,
+                "宛先がシンボリックリンクです。AI はリンク越しに書けません\
+                 （辿った先が、書き込み許可ディレクトリの外かもしれません）。\
+                 リンクの先を直接指すか、人に sshboard の画面で頼んでください"
+            ),
+            Refusal::ResolvesOutsideScope => write!(
+                f,
+                "途中のシンボリックリンクを辿ると、書き込み許可ディレクトリの外へ出ます。\
+                 そこへ書く必要があるなら、人に辿った先を許可ディレクトリへ足してもらってください"
             ),
             Refusal::OutsideScope => write!(
                 f,
@@ -121,6 +136,31 @@ impl WriteScope {
         }
         Err(Refusal::OutsideScope)
     }
+
+    /// **シンボリックリンクを解いたあとの場所で、もう一度見る。**
+    ///
+    /// [`Self::permits`] は綴りしか見ません。囲いの中にリンクが 1 本在ると
+    /// （`root/current -> /opt/x`）、綴りは中のまま、書き込みは外へ届きます。
+    ///
+    /// `real_roots` は許可ディレクトリを、`real_path` は宛先を、**どちらもサーバーに
+    /// 解かせた形**で渡します（人が指した書き込み先そのものがリンクのことがあるので、
+    /// 解いた先どうしで比べる）。解くのは SSH の層の仕事で、ここは比べるだけです。
+    pub fn permits_resolved(
+        real_roots: &[String],
+        real_path: &str,
+        as_dir: bool,
+    ) -> Result<(), Refusal> {
+        let scope = Self::under(real_roots)?;
+        let verdict = if as_dir {
+            scope.permits_dir(real_path)
+        } else {
+            scope.permits(real_path)
+        };
+        verdict.map_err(|refusal| match refusal {
+            Refusal::OutsideScope => Refusal::ResolvesOutsideScope,
+            other => other,
+        })
+    }
 }
 
 /// 末尾の `/` を落とし、連続した `/` を 1 つへ潰す。**`/` 自身は残す。**
@@ -158,6 +198,54 @@ fn check_shape(path: &str) -> Result<(), Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn real(paths: &[&str]) -> Vec<String> {
+        paths.iter().map(|path| (*path).to_string()).collect()
+    }
+
+    #[test]
+    fn a_path_that_resolves_outside_the_roots_is_refused_even_if_its_spelling_was_inside() {
+        // `/srv/app/config.yml -> /etc/app/config.yml`。綴りは囲いの中、解くと外。
+        let roots = real(&["/srv/app"]);
+
+        assert_eq!(
+            WriteScope::permits_resolved(&roots, "/etc/app/config.yml", false),
+            Err(Refusal::ResolvesOutsideScope)
+        );
+        assert_eq!(
+            WriteScope::permits_resolved(&roots, "/opt/x/made", true),
+            Err(Refusal::ResolvesOutsideScope)
+        );
+    }
+
+    #[test]
+    fn a_path_that_resolves_inside_a_resolved_root_is_permitted() {
+        // 人が指した書き込み先がリンクのとき（`/srv/app/current -> /srv/releases/42`）。
+        // **書き込み先も解いた形で渡す**ので、解いた先どうしで比べる。
+        let roots = real(&["/srv/releases/42"]);
+
+        assert_eq!(
+            WriteScope::permits_resolved(&roots, "/srv/releases/42/conf/app.yml", false),
+            Ok(())
+        );
+        // ディレクトリとしてなら、書き込み先そのものも通る（`permits_dir` と同じ）。
+        assert_eq!(
+            WriteScope::permits_resolved(&roots, "/srv/releases/42", true),
+            Ok(())
+        );
+        assert_eq!(
+            WriteScope::permits_resolved(&roots, "/srv/releases/42", false),
+            Err(Refusal::ResolvesOutsideScope)
+        );
+    }
+
+    #[test]
+    fn with_no_resolved_roots_nothing_is_permitted() {
+        assert_eq!(
+            WriteScope::permits_resolved(&[], "/srv/app/x", false),
+            Err(Refusal::NothingAllowed)
+        );
+    }
 
     #[test]
     fn the_default_scope_refuses_everything() {

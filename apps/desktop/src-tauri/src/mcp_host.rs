@@ -86,18 +86,36 @@ fn token_path() -> Option<PathBuf> {
 }
 
 /// 本人だけが読める形で書く。**接続一覧と同じ扱い。**
+///
+/// **作る時点で 0600 にします。**作ってから締めると、そのあいだ
+/// 同じ機械の他の利用者が読める（umask 次第で 0644 の瞬間がある）。
+/// `mode()` は新規作成時にしか効かないので、既に在るファイルは書いたあとに締め直す。
+#[cfg(unix)]
+fn write_private(path: &Path, value: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    file.write_all(value.as_bytes())?;
+    file.flush()?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+}
+
+/// Windows は継承した ACL に任せる（`%APPDATA%` は利用者ごと）。
+#[cfg(not(unix))]
 fn write_private(path: &Path, value: &str) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(path, value)?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
-    }
-    Ok(())
+    std::fs::write(path, value)
 }
 
 /// MCP が待つポート。**固定**（D33）。
@@ -245,6 +263,36 @@ pub struct McpFailure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **合言葉は、本人しか読めない形で置く**（新しく作るときも、既に緩く在るときも）。
+    #[cfg(unix)]
+    #[test]
+    fn the_token_file_is_readable_by_its_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("sshboard-token-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("nested").join(TOKEN_FILE);
+        let mode = |path: &Path| {
+            std::fs::metadata(path)
+                .expect("置けていない")
+                .permissions()
+                .mode()
+                & 0o777
+        };
+
+        write_private(&path, "first").expect("書けない");
+        assert_eq!(mode(&path), 0o600, "新しく作った合言葉が他人に読める");
+
+        // 既に緩い権限で在っても、書いたあとは締まっている。
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))
+            .expect("緩められない");
+        write_private(&path, "second").expect("書き直せない");
+        assert_eq!(mode(&path), 0o600, "書き直したあとも緩いまま");
+        assert_eq!(std::fs::read_to_string(&path).expect("読めない"), "second");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn with_nothing_set_the_port_is_the_fixed_one() {

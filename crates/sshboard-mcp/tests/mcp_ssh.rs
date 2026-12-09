@@ -791,3 +791,35 @@ async fn an_agent_moves_a_file_aside_and_removes_it_inside_the_write_roots() {
         "削除が帯に出ていない: {lines:?}"
     );
 }
+
+#[tokio::test]
+async fn reading_a_file_that_never_ends_is_refused_at_the_limit() {
+    // **丸ごと読んでから大きさを見ない。**`/dev/zero` や巨大なログを読ませると、
+    // 上限を見る前にメモリを使い切る。上限で読むのをやめて、超えたと返す。
+    if !server_is_up().await {
+        println!("テスト用サーバーが建っていません（想定内・飛ばします）");
+        return;
+    }
+
+    let band = Band::new();
+    let _screen = fake_screen(&band);
+    let harness = harness(band, &[]).await;
+    harness
+        .call("connect", serde_json::json!({ "connection_id": "local" }))
+        .await;
+
+    let read = tokio::time::timeout(
+        Duration::from_secs(60),
+        harness.call(
+            "read_file",
+            serde_json::json!({ "connection_id": "local", "path": "/dev/zero" }),
+        ),
+    )
+    .await
+    .expect("上限で止まらず、読み続けている");
+
+    assert!(
+        read.contains("byte limit"),
+        "上限を超えたと言っていない: {read}"
+    );
+}

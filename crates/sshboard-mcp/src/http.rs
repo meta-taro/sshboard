@@ -7,14 +7,19 @@
 //!
 //! **トークンを必須にしている**（D23）。loopback にしか bind しないが、
 //! 同じ端末の別プロセスからは叩ける。読むだけの頃はそれでも無害だったが、
-//! **いまは書き込みが載っている。**起動ごとに変わる合言葉を知らないと 1 本も通らない。
+//! **いまは書き込みが載っている。**合言葉を知らないと 1 本も通らない。
+//!
+//! 合言葉は、呼ぶ側（`ServeParts::token`）が渡せばそれを使い、渡さなければ起動ごとに作る。
+//! **アプリは渡す側です** —— 接続一覧の隣の `mcp-token` に置いたものを使い回すので、
+//! アプリを閉じても合言葉は変わりません（起動のたびに `claude mcp add` をやり直させないため）。
 
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::Request;
-use axum::http::{header::AUTHORIZATION, StatusCode};
+use axum::http::header::{AUTHORIZATION, HOST, ORIGIN};
+use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::Response;
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
@@ -53,9 +58,10 @@ impl McpEndpoint {
         format!("http://{}{MCP_PATH}", self.addr)
     }
 
-    /// この起動で有効な合言葉。**`Authorization: Bearer <token>` で送る。**
+    /// この口で有効な合言葉。**`Authorization: Bearer <token>` で送る。**
     ///
-    /// **アプリを閉じると無効になります。**保存する値ではありません。
+    /// **起動をまたいで同じ値のことがあります。**アプリは `mcp-token` に置いたものを
+    /// 渡してくるので、閉じても無効になりません。起動ごとに変わるのは、渡されなかったときだけ。
     pub fn token(&self) -> &str {
         &self.token
     }
@@ -142,7 +148,9 @@ pub async fn serve(parts: ServeParts) -> std::io::Result<McpEndpoint> {
         .layer(middleware::from_fn({
             let expected = Arc::new(token.clone());
             move |request, next| require_token(Arc::clone(&expected), request, next)
-        }));
+        }))
+        // **後から足した層が先に走る。**宛名と出どころを、合言葉より手前で見る。
+        .layer(middleware::from_fn(require_local_caller));
 
     tokio::spawn({
         let cancel = cancel.clone();
@@ -176,6 +184,54 @@ fn sessions() -> LocalSessionManager {
     let mut sessions = LocalSessionManager::default();
     sessions.session_config.keep_alive = Some(SESSION_IDLE_LIMIT);
     sessions
+}
+
+/// 宛名として受ける名前。**bind しているのは 127.0.0.1 だけ**なので、この 2 つ以外では来ない。
+const LOCAL_HOST_NAMES: [&str; 2] = ["127.0.0.1", "localhost"];
+
+/// **手元の MCP クライアントの呼びだけを通す**（合言葉とは別の、もう 1 枚）。**違えば 403。**
+///
+/// - `Host` が `127.0.0.1` / `localhost`（＋ポート）でない
+///   —— 外のページが、自分の名前を 127.0.0.1 へ付け替えて届いた形（DNS の付け替え）
+/// - `Origin` が付いている —— ブラウザのページからの呼び。MCP のクライアントは付けない
+async fn require_local_caller(request: Request, next: Next) -> Response {
+    if !is_local_caller(request.headers()) {
+        return Response::builder()
+            .status(StatusCode::FORBIDDEN)
+            .body(axum::body::Body::from(
+                "sshboard MCP only answers local MCP clients \
+                 (Host must be 127.0.0.1 or localhost, and no Origin header).",
+            ))
+            .expect("固定の応答を組み立てられない");
+    }
+    next.run(request).await
+}
+
+fn is_local_caller(headers: &HeaderMap) -> bool {
+    let has_origin = headers
+        .get(ORIGIN)
+        .is_some_and(|value| !value.as_bytes().is_empty());
+    if has_origin {
+        return false;
+    }
+    headers
+        .get(HOST)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(is_local_host)
+}
+
+/// `127.0.0.1` / `localhost` と、その後ろに `:数字` が付いたものだけ。
+fn is_local_host(host: &str) -> bool {
+    let (name, port) = match host.rsplit_once(':') {
+        Some((name, port)) => (name, Some(port)),
+        None => (host, None),
+    };
+    let port_is_plain =
+        port.is_none_or(|port| !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()));
+    port_is_plain
+        && LOCAL_HOST_NAMES
+            .iter()
+            .any(|local| name.eq_ignore_ascii_case(local))
 }
 
 /// 合言葉が合っていなければ、**何もせず 401**（D23）。
@@ -223,7 +279,32 @@ pub fn new_token() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{new_token, same_secret, TOKEN_BYTES};
+    use super::{is_local_host, new_token, same_secret, TOKEN_BYTES};
+
+    #[test]
+    fn only_the_loopback_names_count_as_a_local_host() {
+        for local in [
+            "127.0.0.1",
+            "127.0.0.1:22022",
+            "localhost",
+            "LOCALHOST:22022",
+        ] {
+            assert!(is_local_host(local), "{local} を手元と見ていない");
+        }
+        // **前後に手元の名前を含むだけのもの**を通さない。
+        for elsewhere in [
+            "",
+            "attacker.example",
+            "attacker.example:22022",
+            "localhost.attacker.example",
+            "127.0.0.1.attacker.example:22022",
+            "attacker.example:127.0.0.1",
+            "127.0.0.1:",
+            "127.0.0.1:x",
+        ] {
+            assert!(!is_local_host(elsewhere), "{elsewhere} を手元と見ている");
+        }
+    }
 
     #[test]
     fn two_tokens_from_the_same_process_are_not_the_same() {

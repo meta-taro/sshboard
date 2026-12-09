@@ -158,6 +158,73 @@ fn sftp_failure(path: &str, error: russh_sftp::client::error::Error) -> SshError
     }
 }
 
+/// 囲いを、**リンクを解いたあとの場所で**見る（AI の書き込み・AI が操作へ渡すパス）。
+///
+/// - `refuse_link`: 宛先そのものがリンクなら断る（先が無いリンクも。辿ると外に物ができる）
+/// - 許可ディレクトリも解いてから比べる（人が指した場所がリンクのことがある）
+async fn real_verdict(
+    sftp: &russh_sftp::client::SftpSession,
+    scope: &WriteScope,
+    path: &str,
+    refuse_link: bool,
+    as_dir: bool,
+) -> Result<(), SshError> {
+    if refuse_link {
+        let is_link = sftp
+            .symlink_metadata(path)
+            .await
+            .is_ok_and(|meta| meta.is_symlink());
+        if is_link {
+            return Err(SshError::WriteRefused(Refusal::Symlink));
+        }
+    }
+    let real = real_path(sftp, path).await?;
+    let mut real_roots = Vec::with_capacity(scope.roots().len());
+    for root in scope.roots() {
+        real_roots.push(real_path(sftp, root).await?);
+    }
+    WriteScope::permits_resolved(&real_roots, &real, as_dir).map_err(SshError::WriteRefused)
+}
+
+/// サーバーに解かせた本当の場所（`realpath`）。**まだ無い階層は、在る所まで遡って解き、
+/// 残りを綴りのまま繋ぎます**（無い物はリンクではない）。
+///
+/// 「無い」以外の理由で解けないときは、**通さずに失敗させます**（見えない物を中と決めない）。
+async fn real_path(sftp: &russh_sftp::client::SftpSession, path: &str) -> Result<String, SshError> {
+    let mut current = path.to_string();
+    let mut missing: Vec<String> = Vec::new();
+    loop {
+        match sftp.canonicalize(current.as_str()).await {
+            Ok(real) => return Ok(rejoin(&real, &missing)),
+            Err(error) => {
+                let failure = sftp_failure(&current, error);
+                if current == "/" || !matches!(failure, SshError::NoSuchPath(_)) {
+                    return Err(failure);
+                }
+                let trimmed = current.trim_end_matches('/');
+                let name = trimmed.rsplit('/').next().unwrap_or_default().to_string();
+                if !name.is_empty() {
+                    missing.push(name);
+                }
+                current = parent_of(&current);
+            }
+        }
+    }
+}
+
+/// 解けた階層に、まだ無い階層（**深い順に積んだもの**）を繋ぎ直す。
+fn rejoin(real: &str, missing_deepest_first: &[String]) -> String {
+    let mut joined = real.trim_end_matches('/').to_string();
+    for name in missing_deepest_first.iter().rev() {
+        joined.push('/');
+        joined.push_str(name);
+    }
+    if joined.is_empty() {
+        joined.push('/');
+    }
+    joined
+}
+
 /// **ディレクトリなら断る。**リンクは辿らずにそれ自身を見ます（リンクを消すのはリンクだけ）。
 async fn refuse_directory(
     sftp: &russh_sftp::client::SftpSession,
@@ -1009,17 +1076,43 @@ impl SshSession {
     /// （Issue 002・手元のテスト用サーバーでも再現済み）、
     /// **変換するかどうかは呼び出し側が決めます。**
     pub async fn read_file(&self, actor: Actor, path: &str) -> Result<Vec<u8>, SshError> {
+        self.read_up_to(actor, path, None).await
+    }
+
+    /// 上限つきで読む。**`limit` より 1 バイトだけ多く読んだ所でやめます。**
+    ///
+    /// 丸ごと読んでから大きさを見ると、`/dev/zero` や巨大なログでメモリを使い切ります。
+    /// 返りが `limit` より長ければ、**ファイルは上限を超えています**（中身は途中まで）。
+    /// 断り方を決めるのは呼ぶ側です。
+    pub async fn read_file_capped(
+        &self,
+        actor: Actor,
+        path: &str,
+        limit: u64,
+    ) -> Result<Vec<u8>, SshError> {
+        self.read_up_to(actor, path, Some(limit)).await
+    }
+
+    async fn read_up_to(
+        &self,
+        actor: Actor,
+        path: &str,
+        limit: Option<u64>,
+    ) -> Result<Vec<u8>, SshError> {
         use tokio::io::AsyncReadExt;
 
         self.show(actor, &format!("read {path}")).await?;
 
         let sftp = self.sftp().await?;
-        let mut file = sftp
+        let file = sftp
             .open(path)
             .await
             .map_err(|e| SshError::Command(e.to_string()))?;
         let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes)
+        // 上限が無ければ最後まで（人が手元へ落とすとき）。
+        let at_most = limit.map_or(u64::MAX, |limit| limit.saturating_add(1));
+        file.take(at_most)
+            .read_to_end(&mut bytes)
             .await
             .map_err(|error| SshError::Command(error.to_string()))?;
         Ok(bytes)
@@ -1042,6 +1135,33 @@ impl SshSession {
         verdict.map_err(SshError::WriteRefused)
     }
 
+    /// **AI の書き込みを、シンボリックリンクを解いたあとの場所でもう一度見る。**
+    ///
+    /// [`Self::allow_write`] は綴りしか見ません。囲いの中にリンクが 1 本在ると、
+    /// 綴りは中のまま、書き込みは外へ届きます。人は縛りません。
+    async fn allow_real_write(
+        &self,
+        sftp: &russh_sftp::client::SftpSession,
+        actor: Actor,
+        path: &str,
+        as_dir: bool,
+    ) -> Result<(), SshError> {
+        if actor == Actor::Human {
+            return Ok(());
+        }
+        // ファイルは、宛先そのものがリンクなら断る。ディレクトリは解いた先で見る
+        // （人が指した書き込み先そのものが、リンクのことがある）。
+        real_verdict(sftp, &self.write_scope(), path, !as_dir, as_dir).await
+    }
+
+    /// AI が操作へ渡すパス（`{file}`）を、**リンクを解いたあとの場所で**見る。
+    ///
+    /// 綴りが書き込み先の下でも、リンクなら、走るのは囲いの外に在る別の物です。
+    pub async fn confirm_inside_write_scope(&self, path: &str) -> Result<(), SshError> {
+        let sftp = self.sftp().await?;
+        real_verdict(&sftp, &self.write_scope(), path, true, true).await
+    }
+
     /// ディレクトリを（親ごと）用意する。**既に在るものは触りません。**
     ///
     /// AI のときは、囲いの中に入る階層だけを作ります。囲いの外の階層は
@@ -1051,6 +1171,7 @@ impl SshSession {
         self.show(actor, &format!("mkdir -p {path}")).await?;
 
         let sftp = self.sftp().await?;
+        self.allow_real_write(&sftp, actor, path, true).await?;
         for dir in ancestors(path) {
             if self.allow_write(actor, &dir, true).is_err() {
                 // 囲いの外の階層。**作らないが、断りもしない**（既に在るはずのもの）。
@@ -1085,6 +1206,7 @@ impl SshSession {
             .await?;
 
         let sftp = self.sftp().await?;
+        self.allow_real_write(&sftp, actor, path, false).await?;
         let mut file = match sftp.create(path).await {
             Ok(file) => file,
             Err(error) => return Err(write_failure(&sftp, path, error).await),
@@ -1108,6 +1230,8 @@ impl SshSession {
         self.show(actor, &format!("mv {from} {to}")).await?;
 
         let sftp = self.sftp().await?;
+        self.allow_real_write(&sftp, actor, from, false).await?;
+        self.allow_real_write(&sftp, actor, to, false).await?;
         refuse_directory(&sftp, from).await?;
         if sftp.symlink_metadata(to).await.is_ok() {
             return Err(SshError::Command(format!(
@@ -1128,6 +1252,7 @@ impl SshSession {
         self.show(actor, &format!("rm {path}")).await?;
 
         let sftp = self.sftp().await?;
+        self.allow_real_write(&sftp, actor, path, false).await?;
         refuse_directory(&sftp, path).await?;
         match sftp.remove_file(path).await {
             Ok(()) => Ok(()),
@@ -1311,7 +1436,19 @@ fn ancestors(path: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ancestors, parent_of};
+    use super::{ancestors, parent_of, rejoin};
+
+    #[test]
+    fn missing_levels_are_put_back_under_the_resolved_ancestor_in_order() {
+        let missing = vec!["app.yml".to_string(), "conf".to_string()];
+        assert_eq!(
+            rejoin("/srv/releases/42", &missing),
+            "/srv/releases/42/conf/app.yml"
+        );
+        assert_eq!(rejoin("/", &missing), "/conf/app.yml");
+        assert_eq!(rejoin("/srv/app", &[]), "/srv/app");
+        assert_eq!(rejoin("/", &[]), "/");
+    }
 
     #[test]
     fn the_parent_is_one_level_up_and_the_root_is_its_own_parent() {

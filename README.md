@@ -615,7 +615,12 @@ guaranteed here is that the update came from us.
     No Mark of the Web, so SmartScreen's reputation check has nothing to trigger on
   - macOS Gatekeeper is untested
 - **The agent may write only under directories a person listed for that connection.**
-  **The list is empty by default — not one byte**
+  **The list is empty by default — not one byte.** The check is made on where a path
+  really lands: the agent cannot write, rename or delete through a symbolic link that
+  leads out of those directories, and it cannot write onto a symbolic link at all
+- **The agent cannot upload your local secrets.** `upload_file` refuses anything under
+  `~/.ssh` or sshboard's own settings directory, and any file that reads like a private key.
+  You can still upload those yourself from the file browser
 - **The `run_readonly` allowlist is empty by default** too. Nothing runs until a person
   writes `readonly.toml`. The purpose-built tools (`disk_usage` and friends) work without it
 - **The terminal is shared between you and the agent.** While the agent holds it your

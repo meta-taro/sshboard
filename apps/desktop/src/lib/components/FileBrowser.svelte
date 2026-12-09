@@ -56,6 +56,16 @@
 	let entries = $state<Listed[]>([]);
 	let loading = $state(false);
 
+	/**
+	 * いま出ている一覧を、**どの接続で読んだか。**
+	 *
+	 * サーバー側の操作は、画面の宛先ではなく**これを名指しして**送ります。
+	 * 宛先は AI も動かせるので、パスだけ送ると、人が見ている台と違う台で
+	 * 同じパスが消える・上書きされる。**読み直している間と、読めなかったあとは `null`**
+	 * （どの台の一覧でもないものへは、何も送らない）。
+	 */
+	let listedOn = $state<string | null>(null);
+
 	/** 手元の現在地と中身。**右と同じ形で持つ**（並べたときに揃うように）。 */
 	let localPath = $state('');
 	let localParent = $state<string | null>(null);
@@ -303,7 +313,10 @@
 		//
 		// 以前はここで素通りしており、**前に出た警告が消えないまま残りました。**
 		// 「繋がっているのに『繋がっていません』と出続ける」の片側がこれです。
-		if (!connected) {
+		const target = session.activeId;
+		// **読み直す間は、どの台の一覧でもない。**古い一覧のまま操作を送らせない。
+		listedOn = null;
+		if (!connected || target === null) {
 			failure = null;
 			entries = [];
 			return;
@@ -314,7 +327,11 @@
 		// 階層が変われば同じ名前が別のファイルを指す。
 		pickedRemote = [];
 		try {
-			entries = await invoke<Listed[]>('remote_list_dir', { path: remotePath });
+			entries = await invoke<Listed[]>('remote_list_dir', {
+				connection: target,
+				path: remotePath
+			});
+			listedOn = target;
 			if (!navigating) remoteHist = visit(remoteHist, remotePath);
 		} catch (error: unknown) {
 			// **古い一覧を残さない**（Issue #8）。
@@ -346,12 +363,14 @@
 	 * 同じ名前が手元にあるときは、上書きを選んでいない限り Rust 側が断ります。
 	 */
 	async function download() {
-		if (pickedRemote.length === 0 || !connected) return;
+		const connection = listedOn;
+		if (pickedRemote.length === 0 || !connected || connection === null) return;
 		failure = null;
 		notice = null;
 		loading = true;
 		try {
 			const done = await invoke<Array<{ name: string; bytes: number }>>('remote_download', {
+				connection,
 				names: pickedRemote,
 				remoteDir: remotePath,
 				localDir: localPath,
@@ -407,12 +426,14 @@
 	}
 
 	async function upload() {
-		if (staged.length === 0 || !connected) return;
+		const connection = listedOn;
+		if (staged.length === 0 || !connected || connection === null) return;
 		failure = null;
 		notice = null;
 		loading = true;
 		try {
 			const done = await invoke<Array<{ name: string; bytes: number }>>('remote_upload', {
+				connection,
 				localPaths: staged,
 				remoteDir: remotePath
 			});
@@ -440,10 +461,11 @@
 
 	async function makeDir() {
 		const name = newDirName.trim();
-		if (!name || !connected) return;
+		const connection = listedOn;
+		if (!name || !connected || connection === null) return;
 		failure = null;
 		try {
-			await invoke('remote_ensure_dir', { path: joinPath(remotePath, name) });
+			await invoke('remote_ensure_dir', { connection, path: joinPath(remotePath, name) });
 			newDirName = '';
 			await refresh();
 		} catch (error: unknown) {
@@ -975,6 +997,7 @@
 					{#if pickedRemote.length === 1}
 						<!-- **1 つ選んだときだけ**、名前を変える・消す（Phase 2）。複数を一度に消す口は作らない。 -->
 						<RemoteFileActions
+							connection={listedOn}
 							dir={remotePath}
 							name={pickedRemote[0]}
 							disabled={!connected || loading}

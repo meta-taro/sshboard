@@ -20,6 +20,12 @@
 	import { joinPath } from '$lib/session.svelte';
 
 	interface Props {
+		/**
+		 * この一覧を読んだ接続。**操作はここへ名指しで送る。**
+		 * 画面の宛先は AI も動かせるので、それに付いて行くと別の台で消える。
+		 * 分からない（`null`）ときは、何も送らない。
+		 */
+		connection: string | null;
 		/** いま見ているサーバー側の階層。 */
 		dir: string;
 		/** 選んでいるファイル 1 つの名前。 */
@@ -29,7 +35,7 @@
 		onfail: (error: string) => void;
 	}
 
-	let { dir, name, disabled, ondone, onfail }: Props = $props();
+	let { connection, dir, name, disabled, ondone, onfail }: Props = $props();
 
 	let mode = $state<'idle' | 'rename' | 'chmod' | 'confirm'>('idle');
 	let typed = $state('');
@@ -39,6 +45,7 @@
 	// **選び直したら、確かめ直す。**前のファイルの「消しますか」を残すと、
 	// 見ていないファイルを 1 回の押下で消します。
 	$effect.pre(() => {
+		void connection;
 		void dir;
 		void name;
 		mode = 'idle';
@@ -62,10 +69,15 @@
 
 	/** 今の権限を欄に入れてから出す。**読めなければ空で出す**（打てば変えられる）。 */
 	async function startChmod() {
+		if (connection === null) return;
 		typedMode = '';
 		mode = 'chmod';
 		try {
-			typedMode = (await invoke<string | null>('remote_file_mode', { path: joinPath(dir, name) })) ?? '';
+			typedMode =
+				(await invoke<string | null>('remote_file_mode', {
+					connection,
+					path: joinPath(dir, name)
+				})) ?? '';
 		} catch (error: unknown) {
 			onfail(String(error));
 		}
@@ -82,9 +94,10 @@
 	}
 
 	async function act(command: string, args: Record<string, string>, message: string) {
+		if (connection === null) return;
 		busy = true;
 		try {
-			await invoke(command, args);
+			await invoke(command, { connection, ...args });
 			mode = 'idle';
 			ondone(message);
 		} catch (error: unknown) {

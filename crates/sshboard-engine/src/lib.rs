@@ -15,6 +15,7 @@ mod console;
 mod console_grant;
 mod engine;
 mod error;
+mod local_guard;
 mod named;
 mod open;
 /// 端末を**番号で**持つ入れ物と、誰が握るかの規則（D29 / D42 / D60）。

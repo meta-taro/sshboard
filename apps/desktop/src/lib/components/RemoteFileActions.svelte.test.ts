@@ -21,8 +21,12 @@ import RemoteFileActions from './RemoteFileActions.svelte';
 let done: string[] = [];
 let failed: string[] = [];
 
-function show(name = 'app.conf', dir = '/srv/app') {
+/** 一覧を読んだ接続。**操作はここへ名指しで届く**（画面の宛先が動いても付いて行かない）。 */
+const LISTED_ON = 'srv-a';
+
+function show(name = 'app.conf', dir = '/srv/app', connection: string | null = LISTED_ON) {
 	return render(RemoteFileActions, {
+		connection,
 		dir,
 		name,
 		disabled: false,
@@ -51,7 +55,10 @@ describe('消す', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.delete.yes') }));
 		await waitFor(() =>
-			expect(invoke).toHaveBeenCalledWith('remote_file_remove', { path: '/srv/app/app.conf' })
+			expect(invoke).toHaveBeenCalledWith('remote_file_remove', {
+				connection: LISTED_ON,
+				path: '/srv/app/app.conf'
+			})
 		);
 		expect(done).toHaveLength(1);
 	});
@@ -95,6 +102,7 @@ describe('名前を変える', () => {
 
 		await waitFor(() =>
 			expect(invoke).toHaveBeenCalledWith('remote_file_rename', {
+				connection: LISTED_ON,
 				from: '/srv/app/app.conf',
 				to: '/srv/app/app.conf.bak'
 			})
@@ -124,13 +132,17 @@ describe('権限を変える', () => {
 		show('run.sh');
 		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.chmod') }));
 		const field = (await screen.findByDisplayValue('0644')) as HTMLInputElement;
-		expect(invoke).toHaveBeenCalledWith('remote_file_mode', { path: '/srv/app/run.sh' });
+		expect(invoke).toHaveBeenCalledWith('remote_file_mode', {
+			connection: LISTED_ON,
+			path: '/srv/app/run.sh'
+		});
 
 		await fireEvent.input(field, { target: { value: '0750' } });
 		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.chmod.yes') }));
 
 		await waitFor(() =>
 			expect(invoke).toHaveBeenCalledWith('remote_file_chmod', {
+				connection: LISTED_ON,
 				path: '/srv/app/run.sh',
 				mode: '0750'
 			})
@@ -151,5 +163,19 @@ describe('権限を変える', () => {
 		expect(go.disabled).toBe(true);
 		expect(screen.getByText(i18n.t('files.chmod.bad'))).toBeTruthy();
 		expect(invoke).not.toHaveBeenCalledWith('remote_file_chmod', expect.anything());
+	});
+});
+
+describe('どの接続の一覧かが分からないときは、何も送らない', () => {
+	// **画面の宛先は AI も動かせる。**名指しできないまま送ると、
+	// 同じパスが、人の見ていない別の台で消える。
+	test('does not remove when the listing has no connection', async () => {
+		show('app.conf', '/srv/app', null);
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.delete') }));
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.delete.yes') }));
+
+		await Promise.resolve();
+		expect(invoke).not.toHaveBeenCalled();
+		expect(done).toHaveLength(0);
 	});
 });

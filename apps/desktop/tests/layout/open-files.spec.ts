@@ -57,7 +57,7 @@ test('the folder it was asked for is not reset to the top by the connection swit
 	// Assert —— 最後に読んだのは頼まれたフォルダ（宛先が変わった所で `.` へ戻さない）。
 	await expect(page.locator(`[data-remote-entry="${FILE}"]`)).toBeVisible();
 	const reads = (await calledWith(page, 'remote_list_dir')).map((c) => c.args);
-	expect(reads.at(-1)).toEqual({ path: FOLDER });
+	expect(reads.at(-1)).toEqual({ connection: 'c4', path: FOLDER });
 });
 
 test('does not move the screen while the person is typing', async ({ page }) => {

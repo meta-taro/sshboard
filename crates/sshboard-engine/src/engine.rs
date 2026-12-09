@@ -2081,6 +2081,24 @@ impl Engine {
         Ok(self.session().await?.read_file(actor, path).await?)
     }
 
+    /// 上限つきで読む。**`limit` より 1 バイトだけ多く読んだ所でやめます**
+    /// （返りが `limit` より長ければ、上限を超えています）。
+    ///
+    /// 画面や AI へ中身を返す所はこちらを使います。丸ごと読んでから大きさを見ると、
+    /// 終わらないファイル（`/dev/zero`）や巨大なログでメモリを使い切ります。
+    pub async fn read_file_capped(
+        &self,
+        actor: Actor,
+        path: &str,
+        limit: u64,
+    ) -> Result<Vec<u8>, EngineError> {
+        Ok(self
+            .session()
+            .await?
+            .read_file_capped(actor, path, limit)
+            .await?)
+    }
+
     /// コマンドを 1 回打つ。**stderr も終了コードも返します**（握り潰さない）。
     pub async fn exec(&self, actor: Actor, command: &str) -> Result<Ran, EngineError> {
         self.exec_with_stdin(actor, command, None).await
@@ -3016,16 +3034,20 @@ impl Engine {
         }
         // 書き込み先は繋いだままでも足し引きされる（0.1.48）。**いまの値で見ます。**
         self.sync_write_scopes().await;
-        self.session()
-            .await?
-            .write_scope()
-            .permits_dir(path)
-            .map_err(|refusal| {
-                EngineError::BadArgument(format!(
-                    "{path} は書き込み先の下ではありません。file に渡せるのは、\
-                     AI が書ける所（この接続の書き込み先）のパスだけです（{refusal}）"
-                ))
-            })
+        let session = self.session().await?;
+        let outside = |refusal: sshboard_ssh::Refusal| {
+            EngineError::BadArgument(format!(
+                "{path} は書き込み先の下ではありません。file に渡せるのは、\
+                 AI が書ける所（この接続の書き込み先）のパスだけです（{refusal}）"
+            ))
+        };
+        session.write_scope().permits_dir(path).map_err(outside)?;
+        // **綴りが中でも、リンクなら走るのは外の物。**サーバーに解かせてから、もう一度見ます。
+        match session.confirm_inside_write_scope(path).await {
+            Ok(()) => Ok(()),
+            Err(sshboard_ssh::SshError::WriteRefused(refusal)) => Err(outside(refusal)),
+            Err(other) => Err(other.into()),
+        }
     }
 
     /// この接続で覚えている sudo のパスワード（無ければ None）。
@@ -3399,9 +3421,18 @@ impl Engine {
         local: &Path,
         remote: &str,
     ) -> Result<u64, EngineError> {
+        // **AI には、手元の秘密を読ませない**（鍵・接続一覧・合言葉）。読む前に場所で断り、
+        // 読んだあとに中身で断ります。人は縛りません。
+        if actor != Actor::Human {
+            let guarded = crate::local_guard::guarded_dirs(&self.connections_path);
+            crate::local_guard::refuse_guarded_path(local, &guarded).map_err(EngineError::Local)?;
+        }
         let bytes = tokio::fs::read(local)
             .await
             .map_err(|error| EngineError::Local(format!("{}: {error}", local.display())))?;
+        if actor != Actor::Human {
+            crate::local_guard::refuse_private_key(local, &bytes).map_err(EngineError::Local)?;
+        }
         self.upload_bytes(actor, remote, &bytes).await
     }
 
