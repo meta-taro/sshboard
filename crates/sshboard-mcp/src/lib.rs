@@ -4,6 +4,7 @@
 
 mod about;
 mod agent_screen;
+mod away;
 mod capture;
 mod channel;
 mod check_tools;

@@ -435,9 +435,10 @@ anything by itself: **the agent reads that whole conversation and can type into 
 "yes" or a passphrase shown there could come from the agent. sshboard therefore uses the
 **6-digit code of an authenticator app on your phone** (TOTP, the same kind as two-factor login).
 
-1. **Once, at the screen**: View → **Approve from away** → scan the QR with the app → type
-   the 6 digits it shows. The seed goes to the OS credential store; **while the QR is on
-   screen, sshboard refuses `capture_window`**, so the agent cannot photograph it.
+1. **Once, at the screen**: View → **Approve from away** → **Run an operation** → scan the QR
+   with the app → type the 6 digits it shows. The seed goes to the OS credential store;
+   **while the QR is on screen, sshboard refuses `capture_window`**, so the agent cannot
+   photograph it. The entry appears in your app as `sshboard`.
 2. **While away**: the agent asks you, in the conversation, for the current 6 digits, and
    passes them with `approve_with_code`. The agent does not hold the seed, so it cannot make
    a code itself.
@@ -448,15 +449,34 @@ works once; nothing is approved when no question is waiting; five wrong codes in
 it until you register again at the screen. Without any of this, **only a person at the
 screen** can answer, and with nobody there the operation does not run.
 
-**Adding a new operation while away** (from 0.1.63): when the agent sends a draft with
-`propose_operation`, **the tool result** carries the exact text that will be added to
-`operations.toml` and a 4-letter fingerprint. Open that result in the remote view and **read
-the text itself, not the agent's retelling**, then answer with the 6 digits and the
-fingerprint. The 6 digits alone only prove that a person answered; the fingerprint proves
-which text they read. It is keyed with your phone's seed, so the agent cannot produce
-another text with the same fingerprint, and a draft that changed after you read it does not
-pass. An operation registered this way gets `remote = true`. **Registering runs nothing**:
-running it needs a fresh 6-digit approval.
+**Adding a new operation while away uses a second, separate code.** A 6-digit code proves
+that the person holding the phone answered just now. It cannot say *what* they answered. With
+a single code, an agent could ask for "the code to run X" and spend it on registering
+something else. A code cannot be tied to a text, so sshboard ties it to a **purpose**:
+
+| Entry in your authenticator app | What its code does | What it cannot do |
+|---|---|---|
+| `sshboard` | approves one run of an operation marked `remote = true` | register anything |
+| `sshboard-register` | adds the waiting draft to `operations.toml` (runs nothing) | approve a run |
+
+- Set up the second entry the same way: View → **Approve from away** → **Register a new
+  operation**. It is optional. **Without it, new operations can only be added at the
+  screen**; an existing setup keeps approving runs exactly as before.
+- When the agent sends a draft with `propose_operation`, **the tool result** carries the
+  exact text that will be added to `operations.toml`. Open that result in the remote view
+  and **read the text itself, not the agent's retelling**, then answer with the code from
+  the `sshboard-register` entry.
+- **You choose which entry to read.** When asked for 6 digits, check what they are for. If
+  you are asked for the `sshboard-register` code, something new is about to be added.
+- Each entry has its own seed, its own "used once" memory and its own count of wrong codes.
+- The tool result also shows a 4-letter fingerprint of the draft. It helps notice a draft
+  that changed after you read it, but the agent can read it too, so **it is not what
+  protects registration** — the separate code is.
+- An operation registered this way gets `remote = true`. **Registering runs nothing**:
+  running it needs a code from the `sshboard` entry.
+- Both kinds of approval from away are written to the activity band (and its kept history),
+  including the command line that was registered, so you can **read what was added or
+  approved once you are back at the screen**.
 
 ## What this will not do
 

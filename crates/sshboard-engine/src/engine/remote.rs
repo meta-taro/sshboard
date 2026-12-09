@@ -13,7 +13,19 @@
 //!
 //! **出先から許可できるのは、人が `operations.toml` に `remote = true` と書いた操作だけ**です。
 //! パスワードの要る操作は、打つ場所が画面にしか無いので、出先からは許可しません。
+//!
+//! # 6 桁は、用途ごとに別の種
+//!
+//! 6 桁が言えるのは「認証アプリを持っている人が、いま答えた」までで、
+//! **何に答えたのかは言えません。**種が 1 つだった間は、「X を走らせるので 6 桁をください」と
+//! 頼んで受け取った数字を、**別の操作の登録**に使えました。登録のときに添えていた指紋は
+//! ツールの結果に出るもので、エージェントにも読めるので、守りになっていませんでした。
+//!
+//! 6 桁を中身に結び付けることはできないので、**用途に結び付けます**（[`RemotePurpose`]）。
+//! 人は認証アプリに「実行」と「登録」を別々の項目として持ち、どちらの数字を読むかを自分で選びます。
+//! 種・使い回しの禁止・違った回数は、用途ごとに別です。
 
+use sshboard_band::Actor;
 use sshboard_credentials::{OneTimeKey, Verdict};
 use sshboard_diag::Stage;
 use tokio::time::Instant;
@@ -27,9 +39,18 @@ use crate::error::EngineError;
 /// 5 回で止めれば、総当たりで通る見込みは無視できる大きさに収まります。
 const WRONG_LIMIT: u32 = 5;
 
-/// 出先の許可の状態。**種は外へ出しません。**
+/// **出先の 6 桁の用途。**用途ごとに別の種を持ち、片方の数字はもう片方を通しません。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemotePurpose {
+    /// 人が `remote = true` と書いた、登録済みの操作を走らせる許可。
+    Run,
+    /// AI が出した新しい操作の案を、`operations.toml` へ登録する。
+    Register,
+}
+
+/// 1 つの用途の状態。**種は外へ出しません。**
 #[derive(Default)]
-pub(crate) struct RemoteGate {
+struct PurposeGate {
     key: Option<OneTimeKey>,
     /// 前に通した区切り。**これ以前の数字は通しません**（使い回させない）。
     last_step: Option<u64>,
@@ -37,23 +58,62 @@ pub(crate) struct RemoteGate {
     wrong: u32,
 }
 
+/// 出先の許可の状態。**用途ごとに別々**で、互いの記録に触りません。
+#[derive(Default)]
+pub(crate) struct RemoteGate {
+    run: PurposeGate,
+    register: PurposeGate,
+}
+
+impl RemotePurpose {
+    /// 人の認証アプリでの、項目の呼び名。
+    fn entry(self) -> &'static str {
+        match self {
+            RemotePurpose::Run => "実行用",
+            RemotePurpose::Register => "登録用",
+        }
+    }
+}
+
+impl RemoteGate {
+    fn of(&mut self, purpose: RemotePurpose) -> &mut PurposeGate {
+        match purpose {
+            RemotePurpose::Run => &mut self.run,
+            RemotePurpose::Register => &mut self.register,
+        }
+    }
+}
+
 impl Engine {
-    /// 出先の許可の種を置く（`None` で外す）。**画面（人）だけが呼びます。**
+    /// ある用途の種を置く（`None` で外す）。**画面（人）だけが呼びます。**
     ///
-    /// 置き直すと、使った数字の記録と、違った回数も戻ります（止まっていたら解けます）。
-    pub async fn set_remote_key(&self, key: Option<OneTimeKey>) {
-        *self.remote.lock().await = RemoteGate {
+    /// 置き直すと、**その用途の**使った数字の記録と、違った回数も戻ります
+    /// （止まっていたら解けます）。もう片方の用途には触りません。
+    pub async fn set_remote_key_for(&self, purpose: RemotePurpose, key: Option<OneTimeKey>) {
+        *self.remote.lock().await.of(purpose) = PurposeGate {
             key,
-            ..RemoteGate::default()
+            ..PurposeGate::default()
         };
     }
 
-    /// 出先の許可が登録されているか。**種そのものは返しません。**
-    pub async fn remote_key_registered(&self) -> bool {
-        self.remote.lock().await.key.is_some()
+    /// ある用途の種が登録されているか。**種そのものは返しません。**
+    pub async fn remote_key_registered_for(&self, purpose: RemotePurpose) -> bool {
+        self.remote.lock().await.of(purpose).key.is_some()
     }
 
-    /// **人が打ち返した 6 桁で、いま画面に出ている問いを許可する。**
+    /// **実行の許可**の種を置く（`None` で外す）。[`Self::set_remote_key_for`] の実行の側。
+    pub async fn set_remote_key(&self, key: Option<OneTimeKey>) {
+        self.set_remote_key_for(RemotePurpose::Run, key).await;
+    }
+
+    /// **実行の許可**が登録されているか。
+    pub async fn remote_key_registered(&self) -> bool {
+        self.remote_key_registered_for(RemotePurpose::Run).await
+    }
+
+    /// **人が打ち返した「実行」の 6 桁で、いま画面に出ている問いを許可する。**
+    ///
+    /// 見るのは実行の種だけです。**登録の 6 桁では通りません。**
     ///
     /// 通ったら、許可した操作の id を返します。待っていた `run_operation` は、
     /// そのまま進みます（呼び直す必要はありません）。
@@ -66,8 +126,10 @@ impl Engine {
         typed: &str,
         unix_secs: u64,
     ) -> Result<String, EngineError> {
-        let mut gate = self.remote.lock().await;
-        let key = self.usable_key(&gate)?;
+        let mut remote = self.remote.lock().await;
+        let gate = remote.of(RemotePurpose::Run);
+        // 登録されていて、止まっていないこと（問いの中身を見る前に断る）。
+        usable_key(gate, RemotePurpose::Run)?;
         let Some(asked) = self.operation_request.borrow().clone() else {
             // **先回りの許可を溜めない。**
             return Err(refused("いま許可を待っている操作がありません"));
@@ -89,14 +151,14 @@ impl Engine {
         }
 
         self.spend_code(
-            &mut gate,
-            &key,
+            gate,
+            RemotePurpose::Run,
             typed,
             unix_secs,
             &asked.id,
             Some(&asked.connection),
         )?;
-        drop(gate);
+        drop(remote);
 
         // **ここからは画面で［許可］を押したのと同じ**（札を 1 枚置き、問いを下ろす）。
         self.operation_request.send_replace(None);
@@ -114,17 +176,30 @@ impl Engine {
             Some(&asked.connection),
             format!("人が出先から 6 桁で {} を許可しました", asked.id),
         );
+        // **人は出先に居ました。**机に戻ったとき、何が許可されたかを帯で読めるように残します。
+        // 受け取りは待ちません（画面の前に誰も居ないのが、この口の前提です）。
+        self.band.record(
+            Actor::Human,
+            format!(
+                "approve_with_code `{}` — 出先から 6 桁（実行用）で許可しました: {}",
+                asked.id, asked.connection
+            ),
+        );
         Ok(asked.id)
     }
 
     /// **いま出ている提案の、出先で人が読む全文と指紋。**
     ///
     /// 全文は、登録したときに `operations.toml` へ書く文字列そのもの（`remote = true` 付き）。
-    /// スマホが登録されていなければ `None`（指紋は種で作るため）。
+    /// **登録用の種が無ければ `None`** —— 出先からは登録できないので、できるかのように見せません。
+    ///
+    /// 指紋は、読んだあとで中身が変わったことに**気づくため**のものです。
+    /// ツールの結果に出てエージェントにも読めるので、**守りには数えません。**
+    /// 守っているのは、登録用の 6 桁が実行用と別であることです。
     pub async fn proposal_for_remote(&self) -> Option<(String, String)> {
         let proposal = self.operation_proposal()?;
-        let gate = self.remote.lock().await;
-        let key = gate.key.as_ref()?;
+        let mut remote = self.remote.lock().await;
+        let key = remote.of(RemotePurpose::Register).key.as_ref()?;
         let contents = operation_block(&proposal, true);
         let fingerprint = key.fingerprint(&contents);
         Some((contents, fingerprint))
@@ -137,10 +212,16 @@ impl Engine {
             .map(|(_, fingerprint)| fingerprint)
     }
 
-    /// **出先の人が、提案の全文を読んで 6 桁と指紋を打ち返した。**登録します（走らせません）。
+    /// **出先の人が、提案の全文を読んで「登録」の 6 桁を打ち返した。**登録します（走らせません）。
+    ///
+    /// 見るのは登録の種だけです。**実行の 6 桁では通りません** ——
+    /// 「走らせるので 6 桁をください」と頼んで受け取った数字で、別の操作を足させないためです。
+    /// 登録の種が無ければ、出先からは登録できません（画面で登録します）。
+    ///
+    /// 指紋は渡されたときだけ見ます（読み違い・差し替えに気づくため。守りには数えません）。
     ///
     /// 登録した操作には `remote = true` が付きます（出先で足したものを、出先で走らせるため）。
-    /// **走らせるには、いつもどおり実行の許可が要ります**（新しい 6 桁でもう一度）。
+    /// **走らせるには、いつもどおり実行の許可が要ります**（こんどは実行の 6 桁で）。
     ///
     /// # Errors
     ///
@@ -148,63 +229,67 @@ impl Engine {
     pub async fn register_with_code(
         &self,
         typed: &str,
-        typed_fingerprint: &str,
+        typed_fingerprint: Option<&str>,
         unix_secs: u64,
     ) -> Result<String, EngineError> {
-        let mut gate = self.remote.lock().await;
-        let key = self.usable_key(&gate)?;
+        let mut remote = self.remote.lock().await;
+        let gate = remote.of(RemotePurpose::Register);
+        let key = usable_key(gate, RemotePurpose::Register)?;
         let Some(proposal) = self.operation_proposal() else {
             return Err(refused("いま登録を待っている提案がありません"));
         };
         let contents = operation_block(&proposal, true);
         // **指紋を 6 桁より先に見る。**読み違いで 6 桁を無駄にさせない。
-        if !key.fingerprint_matches(&contents, typed_fingerprint) {
+        if typed_fingerprint.is_some_and(|typed| !key.fingerprint_matches(&contents, typed)) {
             return Err(refused(&format!(
                 "指紋が合いません。{} の中身が、人が読んだものと違うか、打ち間違いです。\
                  pending_status の結果の全文と指紋を、人にもう一度読んでもらってください",
                 proposal.id
             )));
         }
-        self.spend_code(&mut gate, &key, typed, unix_secs, &proposal.id, None)?;
-        drop(gate);
+        self.spend_code(
+            gate,
+            RemotePurpose::Register,
+            typed,
+            unix_secs,
+            &proposal.id,
+            None,
+        )?;
+        drop(remote);
 
         self.write_operation(&proposal, true)?;
         self.diag.info(
             Stage::Exec,
             None,
             format!(
-                "人が出先から 6 桁と指紋で {} を登録しました（remote = true・まだ走っていません）",
+                "人が出先から 6 桁（登録用）で {} を登録しました（remote = true・まだ走っていません）",
                 proposal.id
+            ),
+        );
+        // **人は出先に居ました。**机に戻ったとき、何が足されたかを帯で読めるように、
+        // 走る文字列ごと残します。受け取りは待ちません（画面の前に誰も居ないのが前提です）。
+        self.band.record(
+            Actor::Human,
+            format!(
+                "approve_with_code `{}` — 出先から 6 桁（登録用）で登録しました（remote = true・まだ走っていません）: {}",
+                proposal.id, proposal.run
             ),
         );
         Ok(proposal.id)
     }
 
-    /// 登録されていて、止まっていない種。
-    fn usable_key(&self, gate: &RemoteGate) -> Result<OneTimeKey, EngineError> {
-        let Some(key) = gate.key.clone() else {
-            return Err(refused(
-                "出先の許可が登録されていません。机の前で、画面の［出先の許可］からスマホを登録してください",
-            ));
-        };
-        if gate.wrong >= WRONG_LIMIT {
-            return Err(refused(
-                "6 桁が続けて違ったので、出先の許可を止めています。画面の前で登録し直すまで使えません",
-            ));
-        }
-        Ok(key)
-    }
-
-    /// **6 桁を 1 回使う。**実行の許可と登録で、使い回しの禁止と違った回数を共有します。
+    /// **6 桁を 1 回使う。**使い回しの禁止と違った回数は、渡された用途のものだけを動かします。
     fn spend_code(
         &self,
-        gate: &mut RemoteGate,
-        key: &OneTimeKey,
+        gate: &mut PurposeGate,
+        purpose: RemotePurpose,
         typed: &str,
         unix_secs: u64,
         what: &str,
         connection: Option<&str>,
     ) -> Result<(), EngineError> {
+        // **見るのは、渡された用途の種だけ。**もう片方の種には当てません。
+        let key = usable_key(gate, purpose)?;
         match key.check(typed, unix_secs, gate.last_step) {
             Verdict::Accepted { step } => {
                 gate.last_step = Some(step);
@@ -220,14 +305,48 @@ impl Engine {
                 self.diag.warn(
                     Stage::Exec,
                     connection,
-                    format!("出先の 6 桁が合いませんでした（{what}・あと {left} 回）"),
+                    format!(
+                        "出先の 6 桁（{}）が合いませんでした（{what}・あと {left} 回）",
+                        purpose.entry()
+                    ),
                 );
                 Err(refused(&format!(
-                    "6 桁が合いません（あと {left} 回で出先の許可が止まります）"
+                    "6 桁が合いません（あと {left} 回で止まります）。ここで要るのは{}の 6 桁です。\
+                     実行用と登録用は、人の認証アプリでは別の項目です —— \
+                     どちらの用途の数字が要るのかを人に正しく伝え、その項目の数字をもらってください",
+                    purpose.entry()
                 )))
             }
         }
     }
+}
+
+/// その用途で、登録されていて、止まっていない種。
+fn usable_key(gate: &PurposeGate, purpose: RemotePurpose) -> Result<OneTimeKey, EngineError> {
+    let Some(key) = gate.key.clone() else {
+        return Err(refused(match purpose {
+            RemotePurpose::Run => {
+                "出先の許可が登録されていません。机の前で、画面の［出先の許可］からスマホを登録してください"
+            }
+            RemotePurpose::Register => {
+                "出先からは登録できません。登録用の 6 桁が、まだ用意されていません。\
+                 この提案は、人が画面の前で登録します（提案は画面に出たままです）。\
+                 出先でも登録できるようにするには、人が机の前で、画面の［出先の許可］から\
+                 登録用の項目を認証アプリへ足します。**実行用の 6 桁では登録できません**"
+            }
+        }));
+    };
+    if gate.wrong >= WRONG_LIMIT {
+        return Err(refused(match purpose {
+            RemotePurpose::Run => {
+                "6 桁が続けて違ったので、出先の許可を止めています。画面の前で登録し直すまで使えません"
+            }
+            RemotePurpose::Register => {
+                "6 桁が続けて違ったので、出先からの登録を止めています。画面の前で登録用の項目を登録し直すまで使えません"
+            }
+        }));
+    }
+    Ok(key)
 }
 
 fn refused(reason: &str) -> EngineError {

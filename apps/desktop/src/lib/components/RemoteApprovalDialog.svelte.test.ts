@@ -12,22 +12,49 @@
  * 3. **6 桁でないものは送らない**（打ち間違いを、確かめる前に止める）
  * 4. 登録済みなら、そう言い、外せる
  * 5. **手打ち用の種は伏せられる所に置く**（撮影の伏せ字に乗る）
+ *
+ * **用途ごとに別の 6 桁**になってから足した分 ——
+ * 6. 「走らせる許可」と「新しい操作の登録」が、**別の項目として並ぶ**（認証アプリでの名前付き）
+ * 7. 片方だけ登録・片方だけ外す、ができる（釦は用途を付けて呼ぶ）
+ * 8. QR を出している間、**どちらの用途の QR か**と、アプリに入る名前が読める
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { i18n } from '$lib/i18n/i18n.svelte';
 
-import RemoteApprovalDialog from './RemoteApprovalDialog.svelte';
+import RemoteApprovalDialog, {
+	type RemoteEntry,
+	type RemoteSetup
+} from './RemoteApprovalDialog.svelte';
 
 beforeEach(() => i18n.set('ja'));
 afterEach(cleanup);
 
-const SETUP = { qrSvg: '<svg data-testid="qr"></svg>', manual: 'GEZD GNBV GY3T QOJQ' };
+const SETUP: RemoteSetup = {
+	purpose: 'run',
+	label: 'sshboard',
+	qrSvg: '<svg data-testid="qr"></svg>',
+	manual: 'GEZD GNBV GY3T QOJQ'
+};
+
+/** 画面に並ぶ 2 つの項目。**認証アプリでの名前は実行体が決めます。** */
+function entries(run: boolean, register: boolean): RemoteEntry[] {
+	return [
+		{ purpose: 'run', label: 'sshboard', paired: run },
+		{ purpose: 'register', label: 'sshboard-register', paired: register }
+	];
+}
+
+function section(container: HTMLElement, purpose: string) {
+	const found = container.querySelector<HTMLElement>(`[data-purpose="${purpose}"]`);
+	if (!found) throw new Error(`${purpose} の項目が無い`);
+	return within(found);
+}
 
 function props(overrides: Record<string, unknown> = {}) {
 	return {
-		registered: false,
+		entries: entries(false, false),
 		setup: null,
 		failure: null,
 		onBegin: vi.fn(),
@@ -41,10 +68,12 @@ function props(overrides: Record<string, unknown> = {}) {
 describe('出先の許可の登録', () => {
 	test('offers to start when nothing is registered', async () => {
 		const onBegin = vi.fn();
-		render(RemoteApprovalDialog, { props: props({ onBegin }) });
+		const { container } = render(RemoteApprovalDialog, { props: props({ onBegin }) });
 		expect(screen.getByText(i18n.t('remote.notRegistered'))).toBeTruthy();
-		await fireEvent.click(screen.getByRole('button', { name: i18n.t('remote.start') }));
-		expect(onBegin).toHaveBeenCalled();
+		await fireEvent.click(
+			section(container, 'run').getByRole('button', { name: i18n.t('remote.start') })
+		);
+		expect(onBegin).toHaveBeenCalledWith('run');
 	});
 
 	test('shows the code to scan and confirms with six digits', async () => {
@@ -74,10 +103,14 @@ describe('出先の許可の登録', () => {
 
 	test('says it is registered and can take it away', async () => {
 		const onRemove = vi.fn();
-		render(RemoteApprovalDialog, { props: props({ registered: true, onRemove }) });
+		const { container } = render(RemoteApprovalDialog, {
+			props: props({ entries: entries(true, false), onRemove })
+		});
 		expect(screen.getByText(i18n.t('remote.registered'))).toBeTruthy();
-		await fireEvent.click(screen.getByRole('button', { name: i18n.t('remote.remove') }));
-		expect(onRemove).toHaveBeenCalled();
+		await fireEvent.click(
+			section(container, 'run').getByRole('button', { name: i18n.t('remote.remove') })
+		);
+		expect(onRemove).toHaveBeenCalledWith('run');
 	});
 
 	test('keeps the seed where redaction can hide it', () => {
@@ -94,7 +127,52 @@ describe('出先の許可の登録', () => {
 
 	test('starts with the keyboard on close, not on a button that changes the registration', () => {
 		// **開いた勢いの Enter で、登録を外さない・始めない。**
-		render(RemoteApprovalDialog, { props: props({ registered: true }) });
+		render(RemoteApprovalDialog, { props: props({ entries: entries(true, true) }) });
 		expect(document.activeElement).toBe(screen.getByRole('button', { name: i18n.t('about.close') }));
+	});
+
+	test('lists running and registering as two separate entries, each with its name in the app', () => {
+		const { container } = render(RemoteApprovalDialog, { props: props() });
+		const run = section(container, 'run');
+		const register = section(container, 'register');
+		expect(run.getByText(i18n.t('remote.run.title'))).toBeTruthy();
+		expect(register.getByText(i18n.t('remote.register.title'))).toBeTruthy();
+		// **認証アプリで見分ける名前**を、画面でも同じ文字で見せる。
+		expect(run.getByText('sshboard')).toBeTruthy();
+		expect(register.getByText('sshboard-register')).toBeTruthy();
+	});
+
+	test('pairs and unpairs the register entry without touching the run entry', async () => {
+		const onBegin = vi.fn();
+		const onRemove = vi.fn();
+		const { container, rerender } = render(RemoteApprovalDialog, {
+			props: props({ entries: entries(true, false), onBegin, onRemove })
+		});
+		const register = section(container, 'register');
+		expect(register.getByText(i18n.t('remote.notPaired'))).toBeTruthy();
+		expect(section(container, 'run').getByText(i18n.t('remote.paired'))).toBeTruthy();
+		await fireEvent.click(register.getByRole('button', { name: i18n.t('remote.start') }));
+		expect(onBegin).toHaveBeenCalledWith('register');
+
+		await rerender(props({ entries: entries(true, true), onBegin, onRemove }));
+		await fireEvent.click(
+			section(container, 'register').getByRole('button', { name: i18n.t('remote.remove') })
+		);
+		expect(onRemove).toHaveBeenCalledWith('register');
+		expect(onRemove).not.toHaveBeenCalledWith('run');
+	});
+
+	test('says which purpose the code on screen is for, and its name in the app', () => {
+		render(RemoteApprovalDialog, {
+			props: props({ setup: { ...SETUP, purpose: 'register', label: 'sshboard-register' } })
+		});
+		expect(screen.getByText(i18n.t('remote.register.title'))).toBeTruthy();
+		expect(screen.getByText('sshboard-register')).toBeTruthy();
+		expect(screen.queryByText(i18n.t('remote.run.title'))).toBeNull();
+	});
+
+	test('tells the person to check which purpose the AI is asking a code for', () => {
+		render(RemoteApprovalDialog, { props: props({ entries: entries(true, true) }) });
+		expect(screen.getByText(i18n.t('remote.pick'))).toBeTruthy();
 	});
 });

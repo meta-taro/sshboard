@@ -1,6 +1,18 @@
 <script lang="ts" module>
-	/** 実行体の `RemoteSetup` と対。**QR と、手で打つときの種。** */
-	export type RemoteSetup = { qrSvg: string; manual: string };
+	/**
+	 * **6 桁の用途。**走らせる許可と、新しい操作の登録は、認証アプリの別の項目です。
+	 * 片方の数字は、もう片方を通しません。
+	 */
+	export type RemotePurpose = 'run' | 'register';
+	/** 用途ごとの 1 行。`label` は認証アプリに出る名前（実行体が決めます）。 */
+	export type RemoteEntry = { purpose: RemotePurpose; label: string; paired: boolean };
+	/** 実行体の `RemoteSetup` と対。**QR と、手で打つときの種。**どの用途のものかも持ちます。 */
+	export type RemoteSetup = {
+		purpose: RemotePurpose;
+		label: string;
+		qrSvg: string;
+		manual: string;
+	};
 </script>
 
 <script lang="ts">
@@ -13,20 +25,27 @@
 	 *
 	 * **画面の指示どおりに進めれば済む**形にしています（①読む ②打つ）。
 	 * 登録のあいだ、実行体は画面の撮影を断ります（QR に種が写っているため）。
+	 *
+	 * **項目は用途ごとに 2 つ**あります。6 桁は「人が答えた」ことしか言えず、
+	 * 何に答えたかは言えないので、種が 1 つだと、走らせるために伝えた数字で
+	 * 別の操作を登録できてしまいます。人がどちらの数字を読むかを選べるように、
+	 * 認証アプリでの名前ごと、別々に並べます。
 	 */
 	import { safeFocus } from '$lib/dialog-focus';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	interface Props {
-		registered: boolean;
+		entries: RemoteEntry[];
 		setup: RemoteSetup | null;
 		failure: string | null;
-		onBegin: () => void;
+		onBegin: (purpose: RemotePurpose) => void;
 		onConfirm: (code: string) => void;
-		onRemove: () => void;
+		onRemove: (purpose: RemotePurpose) => void;
 		onClose: () => void;
 	}
-	let { registered, setup, failure, onBegin, onConfirm, onRemove, onClose }: Props = $props();
+	let { entries, setup, failure, onBegin, onConfirm, onRemove, onClose }: Props = $props();
+
+	const anyPaired = $derived(entries.some((entry) => entry.paired));
 
 	let typed = $state('');
 	/** 認証アプリは「005 924」と区切って見せる。空白は落として数える。 */
@@ -57,6 +76,14 @@
 		</header>
 
 		{#if setup}
+			<!-- **どちらの用途の QR か**を、読ませる前に言う。アプリでの名前も同じ文字で見せる。 -->
+			<div class="which">
+				<h3>{i18n.t(`remote.${setup.purpose}.title`)}</h3>
+				<p class="app-name">
+					<span>{i18n.t('remote.appName')}</span>
+					<code>{setup.label}</code>
+				</p>
+			</div>
 			<p class="step">{i18n.t('remote.step1')}</p>
 			<!-- **種そのもの。**撮影の伏せ字に乗せます（実行体も、この間は撮影を断ります）。 -->
 			<div class="seed" data-secret-area>
@@ -83,15 +110,40 @@
 					{i18n.t('remote.confirm')}
 				</button>
 			</div>
-		{:else if registered}
-			<p class="state">{i18n.t('remote.registered')}</p>
-			<div class="row">
-				<button type="button" onclick={onRemove}>{i18n.t('remote.remove')}</button>
-				<button type="button" onclick={onBegin}>{i18n.t('remote.again')}</button>
-			</div>
 		{:else}
-			<p class="state">{i18n.t('remote.notRegistered')}</p>
-			<button type="button" class="cta" onclick={onBegin}>{i18n.t('remote.start')}</button>
+			<p class="state">
+				{i18n.t(anyPaired ? 'remote.registered' : 'remote.notRegistered')}
+			</p>
+			{#each entries as entry (entry.purpose)}
+				<section class="entry" data-purpose={entry.purpose}>
+					<div class="entry-head">
+						<h3>{i18n.t(`remote.${entry.purpose}.title`)}</h3>
+						<span class="badge" class:on={entry.paired}>
+							{i18n.t(entry.paired ? 'remote.paired' : 'remote.notPaired')}
+						</span>
+					</div>
+					<p class="about">{i18n.t(`remote.${entry.purpose}.about`)}</p>
+					<p class="app-name">
+						<span>{i18n.t('remote.appName')}</span>
+						<code>{entry.label}</code>
+					</p>
+					<div class="row">
+						{#if entry.paired}
+							<button type="button" onclick={() => onRemove(entry.purpose)}>
+								{i18n.t('remote.remove')}
+							</button>
+							<button type="button" onclick={() => onBegin(entry.purpose)}>
+								{i18n.t('remote.again')}
+							</button>
+						{:else}
+							<button type="button" class="cta" onclick={() => onBegin(entry.purpose)}>
+								{i18n.t('remote.start')}
+							</button>
+						{/if}
+					</div>
+				</section>
+			{/each}
+			<p class="note">{i18n.t('remote.pick')}</p>
 		{/if}
 
 		{#if failure}
@@ -146,6 +198,61 @@
 		font-size: var(--text-control);
 		color: var(--fg);
 		line-height: 1.6;
+	}
+
+	.entry,
+	.which {
+		padding: 0.7rem 0.8rem;
+		border-radius: var(--r-control);
+		background: var(--surface-2);
+	}
+
+	.entry > :global(* + *),
+	.which > :global(* + *) {
+		margin-top: 0.45rem;
+	}
+
+	.entry-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
+
+	h3 {
+		margin: 0;
+		font-size: var(--text-control);
+		font-weight: 600;
+		color: var(--fg);
+	}
+
+	.badge {
+		flex: 0 0 auto;
+		padding: 0 8px;
+		border-radius: var(--r-pill);
+		box-shadow: inset 0 0 0 1px var(--hairline-strong);
+		font-size: var(--text-control);
+		color: var(--fg-muted);
+		white-space: nowrap;
+	}
+
+	.badge.on {
+		box-shadow: inset 0 0 0 1px var(--accent);
+		color: var(--accent);
+	}
+
+	.about,
+	.app-name {
+		margin: 0;
+		font-size: var(--text-control);
+		color: var(--fg-muted);
+		line-height: 1.6;
+	}
+
+	.app-name code {
+		margin-left: 0.3rem;
+		font-family: var(--font-mono);
+		color: var(--fg);
 	}
 
 	.note,

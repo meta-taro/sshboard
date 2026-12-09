@@ -20,7 +20,10 @@ test('every dialog opened from the menu has buttons tall enough to press', async
 		session_status: { open: [opened('web-01', 'Web server')], active: 'web-01' },
 		operation_proposal: null,
 		check_proposal: null,
-		remote_status: false,
+		remote_status: [
+			{ purpose: 'run', label: 'sshboard', paired: true },
+			{ purpose: 'register', label: 'sshboard-register', paired: false }
+		],
 		standing_list: []
 	});
 	await page.setViewportSize({ width: 1100, height: 700 });

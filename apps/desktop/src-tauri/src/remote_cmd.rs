@@ -9,21 +9,65 @@
 //! **登録のあいだは、画面を撮らせません**（`capture_window`）。
 //! QR に種が写っています。撮れれば、エージェントが自分で 6 桁を作れてしまいます ——
 //! 伏せ字はエージェントの頼みで外せるので、**伏せ字では守りません。撮影そのものを断ります。**
+//!
+//! # 項目は用途ごとに 2 つ
+//!
+//! 6 桁は「人が答えた」ことしか言えず、何に答えたかは言えません。種が 1 つだと、
+//! 走らせるために伝えた数字で、別の操作を登録できてしまいます。そこで
+//! **走らせる許可**と**新しい操作の登録**を、別の種・別の保存名・別のアプリでの名前にします。
+//! 人は認証アプリで 2 つを見分け、どちらの数字を読むかを自分で選びます。
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sshboard_credentials::{OneTimeKey, SecretError, SecretStore, Verdict};
-use sshboard_engine::Engine;
+use sshboard_engine::{Engine, RemotePurpose};
 use tauri::State;
 
 /// OS の資格情報ストアでの区分（ほかの口と同じ）。
 const KEYRING_SERVICE: &str = "sshboard";
-/// 種を置く名前。**中身はここ以外のどこにも書きません。**
-const KEY_REFERENCE: &str = "remote-approval-key";
-/// 認証アプリに出る名前。**接続先は 1 文字も載せません。**
-const APP_LABEL: &str = "sshboard";
+
+/// **6 桁の用途**（画面とやり取りする形）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Purpose {
+    /// 登録済みの操作を走らせる許可。**前からある項目**で、保存名も名前も変えていません。
+    Run,
+    /// 新しい操作の登録。
+    Register,
+}
+
+/// 画面に並べる順。
+pub const PURPOSES: [Purpose; 2] = [Purpose::Run, Purpose::Register];
+
+impl Purpose {
+    /// 種を置く名前。**中身はここ以外のどこにも書きません。**用途ごとに別です。
+    pub fn key_reference(self) -> &'static str {
+        match self {
+            Purpose::Run => "remote-approval-key",
+            Purpose::Register => "remote-register-key",
+        }
+    }
+
+    /// 認証アプリに出る名前。**接続先は 1 文字も載せません。**
+    ///
+    /// 人はこの名前で 2 つを見分けます。どの言語の人にも同じ文字で出るように、
+    /// 英数字だけにしています（画面にも同じ文字を出します）。
+    pub fn app_label(self) -> &'static str {
+        match self {
+            Purpose::Run => "sshboard",
+            Purpose::Register => "sshboard-register",
+        }
+    }
+
+    fn for_engine(self) -> RemotePurpose {
+        match self {
+            Purpose::Run => RemotePurpose::Run,
+            Purpose::Register => RemotePurpose::Register,
+        }
+    }
+}
 
 /// **登録の最中か。**最中は画面を撮らせません（QR に種が写っているため）。
 static REGISTERING: AtomicBool = AtomicBool::new(false);
@@ -33,14 +77,27 @@ pub fn registering() -> bool {
     REGISTERING.load(Ordering::SeqCst)
 }
 
-/// 登録の途中の種（まだ保存していないもの）。
+/// 登録の途中の種（まだ保存していないもの）と、その用途。
 #[derive(Default)]
-pub struct PendingRemoteKey(Mutex<Option<OneTimeKey>>);
+pub struct PendingRemoteKey(Mutex<Option<(Purpose, OneTimeKey)>>);
+
+/// 画面に並べる 1 行。**登録されているかと、アプリでの名前だけ。**種は返しません。
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteEntry {
+    pub purpose: Purpose,
+    pub label: &'static str,
+    pub paired: bool,
+}
 
 /// 画面に出すもの。**QR と、手で打つときの文字列。**
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteSetup {
+    /// どの用途の QR か。**画面はこれを QR より先に言います。**
+    pub purpose: Purpose,
+    /// 認証アプリに出る名前。
+    pub label: &'static str,
     /// QR（SVG）。認証アプリのカメラで読みます。
     pub qr_svg: String,
     /// カメラが使えないときに手で打つ種（4 文字ずつ区切ったもの）。
@@ -48,8 +105,8 @@ pub struct RemoteSetup {
 }
 
 /// 画面に出す QR と手打ちの文字列を作る。
-pub fn setup_for(key: &OneTimeKey) -> RemoteSetup {
-    let link = key.otpauth_uri(APP_LABEL);
+pub fn setup_for(purpose: Purpose, key: &OneTimeKey) -> RemoteSetup {
+    let link = key.otpauth_uri(purpose.app_label());
     let qr_svg = qrcode::QrCode::new(link.as_bytes())
         .map(|code| {
             code.render::<qrcode::render::svg::Color>()
@@ -65,7 +122,12 @@ pub fn setup_for(key: &OneTimeKey) -> RemoteSetup {
         .map(|chunk| String::from_utf8_lossy(chunk).into_owned())
         .collect::<Vec<_>>()
         .join(" ");
-    RemoteSetup { qr_svg, manual }
+    RemoteSetup {
+        purpose,
+        label: purpose.app_label(),
+        qr_svg,
+        manual,
+    }
 }
 
 /// 打たれた 6 桁が、登録の途中の種と合うか。
@@ -81,29 +143,54 @@ fn now_secs() -> Result<u64, String> {
 }
 
 /// 保存してある種を読む（起動時）。**無いのは普通**（まだ登録していない）。
-pub fn load_saved() -> Option<OneTimeKey> {
-    match SecretStore::new(KEYRING_SERVICE).get(KEY_REFERENCE) {
+pub fn load_saved(purpose: Purpose) -> Option<OneTimeKey> {
+    match SecretStore::new(KEYRING_SERVICE).get(purpose.key_reference()) {
         Ok(text) => OneTimeKey::from_text(&text),
         Err(SecretError::NotFound { .. }) => None,
         Err(error) => {
-            eprintln!("[sshboard] 出先の許可の種を読めません: {error}");
+            eprintln!(
+                "[sshboard] 出先の許可の種（{}）を読めません: {error}",
+                purpose.app_label()
+            );
             None
         }
     }
 }
 
-/// 登録されているか。
+/// 保存してある種を、用途ごとに実行体へ渡す（起動時）。
+pub async fn restore_saved(engine: &Engine) {
+    for purpose in PURPOSES {
+        if let Some(key) = load_saved(purpose) {
+            engine
+                .set_remote_key_for(purpose.for_engine(), Some(key))
+                .await;
+        }
+    }
+}
+
+/// 用途ごとに、登録されているか。
 #[tauri::command]
-pub async fn remote_status(engine: State<'_, Arc<Engine>>) -> Result<bool, String> {
-    Ok(engine.remote_key_registered().await)
+pub async fn remote_status(engine: State<'_, Arc<Engine>>) -> Result<Vec<RemoteEntry>, String> {
+    let mut entries = Vec::with_capacity(PURPOSES.len());
+    for purpose in PURPOSES {
+        entries.push(RemoteEntry {
+            purpose,
+            label: purpose.app_label(),
+            paired: engine.remote_key_registered_for(purpose.for_engine()).await,
+        });
+    }
+    Ok(entries)
 }
 
 /// 登録を始める。**新しい種を作って QR を返す**（まだ保存しない）。
 #[tauri::command]
-pub fn remote_begin(pending: State<'_, PendingRemoteKey>) -> Result<RemoteSetup, String> {
+pub fn remote_begin(
+    purpose: Purpose,
+    pending: State<'_, PendingRemoteKey>,
+) -> Result<RemoteSetup, String> {
     let key = OneTimeKey::generate();
-    let setup = setup_for(&key);
-    *pending.0.lock().map_err(|error| error.to_string())? = Some(key);
+    let setup = setup_for(purpose, &key);
+    *pending.0.lock().map_err(|error| error.to_string())? = Some((purpose, key));
     REGISTERING.store(true, Ordering::SeqCst);
     Ok(setup)
 }
@@ -115,7 +202,7 @@ pub async fn remote_confirm(
     pending: State<'_, PendingRemoteKey>,
     engine: State<'_, Arc<Engine>>,
 ) -> Result<(), String> {
-    let key = pending
+    let (purpose, key) = pending
         .0
         .lock()
         .map_err(|error| error.to_string())?
@@ -125,9 +212,11 @@ pub async fn remote_confirm(
         return Err("6 桁が合いません。認証アプリに出ている、いまの数字を打ってください".into());
     }
     SecretStore::new(KEYRING_SERVICE)
-        .put(KEY_REFERENCE, &key.to_text())
+        .put(purpose.key_reference(), &key.to_text())
         .map_err(|error| error.to_string())?;
-    engine.set_remote_key(Some(key)).await;
+    engine
+        .set_remote_key_for(purpose.for_engine(), Some(key))
+        .await;
     finish(&pending);
     Ok(())
 }
@@ -138,14 +227,15 @@ pub fn remote_cancel(pending: State<'_, PendingRemoteKey>) {
     finish(&pending);
 }
 
-/// 登録を外す。**出先からは、もう許可できなくなります。**
+/// その用途の登録を外す。**出先からは、その用途ではもう通らなくなります。**
+/// もう片方の用途には触りません。
 #[tauri::command]
-pub async fn remote_remove(engine: State<'_, Arc<Engine>>) -> Result<(), String> {
-    match SecretStore::new(KEYRING_SERVICE).delete(KEY_REFERENCE) {
+pub async fn remote_remove(purpose: Purpose, engine: State<'_, Arc<Engine>>) -> Result<(), String> {
+    match SecretStore::new(KEYRING_SERVICE).delete(purpose.key_reference()) {
         Ok(()) | Err(SecretError::NotFound { .. }) => {}
         Err(error) => return Err(error.to_string()),
     }
-    engine.set_remote_key(None).await;
+    engine.set_remote_key_for(purpose.for_engine(), None).await;
     Ok(())
 }
 
@@ -166,9 +256,50 @@ mod tests {
 
     #[test]
     fn the_setup_shows_a_qr_and_the_seed_in_groups_of_four() {
-        let setup = setup_for(&key());
+        let setup = setup_for(Purpose::Run, &key());
         assert!(setup.qr_svg.contains("<svg"), "QR が描けていない");
         assert_eq!(setup.manual, "GEZD GNBV GY3T QOJQ GEZD GNBV GY3T QOJQ");
+    }
+
+    #[test]
+    fn the_two_purposes_are_told_apart_in_the_authenticator_app() {
+        // **人は認証アプリでの名前で、どちらの数字を読むかを選ぶ。**同じ名前では選べない。
+        assert_eq!(
+            Purpose::Run.app_label(),
+            "sshboard",
+            "前からある項目の名前を変えた（登録済みの人のアプリと食い違う）"
+        );
+        assert_ne!(Purpose::Run.app_label(), Purpose::Register.app_label());
+        assert!(Purpose::Register.app_label().contains("register"));
+        for purpose in PURPOSES {
+            let setup = setup_for(purpose, &key());
+            assert_eq!(setup.purpose, purpose);
+            assert_eq!(setup.label, purpose.app_label());
+            let link = key().otpauth_uri(purpose.app_label());
+            assert!(
+                link.starts_with(&format!("otpauth://totp/{}?", purpose.app_label())),
+                "QR の中身に用途の名前が入っていない: {}",
+                link.split("secret=").next().unwrap_or_default()
+            );
+        }
+    }
+
+    #[test]
+    fn each_purpose_keeps_its_seed_under_its_own_name() {
+        // **前からある種の置き場所は変えない**（登録済みの人が、そのまま走らせられる）。
+        assert_eq!(Purpose::Run.key_reference(), "remote-approval-key");
+        assert_ne!(
+            Purpose::Run.key_reference(),
+            Purpose::Register.key_reference()
+        );
+    }
+
+    #[test]
+    fn the_screen_names_a_purpose_in_lowercase() {
+        let named: Purpose = serde_json::from_str("\"register\"").expect("読めない");
+        assert_eq!(named, Purpose::Register);
+        assert_eq!(serde_json::to_string(&Purpose::Run).unwrap(), "\"run\"");
+        assert!(serde_json::from_str::<Purpose>("\"anything\"").is_err());
     }
 
     #[test]
@@ -182,7 +313,7 @@ mod tests {
     fn the_screen_cannot_be_photographed_while_registering() {
         // **QR に種が写っている間は、撮影を断る。**
         let pending = PendingRemoteKey::default();
-        *pending.0.lock().unwrap() = Some(key());
+        *pending.0.lock().unwrap() = Some((Purpose::Register, key()));
         REGISTERING.store(true, Ordering::SeqCst);
         assert!(registering());
 

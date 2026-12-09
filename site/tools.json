@@ -145,7 +145,7 @@
     },
     {
      "name": "approve_with_code",
-     "line": "Approve the operation that is waiting for the person, using the 6-digit code from the authenticator app on their phone - for when they are away from the screen…"
+     "line": "Pass on a 6-digit code the person read from the authenticator app on their phone - for when they are away from the screen and talking to you remotely (for examp…"
     },
     {
      "name": "propose_operation",

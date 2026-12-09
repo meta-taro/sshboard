@@ -253,10 +253,13 @@ pub fn run() {
             ));
             app.manage(Arc::clone(&engine));
             // **出先の許可の種**（2026-12-04）。登録してあれば、起動したときから使えます。
+            // 用途ごとに別の種です（走らせる許可・新しい操作の登録）。
             app.manage(remote_cmd::PendingRemoteKey::default());
-            if let Some(key) = remote_cmd::load_saved() {
+            {
                 let engine = Arc::clone(&engine);
-                tauri::async_runtime::spawn(async move { engine.set_remote_key(Some(key)).await });
+                tauri::async_runtime::spawn(
+                    async move { remote_cmd::restore_saved(&engine).await },
+                );
             }
             session_cmd::spawn_bridge(app.handle().clone(), Arc::clone(&engine));
             // **接続ごとの出力を画面へ**（D60）。繋ぎ忘れると、

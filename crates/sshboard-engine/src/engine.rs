@@ -33,6 +33,7 @@ mod answers;
 mod closed;
 pub use answers::OperationAnswer;
 pub use closed::ClosedConnection;
+pub use remote::RemotePurpose;
 mod asking;
 /// 端末を番号で指す口（握りを取り返す・窓の大きさ）。
 mod by_id;

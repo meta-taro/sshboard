@@ -226,7 +226,10 @@ impl SshboardMcp {
             .await
             .map_err(refuse)?;
         let engine = self.engine()?;
-        let away = away_note(engine.proposal_for_remote().await);
+        let away = crate::away::away_note(
+            engine.proposal_for_remote().await,
+            engine.remote_key_registered().await,
+        );
         Ok(format!(
             "`{}` を人の画面へ出しました。**まだ何も走っていません。**\n\
              書くのは人で、登録されても実行には別の承認が要ります。\n\
@@ -522,7 +525,8 @@ impl SshboardMcp {
             "waitingForProposal": match engine.operation_proposal() {
                 None => serde_json::Value::Null,
                 Some(asked) => {
-                    // **出先で人が読む全文と指紋**（2026-12-06）。スマホが未登録なら null。
+                    // **出先で人が読む全文と指紋**（2026-12-06）。
+                    // 人の認証アプリに**登録用の項目**が無ければ null（出先からは登録できない）。
                     let away = engine.proposal_for_remote().await;
                     serde_json::json!({
                         "operationId": asked.id,
@@ -531,6 +535,21 @@ impl SshboardMcp {
                         "run": asked.run,
                         "registersAs": away.as_ref().map(|(contents, _)| contents),
                         "fingerprint": away.as_ref().map(|(_, fingerprint)| fingerprint),
+                        // **出先から登録できるか。**できるなら、要るのは登録用の 6 桁
+                        // （実行用とは別の項目）。できないなら、人が画面で登録します。
+                        "awayRegistration": if away.is_some() {
+                            serde_json::json!({
+                                "possible": true,
+                                "codeFromEntry": crate::away::REGISTER_ENTRY,
+                                "purpose": "register",
+                            })
+                        } else {
+                            serde_json::json!({
+                                "possible": false,
+                                "why": "the person has no register entry in their authenticator app; \
+                                        they register this at the screen. A run code cannot register.",
+                            })
+                        },
                     })
                 }
             },
@@ -613,37 +632,57 @@ impl SshboardMcp {
     }
 
     /// **出先の許可**（2026-12-04）。人が RC で打ち返したスマホの 6 桁を渡す。
+    ///
+    /// **6 桁は用途ごとに別**です（走らせる許可・新しい操作の登録）。
+    /// 片方の数字は、もう片方を通しません。
     #[tool(
-        description = "Approve the operation that is waiting for the person, using the 6-digit \
-                       code from the authenticator app on their phone - for when they are away \
-                       from the screen and talking to you remotely (for example Claude Code \
-                       remote control). **You cannot make this code yourself and must not try**: \
-                       ask the person, in your conversation, for the current 6 digits shown in \
-                       their authenticator app for sshboard, say which operation it will \
-                       approve (pending_status shows the waiting one), and pass exactly what \
-                       they typed. \
+        description = "Pass on a 6-digit code the person read from the authenticator app on \
+                       their phone - for when they are away from the screen and talking to \
+                       you remotely (for example Claude Code remote control). **You cannot \
+                       make this code yourself and must not try.** \
                        \
-                       Only operations the person marked `remote = true` in operations.toml can \
-                       be approved this way, and never one that needs a password. A code works \
-                       once; five wrong codes in a row stop remote approval until the person \
-                       re-registers at the screen. If nothing is waiting, nothing is approved. \
+                       **There are two codes, and they are different entries in the person's \
+                       app.** The entry named `sshboard` gives the code that approves a RUN \
+                       of the operation that is waiting. The entry named `sshboard-register` \
+                       gives the code that REGISTERS your waiting propose_operation draft. \
+                       A run code cannot register anything and a register code cannot \
+                       approve a run. Ask the person for the code of the purpose you need, \
+                       name the entry, and say exactly what it will do (pending_status shows \
+                       what is waiting). **Never describe one as the other** - do not ask for \
+                       \"the code to run X\" when you mean to register, or the reverse. The \
+                       person chooses which entry to read from what you tell them; a wrong \
+                       description gets you a code that is refused and counts against the \
+                       five wrong tries. Pass exactly what they typed. \
                        \
-                       On success it returns the approved operation id. A run_operation call \
-                       that is still waiting goes ahead by itself; if yours already returned \
-                       \"approval needed\", call run_operation once more. If it is refused, the \
-                       question stays on the screen - read the reason, and do not guess codes. \
+                       **Approving a run** (`purpose` omitted or \"run\"): only operations the \
+                       person marked `remote = true` in operations.toml can be approved this \
+                       way, and never one that needs a password. If nothing is waiting, \
+                       nothing is approved. On success it returns the approved operation id. \
+                       A run_operation call that is still waiting goes ahead by itself; if \
+                       yours already returned \"approval needed\", call run_operation once \
+                       more. \
                        \
-                       **Registering a proposal from away** (2026-12-06): when the person is \
-                       away and your propose_operation draft is waiting, its result (and \
-                       pending_status's waitingForProposal) carries `registersAs` - the exact \
-                       text that will be added to operations.toml - and a 4-letter \
-                       `fingerprint`. Tell the person to open that tool result and read the \
-                       text themselves; do not retell it in your own words. They answer with \
-                       the 6 digits and the fingerprint; pass both, with the fingerprint in \
-                       `fingerprint`. The fingerprint is keyed with their phone's seed, so you \
-                       cannot compute it, and it fails if the draft changed after they read it. \
-                       Registering does not run anything: the new operation gets `remote = \
-                       true`, and running it needs a fresh 6-digit approval as usual."
+                       **Registering a proposal from away** (`purpose`: \"register\"): your \
+                       propose_operation result (and pending_status's waitingForProposal) \
+                       carries `registersAs` - the exact text that will be added to \
+                       operations.toml. Tell the person to open that tool result and read \
+                       the text themselves; do not retell it in your own words. They answer \
+                       with the 6 digits from their `sshboard-register` entry. If they never \
+                       set that entry up, registering from away is refused: the person \
+                       registers at the screen when they are back, and you must not ask for \
+                       a run code instead. Registering does not run anything: the new \
+                       operation gets `remote = true`, and running it needs a run code as \
+                       usual. `registersAs` also comes with a 4-letter `fingerprint`; you may \
+                       pass it in `fingerprint` and a mismatch is refused (the draft changed \
+                       after it was read), but it is visible to you, so it is not what \
+                       protects registration - the separate code is. \
+                       \
+                       Each code works once, and each purpose counts wrong codes separately: \
+                       five wrong in a row stop that purpose until the person sets it up \
+                       again at the screen. If a code is refused, what was waiting stays on \
+                       the screen - read the reason, and do not guess codes. Both kinds of \
+                       approval are written to the activity band, where the person reads \
+                       them when they are back."
     )]
     pub async fn approve_with_code(
         &self,
@@ -655,8 +694,11 @@ impl SshboardMcp {
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|error| ErrorData::internal_error(error.to_string(), None))?
             .as_secs();
-        // **指紋が付いていれば、提案の登録**（2026-12-06）。走らせはしません。
-        if let Some(fingerprint) = request.fingerprint.as_deref() {
+        let fingerprint = request.fingerprint.as_deref();
+        let purpose = crate::away::purpose_of(request.purpose.as_deref(), fingerprint.is_some())
+            .map_err(|why| ErrorData::invalid_params(why, None))?;
+        // **登録は、登録用の 6 桁だけが通します**（実行用の数字では登録できません）。走らせはしません。
+        if purpose == crate::away::CodePurpose::Register {
             let registered = engine
                 .register_with_code(&request.code, fingerprint, now)
                 .await
@@ -1576,8 +1618,12 @@ state-changing operations the person listed in operations.toml, by id, after the
 approve each run (run_operation). When the person is away from the screen, operations \
 they marked `remote = true` can be approved with the 6 digits from their authenticator \
 app, which they give you in the conversation (approve_with_code) - you never make the code. \
-A draft you proposed can also be registered from away: they read the full text in your \
-propose_operation result and answer with the 6 digits plus its fingerprint.";
+A draft you proposed can also be registered from away, but with a DIFFERENT code: the \
+person keeps two entries in their app, `sshboard` for approving a run and \
+`sshboard-register` for registering a draft, and neither code works for the other purpose. \
+They read the full text in your propose_operation result and answer with the register \
+code. Ask for the code of the purpose you need and never describe one as the other. If \
+they have no register entry, new operations are registered at the screen only.";
 
 const WHAT_YOU_CANNOT_DO: &str = "\
 There is no tool that takes a shell command string - by design. You pass ids from lists \
@@ -2031,8 +2077,13 @@ pub struct ReadConsole {
 pub struct CodeFromPerson {
     /// **人が打ち返した 6 桁そのまま。**エージェントが作ったり当て推量したりしない。
     pub code: String,
-    /// **提案を出先で登録するときだけ。**人が `registersAs` の全文を読んで打ち返した
-    /// 4 文字の指紋そのまま。実行の許可では渡さない。
+    /// **この 6 桁の用途。**`run`（省略時）は待っている操作の実行の許可で、人の認証アプリの
+    /// `sshboard` の数字。`register` は待っている提案の登録で、`sshboard-register` の数字。
+    /// **2 つは別の項目・別の数字**で、片方はもう片方を通さない。
+    pub purpose: Option<String>,
+    /// 登録のときだけ、任意。`registersAs` に添えられた 4 文字の指紋。渡して合わなければ
+    /// 断る（読んだあとで中身が変わった）。**エージェントにも見えるので、守りには数えない。**
+    /// `purpose` を省いてこれだけ渡すと、登録として扱う（前の版の呼び方）。
     pub fingerprint: Option<String>,
 }
 
@@ -2045,20 +2096,4 @@ pub struct AwaitAnswer {
     /// **上限を置くのは、人がその場に居ないことがあるから**です。
     /// 永久に待てる口にすると、**AI が黙って固まったのと区別が付きません。**
     pub timeout_secs: Option<u32>,
-}
-
-/// `propose_operation` の結果に足す、出先で人が読む全文と指紋（2026-12-06）。
-///
-/// **エージェントの文章ではなく、ツールの結果そのもの**に載せます。RC の画面では、
-/// 人がこれを開いて本物の全文を読めます。スマホが未登録なら何も足しません。
-fn away_note(away: Option<(String, String)>) -> String {
-    let Some((contents, fingerprint)) = away else {
-        return String::new();
-    };
-    format!(
-        "\n\n**人が出先なら**: この結果を人に開いてもらい、下の全文を本人に読んでもらってください\
-         （あなたの言葉で言い直さない）。登録してよければ、認証アプリの 6 桁と指紋 `{fingerprint}` が\
-         返ってきます。`approve_with_code` に `code` と `fingerprint` で渡すと登録されます（走りません）。\n\n\
-         登録される全文:\n```toml\n{contents}```\n指紋: `{fingerprint}`"
-    )
 }

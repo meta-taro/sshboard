@@ -38,7 +38,7 @@ pub use engine::{
     Answered, ConsoleOpened, Engine, HostKeyAsk, OnConflict, OnScreen, OperationAsk,
     OperationProposal, StandingAllowance,
 };
-pub use engine::{ClosedConnection, OperationAnswer};
+pub use engine::{ClosedConnection, OperationAnswer, RemotePurpose};
 pub use error::EngineError;
 pub use open::{Opened, WriteAccess};
 pub use transfers::{Direction, Outcome, Transfer, Transfers};

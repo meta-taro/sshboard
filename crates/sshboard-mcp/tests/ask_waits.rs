@@ -106,6 +106,31 @@ fn the_full_draft_and_its_fingerprint_reach_the_person_through_tool_results() {
     );
 }
 
+/// **6 桁は用途ごとに別**: 実行用と登録用は、人の認証アプリの別の項目。
+/// 説明文は、**どちらの用途の数字を頼むのかを人に正しく伝える**ことと、
+/// **片方だと言ってもう片方を頼まない**ことを、エージェントに言うこと。
+#[test]
+fn approve_with_code_tells_the_agent_the_two_codes_are_different_entries() {
+    let text = source();
+    let said = description_of(&text, "approve_with_code");
+    for word in ["sshboard-register", "purpose", "different entries"] {
+        assert!(said.contains(word), "{word} が説明に無い: {said}");
+    }
+    assert!(
+        said.contains("Never describe one as the other"),
+        "用途を偽って頼むなと言っていない: {said}"
+    );
+    assert!(
+        !said.contains("cannot compute it"),
+        "指紋が守りであるかのような説明が残っている: {said}"
+    );
+    let body = body_of(&text, "approve_with_code");
+    assert!(
+        body.contains("purpose_of("),
+        "用途を引数から決めていない: {body}"
+    );
+}
+
 /// **席の呼びの上限より先に返す**（2026-12-07・別の席からの報告）。
 /// 5 分待っていた間に、席の側が先に時間切れになり、問いだけが残りました。
 #[test]

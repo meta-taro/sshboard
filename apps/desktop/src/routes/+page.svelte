@@ -11,6 +11,8 @@
 	import OperationRequestDialog from '$lib/components/OperationRequestDialog.svelte';
 	import StandingDialog, { type Standing } from '$lib/components/StandingDialog.svelte';
 	import RemoteApprovalDialog, {
+		type RemoteEntry,
+		type RemotePurpose,
 		type RemoteSetup
 	} from '$lib/components/RemoteApprovalDialog.svelte';
 	import ConsoleGrantDialog, {
@@ -115,7 +117,7 @@
 	let standingOpen = $state(false);
 	/** **出先の許可（6 桁）の登録**（2026-12-04）。開いている間だけ値を持つ。 */
 	let remoteOpen = $state(false);
-	let remoteRegistered = $state(false);
+	let remoteEntries = $state<RemoteEntry[]>([]);
 	let remoteSetup = $state<RemoteSetup | null>(null);
 	let remoteFailure = $state<string | null>(null);
 	let standingList = $state<Standing[]>([]);
@@ -488,17 +490,17 @@
 		remoteFailure = null;
 		remoteSetup = null;
 		try {
-			remoteRegistered = await invoke<boolean>('remote_status');
+			remoteEntries = await invoke<RemoteEntry[]>('remote_status');
 			remoteOpen = true;
 		} catch (error: unknown) {
 			failure = String(error);
 		}
 	}
 
-	async function beginRemote() {
+	async function beginRemote(purpose: RemotePurpose) {
 		remoteFailure = null;
 		try {
-			remoteSetup = await invoke<RemoteSetup>('remote_begin');
+			remoteSetup = await invoke<RemoteSetup>('remote_begin', { purpose });
 		} catch (error: unknown) {
 			remoteFailure = String(error);
 		}
@@ -509,17 +511,17 @@
 		try {
 			await invoke('remote_confirm', { code });
 			remoteSetup = null;
-			remoteRegistered = true;
+			remoteEntries = await invoke<RemoteEntry[]>('remote_status');
 		} catch (error: unknown) {
 			remoteFailure = String(error);
 		}
 	}
 
-	async function removeRemote() {
+	async function removeRemote(purpose: RemotePurpose) {
 		remoteFailure = null;
 		try {
-			await invoke('remote_remove');
-			remoteRegistered = false;
+			await invoke('remote_remove', { purpose });
+			remoteEntries = await invoke<RemoteEntry[]>('remote_status');
 		} catch (error: unknown) {
 			remoteFailure = String(error);
 		}
@@ -2398,12 +2400,12 @@
 
 	{#if remoteOpen}
 		<RemoteApprovalDialog
-			registered={remoteRegistered}
+			entries={remoteEntries}
 			setup={remoteSetup}
 			failure={remoteFailure}
-			onBegin={() => void beginRemote()}
+			onBegin={(purpose) => void beginRemote(purpose)}
 			onConfirm={(code) => void confirmRemote(code)}
-			onRemove={() => void removeRemote()}
+			onRemove={(purpose) => void removeRemote(purpose)}
 			onClose={closeRemote}
 		/>
 	{/if}
