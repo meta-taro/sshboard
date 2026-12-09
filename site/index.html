@@ -167,8 +167,8 @@
           <ul class="facts">
           <li data-t="fence.1"><b>There is no <code>run_command(cmd)</code> tool.</b> Not a filtered one, not a clever one. An agent cannot hand an arbitrary string to a shell.</li>
           <li data-t="fence.2"><b>Read-only commands come from a list you wrote.</b> <code>readonly.toml</code> starts empty, so out of the box the agent cannot run a single command.</li>
-          <li data-t="fence.3"><b>Writes are fenced to directories you listed,</b> per connection. That list also starts empty. Upload, mkdir, and renaming or deleting one file at a time inside them — no deleting directories, no moving across the fence, no chmod, service restart or package install.</li>
-          <li data-t="fence.4"><b>There is no download-to-my-machine tool.</b> The fence does not protect your laptop, so the agent doesn't get a door onto it.</li>
+          <li data-t="fence.3"><b>Writes are fenced to directories you listed,</b> per connection. That list also starts empty. Upload, mkdir, and renaming or deleting one file at a time inside them — no deleting directories, no moving across the fence, no chmod, service restart or package install. A symbolic link inside them that points outside <b>is resolved and refused.</b></li>
+          <li data-t="fence.4"><b>There is no download-to-my-machine tool.</b> The fence does not protect your laptop, so the agent doesn't get a door onto it. It also <b>cannot upload your SSH keys or sshboard's own settings</b> from your machine to a server.</li>
           <li data-t="fence.5"><b>State-changing operations need a human press,</b> and the first attempt is always refused so the screen can show you exactly what would run. You choose: <b>allow until you take it away</b>, or <b>once</b> (for five minutes).</li>
           <li data-t="fence.6"><b>Keys stay in the OS credential store and ssh-agent.</b> sshboard does not implement a key store, and the tool that lists connections returns identifiers, never credentials.</li>
           </ul>
@@ -194,7 +194,7 @@
         <div class="feature flip">
           <div class="feature-text">
             <h3 data-t="tab.files">Files</h3>
-            <p data-t="ui.t.files">Two panes: the server on one side, your machine on the other. Upload, download, make a directory. The agent is fenced to directories you listed; you are not.</p>
+            <p data-t="ui.t.files">Two panes: the server on one side, your machine on the other. Upload, download, make a directory. Pick one file to <b>rename it, delete it or change its mode</b> (mode changes are for people only). The agent is fenced to directories you listed; you are not.</p>
           </div>
           <figure class="shot"><img id="shot-files" src="./shots/en/files.png" width="1100" height="700" loading="lazy" alt="sshboard — Files" /></figure>
         </div>

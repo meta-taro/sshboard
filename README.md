@@ -621,6 +621,9 @@ guaranteed here is that the update came from us.
 - **The agent cannot upload your local secrets.** `upload_file` refuses anything under
   `~/.ssh` or sshboard's own settings directory, and any file that reads like a private key.
   You can still upload those yourself from the file browser
+- **The agent does not close a connection on its own.** Opening it may have cost you a
+  password or an approval, so sshboard tells the agent to leave it open when its work is
+  done and to disconnect only when you ask
 - **The `run_readonly` allowlist is empty by default** too. Nothing runs until a person
   writes `readonly.toml`. The purpose-built tools (`disk_usage` and friends) work without it
 - **The terminal is shared between you and the agent.** While the agent holds it your
