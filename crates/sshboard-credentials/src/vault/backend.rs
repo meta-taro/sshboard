@@ -38,6 +38,8 @@ pub struct MemoryBackend {
     items: Mutex<BTreeMap<String, String>>,
     broken_writes: Mutex<BTreeSet<String>>,
     broken_deletes: Mutex<BTreeSet<String>>,
+    /// 1 件に置ける長さ（UTF-16 の単位）。`None` なら見ません。
+    item_limit: Option<usize>,
 }
 
 impl std::fmt::Debug for MemoryBackend {
@@ -52,6 +54,16 @@ impl std::fmt::Debug for MemoryBackend {
 impl MemoryBackend {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// **1 件の長さに上限のある置き場所**（Windows の資格情報マネージャーの再現）。
+    ///
+    /// 長さは UTF-16 の単位で数えます。超える書き込みは失敗します。
+    pub fn with_item_limit(utf16_units: usize) -> Self {
+        Self {
+            item_limit: Some(utf16_units),
+            ..Self::default()
+        }
     }
 
     /// いま入っている名前（値は返しません）。
@@ -98,6 +110,15 @@ impl SecretBackend for MemoryBackend {
     fn set(&self, key: &str, value: &str) -> Result<(), SecretError> {
         if guard(&self.broken_writes).contains(key) {
             return Err(broken());
+        }
+        let too_long = self
+            .item_limit
+            .is_some_and(|limit| value.encode_utf16().count() > limit);
+        if too_long {
+            // **値は載せない。**
+            return Err(SecretError::Store(
+                "1 件に置ける長さを超えています（テスト用の上限）".to_owned(),
+            ));
         }
         guard(&self.items).insert(key.to_owned(), value.to_owned());
         Ok(())
@@ -155,6 +176,26 @@ mod tests {
         assert_eq!(backend.get("b").unwrap(), "pw-2");
         backend.delete("a").unwrap();
         backend.set("b", "pw-4").unwrap();
+    }
+
+    #[test]
+    fn 上限を付けると_それより長いものは入らない() {
+        let backend = MemoryBackend::with_item_limit(4);
+
+        backend.set("a", "ああああ").unwrap();
+        let result = backend.set("b", "あああああ");
+
+        assert!(matches!(result, Err(SecretError::Store(_))));
+        assert_eq!(backend.keys(), vec!["a".to_owned()]);
+    }
+
+    #[test]
+    fn 上限は_utf16_の単位で数える() {
+        // 絵文字 1 つは UTF-16 で 2 単位（Windows が数えるのはこちら）。
+        let backend = MemoryBackend::with_item_limit(3);
+
+        assert!(backend.set("a", "😀😀").is_err());
+        backend.set("a", "😀a").unwrap();
     }
 
     #[test]

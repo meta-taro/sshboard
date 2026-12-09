@@ -3,7 +3,8 @@
 //! **置き場所は OS の資格情報ストアだけ**です（macOS のキーチェーン /
 //! Windows の資格情報マネージャー）。自前の暗号化ファイルは作りません。
 //!
-//! - 目録（題・ユーザー名・URL・メモ）は JSON で 1 件。**パスワードは目録に入れません。**
+//! - 項目（題・ユーザー名・URL・メモ）は 1 件ずつ JSON で置く。**パスワードは入れません。**
+//! - 項目の id の並びは、32 個ずつに分けて置く（Windows は 1 件 2560 バイトまでのため）。
 //! - パスワードは項目ごとに 1 件（名前は id から作る）。
 //! - 解錠の設定も JSON で 1 件。マスターパスワードは **argon2id のハッシュだけ**。
 //!
@@ -24,6 +25,12 @@ mod test_support;
 #[cfg(test)]
 mod tests_entries;
 #[cfg(test)]
+mod tests_layout;
+#[cfg(test)]
+mod tests_shared;
+#[cfg(test)]
+mod tests_totp;
+#[cfg(test)]
 mod tests_unlock;
 
 use serde::{Deserialize, Serialize};
@@ -35,14 +42,27 @@ pub use unlock::{
     ONE_SHOT_WINDOW_SECS, WRONG_LIMIT,
 };
 
-use crate::{SecretError, SecretStore};
-use index::password_key;
+use crate::SecretStore;
+use index::{entry_key, password_key};
 
-/// OS のストアでの区分名。**sshboard の接続用のものとは別**です。
-/// ほかのアプリと揃えるときは、ここ 1 か所を変えます。
-pub const LOGINS_SERVICE: &str = "sshboard.logins";
-/// 目録（JSON）の名前。
+/// OS のストアでの区分名。**製品の名前を入れません** —— もう 1 つのデスクトップアプリと
+/// 同じ場所を読み書きするためです。変えるときは、ここ 1 か所と、相手のアプリを揃えます。
+pub const LOGINS_SERVICE: &str = "shared-logins";
+/// 目録の根（JSON・id の並びが何件に分かれているか）の名前。
 pub const INDEX_KEY: &str = "index";
+/// id の並び（JSON）の名前の頭。うしろに 0 からの番号が付きます。
+pub const INDEX_CHUNK_KEY_PREFIX: &str = "index.";
+/// 項目（JSON・パスワードなし）の名前の頭。うしろに id が付きます。
+pub const ENTRY_KEY_PREFIX: &str = "entry.";
+/// id の並び 1 件に入れる id の数。
+pub const IDS_PER_CHUNK: usize = 32;
+/// **1 件に置ける長さ（UTF-16 の単位）。**
+///
+/// Windows の資格情報マネージャーは 1 件 2560 バイト（UTF-16 で 1280 単位）までです。
+/// 余裕を見てここで止め、macOS でも同じ長さで断ります（OS で振る舞いを変えない）。
+pub const MAX_ITEM_UTF16_UNITS: usize = 1200;
+/// 項目の形の版。
+pub const ENTRY_VERSION: u32 = 1;
 /// 解錠の設定（JSON）の名前。
 pub const SETTINGS_KEY: &str = "unlock-settings";
 /// マスターパスワードのハッシュ（argon2id の PHC 文字列）の名前。
@@ -52,7 +72,7 @@ pub const TOTP_SEED_KEY: &str = "totp-seed";
 /// 項目のパスワードの名前の頭。うしろに id が付きます。
 pub const PASSWORD_KEY_PREFIX: &str = "password.";
 /// 目録の形の版。
-pub const INDEX_VERSION: u32 = 1;
+pub const INDEX_VERSION: u32 = 2;
 
 /// 1 件の項目。**パスワードは持ちません。**
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -125,7 +145,7 @@ fn require_password(password: &str) -> Result<(), VaultError> {
             reason: "パスワードが空です。パスワードを入れてください",
         });
     }
-    Ok(())
+    index::fits(password, "パスワード")
 }
 
 fn not_found(id: &str) -> VaultError {
@@ -171,7 +191,7 @@ impl<B: SecretBackend> Vault<B> {
 
     /// 項目の一覧（パスワードなし）。**解錠は要りません。**
     pub fn entries(&self) -> Result<Vec<LoginEntry>, VaultError> {
-        index::read(&self.backend)
+        index::read_entries(&self.backend)
     }
 
     /// **題だけ。**[`titles_of`] と同じです。
@@ -179,12 +199,21 @@ impl<B: SecretBackend> Vault<B> {
         titles_of(&self.backend)
     }
 
-    /// 項目とパスワードを足す。
-    pub fn add(&self, draft: LoginDraft, password: &str) -> Result<LoginEntry, VaultError> {
+    /// 項目とパスワードを足す。**解錠されているときだけ。**
+    ///
+    /// 確かめられることは、何かを書く前に全部確かめます（長さも）。
+    /// 置く順は、パスワード → 項目 → id の並び。途中で失敗したら、置いた分を消します。
+    pub fn add(
+        &self,
+        draft: LoginDraft,
+        password: &str,
+        now: u64,
+    ) -> Result<LoginEntry, VaultError> {
+        self.require_unlocked(now)?;
         require_title(&draft.title)?;
         require_password(password)?;
-        // **先に目録を読む。**読めない目録の上に書き足して、前の項目を失わせない。
-        let entries = self.entries()?;
+        // **先に並びを読んでみる。**読めない目録の上に書き足して、前の項目を失わせない。
+        index::read_chunks(&self.backend)?;
         let entry = LoginEntry {
             id: index::new_id()?,
             title: draft.title,
@@ -192,95 +221,100 @@ impl<B: SecretBackend> Vault<B> {
             url: draft.url,
             note: draft.note,
         };
-        let key = password_key(&entry.id);
-        self.backend.set(&key, password)?;
+        let text = index::entry_text(&entry)?;
 
-        let next = entries
-            .into_iter()
-            .chain(std::iter::once(entry.clone()))
-            .collect();
-        let Err(error) = index::write(&self.backend, next) else {
-            return Ok(entry);
-        };
-        // **目録に載らなかったパスワードを、名無しで残さない。**
-        match self.backend.delete(&key) {
-            Ok(()) | Err(SecretError::NotFound { .. }) => Err(error),
-            Err(source) => Err(VaultError::PasswordDeleteFailed {
-                id: entry.id,
-                source,
-            }),
+        self.backend.set(&password_key(&entry.id), password)?;
+        let placed = self
+            .backend
+            .set(&entry_key(&entry.id), &text)
+            .map_err(VaultError::from)
+            .and_then(|()| index::list_id(&self.backend, &entry.id));
+        match placed {
+            Ok(()) => Ok(entry),
+            Err(error) => Err(self.undo_add(&entry.id, error)),
         }
     }
 
-    /// 項目を直す。`new_password` があれば、パスワードも置き換えます。
+    /// 足しかけた項目とパスワードを消す。**一覧に載らなかったものを、名無しで残さない。**
+    ///
+    /// 消せたら、元の失敗を返します。消せなかったら、そちらを返します（残ったことを伝える）。
+    fn undo_add(&self, id: &str, error: VaultError) -> VaultError {
+        let entry_gone = index::discard(&self.backend, &entry_key(id));
+        let password_gone = index::discard(&self.backend, &password_key(id));
+        match (password_gone, entry_gone) {
+            (Err(source), _) => VaultError::PasswordDeleteFailed {
+                id: id.to_owned(),
+                source,
+            },
+            (Ok(()), Err(source)) => VaultError::Store(source),
+            (Ok(()), Ok(())) => error,
+        }
+    }
+
+    /// 項目を直す。`new_password` があれば、パスワードも置き換えます。**解錠されているときだけ。**
+    ///
+    /// 書くのは、その項目の 1 件（とパスワード）だけです。id の並びには触りません。
+    /// 同じ項目をもう片方のアプリも直していたら、あとから書いた方が残ります。
     pub fn update(
         &self,
         id: &str,
         change: LoginChange,
         new_password: Option<&str>,
+        now: u64,
     ) -> Result<LoginEntry, VaultError> {
-        let entries = self.entries()?;
-        let current = entries
-            .iter()
-            .find(|entry| entry.id == id)
-            .ok_or_else(|| not_found(id))?;
-        let updated = changed(current, change);
+        self.require_unlocked(now)?;
+        let current = self.listed_entry(id)?;
+        let updated = changed(&current, change);
         require_title(&updated.title)?;
+        let text = index::entry_text(&updated)?;
         if let Some(password) = new_password {
             require_password(password)?;
             self.backend.set(&password_key(id), password)?;
         }
-
-        let next = entries
-            .iter()
-            .map(|entry| if entry.id == id { &updated } else { entry })
-            .cloned()
-            .collect();
-        index::write(&self.backend, next)?;
+        self.backend.set(&entry_key(id), &text)?;
         Ok(updated)
     }
 
-    /// 項目を消す（目録からも、パスワードも）。
+    /// 項目を消す（パスワードも、項目も、id の並びからも）。**解錠されているときだけ。**
     ///
     /// **パスワードを先に消します。**逆の順だと、途中で失敗したときに
-    /// 目録に載っていないパスワードが OS のストアに残り、画面から消せなくなります。
-    pub fn remove(&self, id: &str) -> Result<(), VaultError> {
-        let entries = self.entries()?;
-        if !entries.iter().any(|entry| entry.id == id) {
+    /// 一覧に載っていないパスワードが OS のストアに残り、画面から消せなくなります。
+    /// 途中で止まっても id は並びに残るので、もう一度消せば片づきます。
+    ///
+    /// **並びか項目の、どちらかにあれば消します**（書いている途中で止まったものの片づけ）。
+    pub fn remove(&self, id: &str, now: u64) -> Result<(), VaultError> {
+        self.require_unlocked(now)?;
+        let is_known = index::is_listed(&self.backend, id)?
+            || index::optional(&self.backend, &entry_key(id))?.is_some();
+        if !is_known {
             return Err(not_found(id));
         }
-        match self.backend.delete(&password_key(id)) {
-            // 前の回に途中まで消えていた分は、消えたものとして先へ進む。
-            Ok(()) | Err(SecretError::NotFound { .. }) => {}
-            Err(source) => {
-                return Err(VaultError::PasswordDeleteFailed {
-                    id: id.to_owned(),
-                    source,
-                })
+        index::discard(&self.backend, &password_key(id)).map_err(|source| {
+            VaultError::PasswordDeleteFailed {
+                id: id.to_owned(),
+                source,
             }
+        })?;
+        index::discard(&self.backend, &entry_key(id))?;
+        index::unlist_id(&self.backend, id)
+    }
+
+    /// 並びにも載っていて、項目もあるもの。
+    ///
+    /// **片方しか無いものは、もう片方のアプリが書いている途中として、無いものと扱います。**
+    fn listed_entry(&self, id: &str) -> Result<LoginEntry, VaultError> {
+        if !index::is_listed(&self.backend, id)? {
+            return Err(not_found(id));
         }
-        let next = entries.into_iter().filter(|entry| entry.id != id).collect();
-        index::write(&self.backend, next)
+        index::read_entry(&self.backend, id)?.ok_or_else(|| not_found(id))
     }
 
     /// パスワードを開く。**解錠されているときだけ。**
     pub fn reveal(&mut self, id: &str, now: u64) -> Result<Revealed, VaultError> {
-        if !self.is_unlocked(now) {
-            // **手段が選ばれていないときに、黙って開かない。**
-            return Err(if self.unlock_settings()?.has_factor() {
-                VaultError::Locked
-            } else {
-                VaultError::NoFactorConfigured
-            });
-        }
-        if !self.entries()?.iter().any(|entry| entry.id == id) {
-            return Err(not_found(id));
-        }
-        let password = match self.backend.get(&password_key(id)) {
-            Ok(password) => password,
-            Err(SecretError::NotFound { .. }) => return Err(not_found(id)),
-            Err(error) => return Err(error.into()),
-        };
+        self.require_unlocked(now)?;
+        self.listed_entry(id)?;
+        let password =
+            index::optional(&self.backend, &password_key(id))?.ok_or_else(|| not_found(id))?;
         self.gate.after_reveal();
         Ok(Revealed(password))
     }

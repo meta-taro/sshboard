@@ -1,37 +1,10 @@
 //! 解錠と、その設定。
 
 use super::test_support::{
-    draft, master_attempt, vault_with, vault_with_master, BIOMETRIC_NG, BIOMETRIC_OK, MASTER, NOW,
+    draft, master_attempt, only_totp, totp_attempt, vault_with, vault_with_master, wrong_code,
+    BIOMETRIC_NG, BIOMETRIC_OK, MASTER, NOW, STEP,
 };
 use super::*;
-
-/// 6 桁の区切り（秒）。次の数字へ進めるのに使います。
-const STEP: u64 = 30;
-
-fn only_totp() -> UnlockSettings {
-    UnlockSettings {
-        totp: true,
-        ..UnlockSettings::default()
-    }
-}
-
-fn totp_attempt(code: &str, now: u64) -> UnlockAttempt<'_> {
-    UnlockAttempt {
-        master_password: None,
-        totp_code: Some(code),
-        biometric: &BIOMETRIC_NG,
-        now,
-    }
-}
-
-/// 合わない 6 桁（正しいものとは必ず違う）。
-fn wrong_code(right: &str) -> String {
-    if right == "000000" {
-        "000001".to_owned()
-    } else {
-        "000000".to_owned()
-    }
-}
 
 // ── 設定 ──────────────────────────────────────────────
 
@@ -210,22 +183,21 @@ fn 空のマスターパスワードは置かない() {
 
 #[test]
 fn ほかの手段を選んだあとで足すには_解錠が要る() {
-    let (mut vault, key) = {
-        let mut vault = Vault::new(MemoryBackend::new());
-        let key = vault.enroll_totp(NOW).unwrap();
-        vault.change_unlock_settings(only_totp(), NOW).unwrap();
-        (vault, key)
-    };
+    let mut vault = Vault::new(MemoryBackend::new());
+    let enrolled_at = NOW - 2 * STEP;
+    let key = vault.begin_totp_enrollment(enrolled_at).unwrap();
+    vault
+        .confirm_totp_enrollment(&key.code_at(enrolled_at), enrolled_at)
+        .unwrap();
 
     assert!(matches!(
         vault.set_master_password(None, MASTER, NOW),
         Err(VaultError::Locked)
     ));
-    assert!(matches!(vault.enroll_totp(NOW), Err(VaultError::Locked)));
 
     vault.unlock(totp_attempt(&key.code_at(NOW), NOW)).unwrap();
     vault.set_master_password(None, MASTER, NOW).unwrap();
-    vault.enroll_totp(NOW).unwrap();
+    assert!(vault.backend().get(MASTER_HASH_KEY).is_ok());
 }
 
 // ── 6 桁 ──────────────────────────────────────────────
@@ -455,8 +427,8 @@ fn 手段が選ばれていなければ_解錠も断る() {
 #[test]
 fn 時間が過ぎると閉じる() {
     let mut vault = vault_with_master(60);
-    let added = vault.add(draft("mail"), "pw-1").unwrap();
     vault.unlock(master_attempt(MASTER, NOW)).unwrap();
+    let added = vault.add(draft("mail"), "pw-1", NOW).unwrap();
 
     assert_eq!(vault.reveal(&added.id, NOW + 59).unwrap().expose(), "pw-1");
     assert!(vault.is_unlocked(NOW + 59));
@@ -479,8 +451,12 @@ fn 時計が巻き戻っていたら_開いているとは見なさない() {
 #[test]
 fn ゼロなら_開くたびに聞く() {
     let mut vault = vault_with_master(0);
-    let added = vault.add(draft("mail"), "pw-1").unwrap();
     vault.unlock(master_attempt(MASTER, NOW)).unwrap();
+    // 足す・直すでは閉じない。閉じるのは、パスワードを開いたとき。
+    let added = vault.add(draft("mail"), "pw-1", NOW).unwrap();
+    vault
+        .update(&added.id, LoginChange::default(), None, NOW)
+        .unwrap();
 
     assert_eq!(vault.reveal(&added.id, NOW).unwrap().expose(), "pw-1");
 
@@ -493,8 +469,8 @@ fn ゼロなら_開くたびに聞く() {
 #[test]
 fn ゼロのとき_解錠してから開かずに置いた分は_短い時間で閉じる() {
     let mut vault = vault_with_master(0);
-    let added = vault.add(draft("mail"), "pw-1").unwrap();
     vault.unlock(master_attempt(MASTER, NOW)).unwrap();
+    let added = vault.add(draft("mail"), "pw-1", NOW).unwrap();
 
     assert!(matches!(
         vault.reveal(&added.id, NOW + ONE_SHOT_WINDOW_SECS),
@@ -520,8 +496,8 @@ fn 長さを変えると_いま開いている分にも効く() {
 #[test]
 fn 閉じると開かない() {
     let mut vault = vault_with_master(300);
-    let added = vault.add(draft("mail"), "pw-1").unwrap();
     vault.unlock(master_attempt(MASTER, NOW)).unwrap();
+    let added = vault.add(draft("mail"), "pw-1", NOW).unwrap();
 
     vault.lock();
 

@@ -34,6 +34,10 @@ pub enum VaultError {
     NotFound { id: String },
     /// 入力が足りない・空。
     Invalid { reason: &'static str },
+    /// 1 件に置ける長さを超えている。**超えたまま OS へ渡して、Windows でだけ落とさない。**
+    TooLarge { what: &'static str, limit: usize },
+    /// 認証アプリの登録が始まっていない（確かめる種が無い）。
+    NoEnrollmentInProgress,
     /// 解錠されていない（または時間が過ぎて閉じた）。
     Locked,
     /// 解錠の手段が 1 つも選ばれていない。**黙って通しません。**
@@ -77,6 +81,13 @@ impl std::fmt::Display for VaultError {
             }
             VaultError::NotFound { id } => write!(f, "`{id}` という項目はありません"),
             VaultError::Invalid { reason } => f.write_str(reason),
+            VaultError::TooLarge { what, limit } => write!(
+                f,
+                "{what}が長すぎます。1 件に置けるのは {limit} 文字までです（Windows の資格情報マネージャーの上限に合わせています）。短くしてください"
+            ),
+            VaultError::NoEnrollmentInProgress => f.write_str(
+                "認証アプリの登録が始まっていません。登録をはじめからやり直してください",
+            ),
             VaultError::Locked => {
                 f.write_str("解錠されていません。解錠してから、もう一度開いてください")
             }

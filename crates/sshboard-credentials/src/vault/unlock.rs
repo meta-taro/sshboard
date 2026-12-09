@@ -8,9 +8,14 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    master, Factor, SecretBackend, Vault, VaultError, MASTER_HASH_KEY, SETTINGS_KEY, TOTP_SEED_KEY,
+    index, master, Factor, SecretBackend, Vault, VaultError, MASTER_HASH_KEY, SETTINGS_KEY,
+    TOTP_SEED_KEY,
 };
-use crate::{OneTimeKey, SecretError, Verdict};
+use crate::{OneTimeKey, Verdict};
+
+/// 読めなかった・長すぎたときに、エラーへ載せる呼び名。
+const SETTINGS_NAME: &str = "解錠の設定";
+const SEED_NAME: &str = "認証アプリの種";
 
 /// 続けて違ってよい回数。
 pub const WRONG_LIMIT: u32 = 5;
@@ -93,6 +98,8 @@ pub(super) struct Gate {
     wrong: u32,
     /// この時刻まで止めている。
     locked_out_until: Option<u64>,
+    /// 登録の途中の種。**6 桁で確かめるまで、OS のストアには置きません。**
+    pending_totp: Option<OneTimeKey>,
 }
 
 impl Gate {
@@ -155,7 +162,7 @@ impl<B: SecretBackend> Vault<B> {
         match self.stored(SETTINGS_KEY)? {
             None => Ok(UnlockSettings::default()),
             Some(text) => serde_json::from_str(&text).map_err(|_| VaultError::Broken {
-                what: "解錠の設定",
+                what: SETTINGS_NAME,
             }),
         }
     }
@@ -218,10 +225,7 @@ impl<B: SecretBackend> Vault<B> {
         if settings.totp && self.stored(TOTP_SEED_KEY)?.is_none() {
             return Err(VaultError::FactorNotReady(Factor::Totp));
         }
-        let text = serde_json::to_string(&settings).map_err(|_| VaultError::Broken {
-            what: "解錠の設定",
-        })?;
-        self.backend.set(SETTINGS_KEY, &text)?;
+        self.write_settings(settings)?;
 
         // 長さは、いま開いている分にも効かせる。手段を全部外したら、開いたままにしない。
         self.gate.opened = self
@@ -257,18 +261,77 @@ impl<B: SecretBackend> Vault<B> {
             }
             None => self.require_open_once_configured(now)?,
         }
-        Ok(self.backend.set(MASTER_HASH_KEY, &master::hash(new)?)?)
+        index::put(
+            &self.backend,
+            MASTER_HASH_KEY,
+            &master::hash(new)?,
+            "マスターパスワードのハッシュ",
+        )
     }
 
-    /// 認証アプリの種を作って置く。返した種を、人が認証アプリへ写します。
+    /// **認証アプリの登録をはじめる。**種を作って返します（人が認証アプリへ写します）。
     ///
-    /// すでに種があれば置き換わります（前の認証アプリの数字は通らなくなります）。
-    pub fn enroll_totp(&mut self, now: u64) -> Result<OneTimeKey, VaultError> {
+    /// **まだ置きません。**[`Vault::confirm_totp_enrollment`] で 6 桁が合うまで、
+    /// 前の種も設定もそのままです（写し損ねた種で、自分を締め出させない）。
+    pub fn begin_totp_enrollment(&mut self, now: u64) -> Result<OneTimeKey, VaultError> {
         self.require_open_once_configured(now)?;
         let key = OneTimeKey::generate();
-        self.backend.set(TOTP_SEED_KEY, &key.to_text())?;
-        self.gate.last_step = None;
+        self.gate.pending_totp = Some(key.clone());
         Ok(key)
+    }
+
+    /// **認証アプリの登録を確かめる。**写した先の 6 桁が合えば、種を置いて 6 桁を選びます。
+    ///
+    /// 合わなければ、何も変えません（もう一度打てます）。
+    ///
+    /// 置く順は、種 → 設定。確かめに使った数字は、解錠には使えません。
+    pub fn confirm_totp_enrollment(&mut self, code: &str, now: u64) -> Result<(), VaultError> {
+        self.require_open_once_configured(now)?;
+        self.gate.refuse_if_locked_out(now)?;
+        let key = self
+            .gate
+            .pending_totp
+            .clone()
+            .ok_or(VaultError::NoEnrollmentInProgress)?;
+        let step = match key.check(code, now, None) {
+            Verdict::Accepted { step } => step,
+            Verdict::AlreadyUsed => return Err(VaultError::CodeAlreadyUsed),
+            Verdict::Wrong => {
+                return Err(VaultError::WrongCode {
+                    attempts_left: self.gate.count_wrong(now)?,
+                })
+            }
+        };
+        let settings = UnlockSettings {
+            totp: true,
+            ..self.unlock_settings()?
+        };
+        index::put(&self.backend, TOTP_SEED_KEY, &key.to_text(), SEED_NAME)?;
+        self.write_settings(settings)?;
+
+        self.gate.pending_totp = None;
+        self.gate.last_step = Some(step);
+        self.gate.wrong = 0;
+        Ok(())
+    }
+
+    /// 解錠されているか。**手段が選ばれていないときに、黙って通さない。**
+    pub(super) fn require_unlocked(&self, now: u64) -> Result<(), VaultError> {
+        if self.is_unlocked(now) {
+            return Ok(());
+        }
+        Err(if self.unlock_settings()?.has_factor() {
+            VaultError::Locked
+        } else {
+            VaultError::NoFactorConfigured
+        })
+    }
+
+    fn write_settings(&self, settings: UnlockSettings) -> Result<(), VaultError> {
+        let text = serde_json::to_string(&settings).map_err(|_| VaultError::Broken {
+            what: SETTINGS_NAME,
+        })?;
+        index::put(&self.backend, SETTINGS_KEY, &text, SETTINGS_NAME)
     }
 
     /// 手段が 1 つでも選ばれたあとは、開いているときだけ通す。
@@ -281,11 +344,7 @@ impl<B: SecretBackend> Vault<B> {
 
     /// 取り出す。まだ無ければ `None`。
     fn stored(&self, key: &str) -> Result<Option<String>, VaultError> {
-        match self.backend.get(key) {
-            Ok(text) => Ok(Some(text)),
-            Err(SecretError::NotFound { .. }) => Ok(None),
-            Err(error) => Err(error.into()),
-        }
+        index::optional(&self.backend, key)
     }
 
     fn check_master(&mut self, typed: Option<&str>, now: u64) -> Result<(), VaultError> {
@@ -311,9 +370,7 @@ impl<B: SecretBackend> Vault<B> {
         let text = self
             .stored(TOTP_SEED_KEY)?
             .ok_or(VaultError::FactorNotReady(Factor::Totp))?;
-        let key = OneTimeKey::from_text(&text).ok_or(VaultError::Broken {
-            what: "認証アプリの種",
-        })?;
+        let key = OneTimeKey::from_text(&text).ok_or(VaultError::Broken { what: SEED_NAME })?;
         match key.check(typed, now, self.gate.last_step) {
             Verdict::Accepted { step } => Ok(step),
             Verdict::AlreadyUsed => Err(VaultError::CodeAlreadyUsed),
