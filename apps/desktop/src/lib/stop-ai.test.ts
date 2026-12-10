@@ -143,3 +143,21 @@ describe('AI を止める', () => {
 		expect(result.failures).toEqual(['console_list failed']);
 	});
 });
+
+describe('止められなかった理由の書き方', () => {
+	test('lets the screen put a structured refusal into words', async () => {
+		// 端末を止める口は、文ではなく符丁を返します（Issue #35）。
+		// **そのまま文字にすると `[object Object]` になる**ので、文にする口を渡せます。
+		const refusal = { code: 'consoleNotOpen' };
+		const invoke = (cmd: string): Promise<unknown> =>
+			cmd === 'console_stop_of'
+				? Promise.reject(refusal)
+				: Promise.resolve(cmd === 'console_list' ? PANES.slice(0, 1) : undefined);
+
+		const result = await stopAi(invoke, PANES, (error) =>
+			error === refusal ? 'No console is open.' : 'unexpected'
+		);
+
+		expect(result.failures).toEqual(['No console is open.']);
+	});
+});

@@ -19,6 +19,7 @@
 	import { isComposingKey } from '$lib/ime';
 	import { isFileMode } from '$lib/file-mode';
 	import { newNameProblem } from '$lib/new-name';
+	import { shownFailure } from '$lib/screen-failure';
 	import { joinPath } from '$lib/session.svelte';
 
 	interface Props {
@@ -34,7 +35,8 @@
 		name: string;
 		disabled: boolean;
 		ondone: (message: string) => void;
-		onfail: (error: string) => void;
+		/** 断られた理由。**表示の言語の文**と、畳んで出す元の文（無ければ `null`）。 */
+		onfail: (error: string, detail: string | null) => void;
 	}
 
 	let { connection, dir, name, disabled, ondone, onfail }: Props = $props();
@@ -79,6 +81,12 @@
 				: null
 	);
 
+	/** 実行体の符丁を、表示の言語の文にして親へ渡す（Issue #35）。 */
+	function reportFailure(error: unknown) {
+		const shown = shownFailure(error, (key, vars) => i18n.t(key, vars));
+		onfail(shown.text, shown.detail);
+	}
+
 	async function startRename() {
 		typed = name;
 		mode = 'rename';
@@ -117,7 +125,7 @@
 			modeField?.select();
 		} catch (error: unknown) {
 			// **もう見ていないファイルの失敗を、いまのファイルの失敗として出さない。**
-			if (stillAsked()) onfail(String(error));
+			if (stillAsked()) reportFailure(error);
 		}
 	}
 
@@ -173,7 +181,7 @@
 			mode = 'idle';
 			ondone(message);
 		} catch (error: unknown) {
-			onfail(String(error));
+			reportFailure(error);
 		} finally {
 			busy = false;
 		}

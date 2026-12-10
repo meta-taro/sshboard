@@ -21,6 +21,7 @@
 
 	import type { ConsolePane } from '$lib/console-panes';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { shownFailure } from '$lib/screen-failure';
 	import { attachClipboard } from '$lib/terminal-clipboard';
 	import type { ClipboardOptions, ClipboardPorts, TerminalPlatform } from '$lib/terminal-clipboard';
 	import type { TerminalSearch } from '$lib/terminal-search';
@@ -106,11 +107,18 @@
 		onsearch?: (id: number, search: TerminalSearch | undefined) => void;
 		onready?: (id: number, write: ((chunk: number[]) => void) | undefined) => void;
 		onpick?: (id: number) => void;
-		onfailure?: (message: string) => void;
+		/** 断られた理由。**表示の言語の文**と、畳んで出す元の文（無ければ `null`）。 */
+		onfailure?: (message: string, detail: string | null) => void;
 		findIsOpen?: ClipboardOptions['handledElsewhere'];
 		wantFocus?: boolean;
 		onfocused?: (id: number) => void;
 	} = $props();
+
+	/** 実行体の符丁を、表示の言語の文にして親へ渡す（Issue #35）。 */
+	function reportFailure(error: unknown) {
+		const shown = shownFailure(error, (key, vars) => i18n.t(key, vars));
+		onfailure(shown.text, shown.detail);
+	}
 
 	let host: HTMLDivElement | undefined = $state();
 	let term = $state<Terminal | undefined>();
@@ -145,25 +153,21 @@
 				}
 				const bytes = Array.from(new TextEncoder().encode(data));
 				// **番号で送る。**接続の名前だと、2 枚開いた日にどちらか言えません。
-				invoke('console_type_into', { consoleId: pane.id, bytes }).catch((error: unknown) => {
-					onfailure(String(error));
-				});
+				invoke('console_type_into', { consoleId: pane.id, bytes }).catch(reportFailure);
 			});
 			term.onResize(({ cols, rows }) => {
 				// **番号で伝える**（打鍵と同じ）。番号が無いと、同じ接続に 2 枚ある日に
 				// 実行体が断り、どちらの面も古い大きさのまま折り返しが崩れます。
 				invoke('console_resize_of', { consoleId: pane.id, cols, rows }).catch(
-					(error: unknown) => {
-						// **握り潰さない。**伝わらなかったなら、折り返しが崩れる理由を人が読めるように。
-						onfailure(String(error));
-					}
+					// **握り潰さない。**伝わらなかったなら、折り返しが崩れる理由を人が読めるように。
+					reportFailure
 				);
 			});
 			// **窓に追従させる。**無いと 80×24 で固定され、上の `onResize` も一度も出ません。
 			detach.push(attachFit(term, at));
 			onsearch(
 				pane.id,
-				attachSearch(term, (error: unknown) => onfailure(String(error)))
+				attachSearch(term, reportFailure)
 			);
 			// **流れてくる分を書く口を渡す。**作った端に書き戻すだけでは、
 			// **マウント時の 1 回**しか描かれません。

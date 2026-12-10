@@ -72,7 +72,8 @@ describe('AI を止める', () => {
 		const at = source.indexOf('async function stopAi()');
 		const body = source.slice(at, source.indexOf('\n\t}\n', at));
 		// 画面は手順を呼ぶだけ。**開いている面を全部渡す**（どれを AI が握っているかは手順が見る）。
-		expect(body).toContain('stopAiNow(invoke, consolesOpen)');
+		// 3 つ目は、止められなかった理由を表示の言語の文にする口（端末を止める口は符丁を返す）。
+		expect(body).toContain('stopAiNow(invoke, consolesOpen, ');
 		expect(stopAiSource).toContain("attempt('mcp_stop')");
 		// **出力を止めるのは、口を閉じるより先。**
 		expect(stopAiSource.indexOf("attempt('stop_stream')")).toBeLessThan(

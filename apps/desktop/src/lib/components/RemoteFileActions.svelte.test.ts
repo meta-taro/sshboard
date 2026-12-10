@@ -92,6 +92,67 @@ describe('消す', () => {
 	});
 });
 
+describe('断られた理由は、表示の言語で伝える（Issue #35）', () => {
+	test('a structured refusal reaches the screen as a localized sentence', async () => {
+		// 実行体は文ではなく符丁を返す。**日本語の文をそのまま帯へ流さない。**
+		invoke.mockRejectedValue({ code: 'permissionDenied', path: '/srv/app/app.conf' });
+		show();
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.delete') }));
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.delete.yes') }));
+
+		await waitFor(() =>
+			expect(failed).toEqual([i18n.t('fail.permissionDenied', { path: '/srv/app/app.conf' })])
+		);
+		expect(done).toHaveLength(0);
+	});
+
+	test('renaming onto an existing name says so, and passes the details along', async () => {
+		invoke.mockRejectedValue({ code: 'alreadyExists', path: '/srv/app/b.conf' });
+		const details: Array<string | null | undefined> = [];
+		render(RemoteFileActions, {
+			connection: LISTED_ON,
+			dir: '/srv/app',
+			name: 'app.conf',
+			disabled: false,
+			ondone: (message: string) => done.push(message),
+			onfail: (error: string, detail?: string | null) => {
+				failed.push(error);
+				details.push(detail);
+			}
+		});
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.rename') }));
+		const field = screen.getByRole('textbox', { name: i18n.t('files.rename.to') });
+		await fireEvent.input(field, { target: { value: 'b.conf' } });
+		await fireEvent.keyDown(field, { key: 'Enter' });
+
+		await waitFor(() =>
+			expect(failed).toEqual([i18n.t('fail.alreadyExists', { path: '/srv/app/b.conf' })])
+		);
+		expect(details).toEqual([null]);
+	});
+
+	test('a reason without a code keeps its raw text as details', async () => {
+		invoke.mockRejectedValue({ code: 'serverFailed', detail: 'サーバーの言い分' });
+		const details: Array<string | null | undefined> = [];
+		render(RemoteFileActions, {
+			connection: LISTED_ON,
+			dir: '/srv/app',
+			name: 'app.conf',
+			disabled: false,
+			ondone: () => {},
+			onfail: (error: string, detail?: string | null) => {
+				failed.push(error);
+				details.push(detail);
+			}
+		});
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.delete') }));
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.delete.yes') }));
+
+		await waitFor(() => expect(failed).toEqual([i18n.t('fail.serverFailed')]));
+		expect(details).toEqual(['サーバーの言い分']);
+	});
+});
+
 describe('名前を変える', () => {
 	test('renames inside the directory on screen', async () => {
 		show();

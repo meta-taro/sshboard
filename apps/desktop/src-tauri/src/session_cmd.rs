@@ -14,6 +14,8 @@ use sshboard_engine::{
 };
 use tauri::{AppHandle, Emitter, State};
 
+use crate::screen_failure::ScreenFailure;
+
 /// 開いている接続が変わったことを画面へ配るイベント。
 pub const SESSION_EVENT: &str = "session://changed";
 
@@ -160,8 +162,11 @@ pub async fn session_status(engine: State<'_, Arc<Engine>>) -> Result<SessionSta
 
 /// 操作の宛先を変える。**タブを押したとき。**
 #[tauri::command]
-pub async fn session_focus(id: String, engine: State<'_, Arc<Engine>>) -> Result<Opened, String> {
-    engine.focus(&id).await.map_err(|error| error.to_string())
+pub async fn session_focus(
+    id: String,
+    engine: State<'_, Arc<Engine>>,
+) -> Result<Opened, ScreenFailure> {
+    engine.focus(&id).await.map_err(ScreenFailure::from)
 }
 
 /// # 人のファイル操作は、接続を名指しする
@@ -177,17 +182,17 @@ pub async fn remote_list_dir(
     connection: String,
     path: String,
     engine: State<'_, Arc<Engine>>,
-) -> Result<Vec<Listed>, String> {
+) -> Result<Vec<Listed>, ScreenFailure> {
     engine
         .on(&connection, list_dir_marked(&engine, &path))
         .await
 }
 
-async fn list_dir_marked(engine: &Engine, path: &str) -> Result<Vec<Listed>, String> {
+async fn list_dir_marked(engine: &Engine, path: &str) -> Result<Vec<Listed>, ScreenFailure> {
     let entries = engine
         .list_dir(Actor::Human, path)
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(ScreenFailure::from)?;
 
     // **印は 1 件ずつ Rust に聞く。**`WriteScope` の規則を画面側へ写さないため。
     let mut listed: Vec<Listed> = Vec::with_capacity(entries.len());
@@ -232,7 +237,7 @@ pub async fn remote_read_file(
     connection: String,
     path: String,
     engine: State<'_, Arc<Engine>>,
-) -> Result<ReadResult, String> {
+) -> Result<ReadResult, ScreenFailure> {
     // **上限で読むのをやめる。**画面に出すための口で、丸ごと読むと
     // 終わらないファイルや巨大なログで画面ごと固まる。手元へ落とす側には上限を付けない。
     let bytes = engine
@@ -241,12 +246,9 @@ pub async fn remote_read_file(
             engine.read_file_capped(Actor::Human, &path, MAX_SHOWN_BYTES),
         )
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(ScreenFailure::from)?;
     if bytes.len() as u64 > MAX_SHOWN_BYTES {
-        return Err(format!(
-            "{path} は {MAX_SHOWN_BYTES} バイトを超えています。画面には出せません\
-             （手元へ落として開いてください）"
-        ));
+        return Err(ScreenFailure::too_large(path, MAX_SHOWN_BYTES));
     }
 
     let text = String::from_utf8_lossy(&bytes);
@@ -262,11 +264,11 @@ pub async fn remote_ensure_dir(
     connection: String,
     path: String,
     engine: State<'_, Arc<Engine>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     engine
         .on(&connection, engine.ensure_dir(Actor::Human, &path))
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// 人の画面から、サーバーのファイル 1 つの名前を変える（Phase 2）。
@@ -277,11 +279,11 @@ pub async fn remote_file_rename(
     from: String,
     to: String,
     engine: State<'_, Arc<Engine>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     engine
         .on(&connection, engine.rename_file(Actor::Human, &from, &to))
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// 人の画面から、サーバーのファイル 1 つを消す（Phase 2）。
@@ -291,21 +293,21 @@ pub async fn remote_file_remove(
     connection: String,
     path: String,
     engine: State<'_, Arc<Engine>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     engine
         .on(&connection, engine.remove_file(Actor::Human, &path))
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// 画面で打たれた権限（`644` / `0750`）を読む。**8 進数 3〜4 桁だけ。**
-fn parse_mode(typed: &str) -> Result<u32, String> {
+fn parse_mode(typed: &str) -> Result<u32, ScreenFailure> {
     let typed = typed.trim();
     let shaped = (3..=4).contains(&typed.len()) && typed.chars().all(|c| ('0'..='7').contains(&c));
     if !shaped {
-        return Err(format!("権限は 8 進数 3〜4 桁で書いてください（{typed}）"));
+        return Err(ScreenFailure::bad_mode(typed));
     }
-    u32::from_str_radix(typed, 8).map_err(|error| error.to_string())
+    u32::from_str_radix(typed, 8).map_err(|_| ScreenFailure::bad_mode(typed))
 }
 
 /// いまの権限（`0644`）。サーバーが返さなければ `None`。
@@ -314,12 +316,12 @@ pub async fn remote_file_mode(
     connection: String,
     path: String,
     engine: State<'_, Arc<Engine>>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, ScreenFailure> {
     engine
         .on(&connection, engine.stat(Actor::Human, &path))
         .await
         .map(|facts| facts.permissions)
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// 人の画面から、ファイルの権限を変える（Phase 2）。**AI には無い口。**
@@ -329,7 +331,7 @@ pub async fn remote_file_chmod(
     path: String,
     mode: String,
     engine: State<'_, Arc<Engine>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     let mode = parse_mode(&mode)?;
     engine
         .on(
@@ -337,7 +339,7 @@ pub async fn remote_file_chmod(
             engine.set_permissions(Actor::Human, &path, mode),
         )
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 #[derive(Serialize)]
@@ -355,14 +357,14 @@ pub async fn remote_upload(
     local_paths: Vec<String>,
     remote_dir: String,
     engine: State<'_, Arc<Engine>>,
-) -> Result<Vec<Uploaded>, String> {
+) -> Result<Vec<Uploaded>, ScreenFailure> {
     let mut done = Vec::with_capacity(local_paths.len());
     for local in local_paths {
         let path = PathBuf::from(&local);
         let name = path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
-            .ok_or_else(|| format!("ファイル名を取り出せません: {local}"))?;
+            .ok_or_else(|| ScreenFailure::no_file_name(&local))?;
         let remote = join_remote(&remote_dir, &name);
 
         // **1 件失敗したら、そこで止める。**残りを黙って続けると、
@@ -373,7 +375,7 @@ pub async fn remote_upload(
                 engine.upload_file(Actor::Human, &path, &remote),
             )
             .await
-            .map_err(|error| format!("{name}: {error}"))?;
+            .map_err(|error| ScreenFailure::from(error).for_item(&name))?;
         done.push(Uploaded {
             name,
             remote,
@@ -403,12 +405,11 @@ pub async fn remote_download(
     local_dir: String,
     overwrite: bool,
     engine: State<'_, Arc<Engine>>,
-) -> Result<Vec<Downloaded>, String> {
+) -> Result<Vec<Downloaded>, ScreenFailure> {
     let local_dir = PathBuf::from(&local_dir);
     if !local_dir.is_dir() {
-        return Err(format!(
-            "{} というディレクトリがありません",
-            local_dir.display()
+        return Err(ScreenFailure::local_dir_missing(
+            local_dir.to_string_lossy(),
         ));
     }
     let on_conflict = if overwrite {
@@ -426,7 +427,12 @@ pub async fn remote_download(
         // 区切り文字が無いのに階層が変わる書き方がある。
         // 実際に繋いだ結果が、人が選んだディレクトリの直下かどうかで見る。
         if local.parent() != Some(local_dir.as_path()) {
-            return Err(format!("手元へ落とせない名前です: {name}"));
+            return Err(ScreenFailure::unsafe_name(name));
+        }
+        // **同じ名前が手元に在れば、サーバーへ行く前に断る。**エンジンも同じ所で断りますが、
+        // あちらの理由は文で届くので、画面が自分の言語で言えるように先に見ます。
+        if !overwrite && local.exists() {
+            return Err(ScreenFailure::local_exists(name));
         }
 
         // **1 件失敗したら、そこで止める**（上げる側と同じ）。
@@ -442,7 +448,7 @@ pub async fn remote_download(
                 ),
             )
             .await
-            .map_err(|error| format!("{name}: {error}"))?;
+            .map_err(|error| ScreenFailure::from(error).for_item(name))?;
         done.push(Downloaded {
             name: name.to_owned(),
             local: local.to_string_lossy().into_owned(),
@@ -457,7 +463,7 @@ pub async fn remote_download(
 /// **一覧を返すのはサーバー**です。`../` を含む名前を返されたまま繋ぐと、
 /// **繋いだ相手が手元の好きな場所へ書ける**ことになります。
 /// ここは「1 語であること」だけを通します（許可リストの考え方・D3 と同じ）。
-fn safe_local_name(name: &str) -> Result<&str, String> {
+fn safe_local_name(name: &str) -> Result<&str, ScreenFailure> {
     let ok = !name.trim().is_empty()
         && name != "."
         && name != ".."
@@ -468,7 +474,7 @@ fn safe_local_name(name: &str) -> Result<&str, String> {
     if ok {
         Ok(name)
     } else {
-        Err(format!("手元へ落とせない名前です: {name}"))
+        Err(ScreenFailure::unsafe_name(name))
     }
 }
 
@@ -488,16 +494,16 @@ pub struct LocalListing {
 ///
 /// `path` を省略すると持ち主の home から始めます。
 #[tauri::command]
-pub async fn local_list_dir(path: Option<String>) -> Result<LocalListing, String> {
+pub async fn local_list_dir(path: Option<String>) -> Result<LocalListing, ScreenFailure> {
     let here = match path.filter(|value| !value.trim().is_empty()) {
         Some(value) => PathBuf::from(value),
-        None => home_dir().ok_or("手元の起点が分かりません")?,
+        None => home_dir().ok_or_else(ScreenFailure::no_home)?,
     };
 
     let mut entries = Vec::new();
     let reading = std::fs::read_dir(&here).map_err(|error| {
         // **握り潰さない。**読めない理由（権限・存在しない）が分からないと動けない。
-        format!("{} を読めません: {error}", here.display())
+        ScreenFailure::local_unreadable(here.to_string_lossy(), error.to_string())
     })?;
 
     for entry in reading.flatten() {
@@ -1248,14 +1254,14 @@ pub async fn console_open(
     cols: u32,
     rows: u32,
     engine: State<'_, Arc<Engine>>,
-) -> Result<bool, String> {
+) -> Result<bool, ScreenFailure> {
     // **新しく立てたのか、受け取ったのか**を画面へ返します（Issue #21）。
     // **黙って別のシェルになるのが一番危ない** —— 人が `su -` した状態も、
     // カレントディレクトリも、実行中のジョブも消えるためです。
     let opened = engine
         .console_open(Actor::Human, None, cols.max(20), rows.max(5))
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(ScreenFailure::from)?;
     Ok(matches!(opened, sshboard_engine::ConsoleOpened::Fresh))
 }
 
@@ -1264,11 +1270,14 @@ pub async fn console_open(
 /// **帯へは載せません**（D29）。1 キーずつ載せると帯が溢れ、
 /// 受け取り待ちを挟むと端末が使い物になりません。
 #[tauri::command]
-pub async fn console_type(bytes: Vec<u8>, engine: State<'_, Arc<Engine>>) -> Result<(), String> {
+pub async fn console_type(
+    bytes: Vec<u8>,
+    engine: State<'_, Arc<Engine>>,
+) -> Result<(), ScreenFailure> {
     engine
         .console_type(Actor::Human, None, &bytes)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// 端末の大きさの下限。**これより小さい値を実行体へ渡さない**（シェルの折り返しが壊れる）。
@@ -1280,11 +1289,11 @@ pub async fn console_resize(
     cols: u32,
     rows: u32,
     engine: State<'_, Arc<Engine>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     engine
         .console_resize(None, cols.max(MIN_COLS), rows.max(MIN_ROWS))
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// 取り返す。**人は常に勝ちます**（D29）。
@@ -1292,13 +1301,13 @@ pub async fn console_resize(
 pub async fn console_take(
     connection: Option<String>,
     engine: State<'_, Arc<Engine>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     // **面の［取り返す］は、その面の接続を名指しします**（2026-12-07）。
     // 名指しが無ければ、いままでどおり人の画面の宛先。
     engine
         .console_take(Actor::Human, connection.as_deref())
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// **人の側から AI へ渡す**（案・1 枚目「AI に渡す」）。
@@ -1311,21 +1320,21 @@ pub async fn console_take(
 pub async fn console_give(
     on: Option<String>,
     engine: State<'_, Arc<Engine>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     engine
         .console_give(on.as_deref())
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// 止める。**失敗しません**（D29 の停止ボタン）。
 #[tauri::command]
-pub async fn console_stop(engine: State<'_, Arc<Engine>>) -> Result<(), String> {
+pub async fn console_stop(engine: State<'_, Arc<Engine>>) -> Result<(), ScreenFailure> {
     // **人は常に勝つ**（D29）。握っているのが AI でも止められます。
     engine
         .console_stop(Actor::Human, None)
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(ScreenFailure::from)?;
     Ok(())
 }
 
@@ -1388,11 +1397,11 @@ pub async fn console_open_another(
     cols: u32,
     rows: u32,
     engine: State<'_, Arc<Engine>>,
-) -> Result<u64, String> {
+) -> Result<u64, ScreenFailure> {
     engine
         .console_open_new(Actor::Human, &connection_id, cols.max(20), rows.max(5))
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// 番号で打ち込む（分割）。**どの面へ打ったかが曖昧にならない。**
@@ -1401,11 +1410,11 @@ pub async fn console_type_into(
     console_id: u64,
     bytes: Vec<u8>,
     engine: State<'_, Arc<Engine>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     engine
         .console_type_into(Actor::Human, console_id, &bytes)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// 番号で取り返す（面の［取り返す］）。**人は常に勝ちます。**
@@ -1416,11 +1425,11 @@ pub async fn console_type_into(
 pub async fn console_take_of(
     console_id: u64,
     engine: State<'_, Arc<Engine>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     engine
         .console_take_of(Actor::Human, console_id)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// 番号で指した面へ、窓の大きさを伝える。**面ごとに大きさが違う**（2 枚並べた日）。
@@ -1430,11 +1439,11 @@ pub async fn console_resize_of(
     cols: u32,
     rows: u32,
     engine: State<'_, Arc<Engine>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     engine
         .console_resize_of(console_id, cols.max(MIN_COLS), rows.max(MIN_ROWS))
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// 番号で止める（分割）。**人は常に勝ちます**（D29）。
@@ -1442,11 +1451,11 @@ pub async fn console_resize_of(
 pub async fn console_stop_of(
     console_id: u64,
     engine: State<'_, Arc<Engine>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     engine
         .console_stop_of(Actor::Human, console_id)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// 端末の今。**握っている側と、どの接続のものか**を一緒に返します。

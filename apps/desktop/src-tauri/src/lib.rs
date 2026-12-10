@@ -19,6 +19,7 @@ mod mcp_host;
 mod menu;
 mod pending;
 mod remote_cmd;
+mod screen_failure;
 mod session_cmd;
 mod stdio_listen;
 mod stdio_proxy;

@@ -94,6 +94,13 @@ pub enum SshError {
         /// 親の持ち主と権限（`uid 48・gid 48・権限 0755`）。読めなければ `None`。
         parent_facts: Option<String>,
     },
+    /// 移す先が既に在る。**潰しません。**
+    ///
+    /// `Command` と分けたのは、人の画面が自分の言語で言えるようにするためです
+    /// （AI が読む文は同じです）。
+    AlreadyExists(String),
+    /// ファイルを 1 つ扱う口に、ディレクトリが渡された。**文は `Command` の頃と同じです。**
+    IsDirectory(String),
 }
 
 impl std::fmt::Display for SshError {
@@ -118,6 +125,16 @@ impl std::fmt::Display for SshError {
             SshError::WriteRefused(why) => write!(f, "書き込みを断りました: {why}"),
             SshError::NoSuchPath(path) => write!(f, "{path} はありません"),
             SshError::PermissionDenied(path) => write!(f, "{path} を読む権限がありません"),
+            SshError::AlreadyExists(path) => write!(
+                f,
+                "コマンドが通りません: {path} は既に在ります。\
+                 上書きしません（先に別の名前へ退避してください）"
+            ),
+            SshError::IsDirectory(path) => write!(
+                f,
+                "コマンドが通りません: {path} はディレクトリです。\
+                 sshboard が AI に許すのはファイル 1 つずつです"
+            ),
             SshError::ServerRefusedWrite {
                 path,
                 parent,
@@ -235,9 +252,7 @@ async fn refuse_directory(
         .await
         .map_err(|error| sftp_failure(path, error))?;
     if meta.is_dir() {
-        return Err(SshError::Command(format!(
-            "{path} はディレクトリです。sshboard が AI に許すのはファイル 1 つずつです"
-        )));
+        return Err(SshError::IsDirectory(path.to_owned()));
     }
     Ok(())
 }
@@ -1234,9 +1249,7 @@ impl SshSession {
         self.allow_real_write(&sftp, actor, to, false).await?;
         refuse_directory(&sftp, from).await?;
         if sftp.symlink_metadata(to).await.is_ok() {
-            return Err(SshError::Command(format!(
-                "{to} は既に在ります。上書きしません（先に別の名前へ退避してください）"
-            )));
+            return Err(SshError::AlreadyExists(to.to_owned()));
         }
         match sftp.rename(from, to).await {
             Ok(()) => Ok(()),
@@ -1436,7 +1449,25 @@ fn ancestors(path: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ancestors, parent_of, rejoin};
+    use super::{ancestors, parent_of, rejoin, SshError};
+
+    /// **種類を分けても、AI が読む文は 1 文字も変えない。**
+    ///
+    /// 「既に在る」「ディレクトリ」を種類として持つのは、人の画面が自分の言語の文を
+    /// 引けるようにするためです。AI へ返る文（この表示）は今までどおりです。
+    #[test]
+    fn the_split_out_refusals_keep_the_wording_the_ai_reads() {
+        assert_eq!(
+            SshError::AlreadyExists("/srv/app/b.conf".to_string()).to_string(),
+            "コマンドが通りません: /srv/app/b.conf は既に在ります。\
+             上書きしません（先に別の名前へ退避してください）"
+        );
+        assert_eq!(
+            SshError::IsDirectory("/srv/app".to_string()).to_string(),
+            "コマンドが通りません: /srv/app はディレクトリです。\
+             sshboard が AI に許すのはファイル 1 つずつです"
+        );
+    }
 
     #[test]
     fn missing_levels_are_put_back_under_the_resolved_ancestor_in_order() {

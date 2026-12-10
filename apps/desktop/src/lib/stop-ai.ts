@@ -29,10 +29,13 @@ export interface StopAiResult {
 /**
  * - `known` … 画面が覚えている端末の一覧。**実行体に聞けなかったときの控え**です。
  *   画面の一覧は知らせ（`console://list`）で埋まるので、取りこぼしていると空のことがあります。
+ * - `describe` … 失敗を文にする口。端末を止める口は文ではなく符丁を返すので、
+ *   画面は表示の言語の文にする口を渡します（渡さなければ、そのまま文字にします）。
  */
 export async function stopAi(
 	invoke: Invoke,
-	known: readonly ConsolePane[]
+	known: readonly ConsolePane[],
+	describe: (error: unknown) => string = String
 ): Promise<StopAiResult> {
 	const failures: string[] = [];
 	/** 1 つ試す。**失敗しても投げず、理由を控えて先へ進む。** */
@@ -41,7 +44,7 @@ export async function stopAi(
 			await invoke(cmd, args);
 			return true;
 		} catch (error: unknown) {
-			failures.push(String(error));
+			failures.push(describe(error));
 			return false;
 		}
 	};
@@ -60,7 +63,7 @@ export async function stopAi(
 	try {
 		panes = (await invoke('console_list')) as readonly ConsolePane[];
 	} catch (error: unknown) {
-		failures.push(String(error));
+		failures.push(describe(error));
 	}
 	for (const pane of panes.filter((open) => open.holder === 'ai')) {
 		await attempt('console_stop_of', { consoleId: pane.id });

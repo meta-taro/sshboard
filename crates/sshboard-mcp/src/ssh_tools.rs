@@ -1424,7 +1424,58 @@ pub struct ReadonlyCommandId {
 
 #[cfg(test)]
 mod tests {
-    use super::{capped, MAX_OUTPUT_BYTES};
+    use super::{capped, refuse, MAX_OUTPUT_BYTES};
+    use sshboard_engine::{EngineError, SshError};
+
+    /// **AI へ返す文は、エンジンの文のまま。**
+    ///
+    /// 人の画面は、断った理由を符丁で受けて自分の言語の文にします。
+    /// **それは画面だけの話です** —— AI には、次に何を呼べばよいかまで書いた今までの文を返します。
+    /// ここが変わると、AI は手掛かり（ツール名）を失います。
+    #[test]
+    fn the_ai_still_gets_the_engine_wording_with_its_next_step() {
+        let two = refuse(EngineError::ConsoleAmbiguous { open: 2 });
+        assert!(
+            two.message.contains("端末が 2 本あります"),
+            "{}",
+            two.message
+        );
+        assert!(two.message.contains("list_consoles"), "{}", two.message);
+
+        let waiting = refuse(EngineError::ConsoleApprovalNeeded);
+        assert!(
+            waiting.message.contains("await_answer"),
+            "{}",
+            waiting.message
+        );
+
+        let held = refuse(EngineError::ConsoleHeldByOther {
+            holder: "人".to_owned(),
+        });
+        assert!(
+            held.message.contains("端末は人が握っています"),
+            "{}",
+            held.message
+        );
+    }
+
+    /// 種類を分けた断り（既に在る・ディレクトリ）も、AI が読む文は前と同じ。
+    #[test]
+    fn the_ai_still_reads_the_same_sentence_for_file_refusals() {
+        let exists = refuse(EngineError::Ssh(SshError::AlreadyExists(
+            "/srv/app/b.conf".to_owned(),
+        )));
+        assert_eq!(
+            exists.message,
+            "コマンドが通りません: /srv/app/b.conf は既に在ります。\
+             上書きしません（先に別の名前へ退避してください）"
+        );
+
+        let missing = refuse(EngineError::Ssh(SshError::NoSuchPath(
+            "/srv/app/gone.conf".to_owned(),
+        )));
+        assert_eq!(missing.message, "/srv/app/gone.conf はありません");
+    }
 
     #[test]
     fn short_output_comes_back_whole() {

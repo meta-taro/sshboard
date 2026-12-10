@@ -339,6 +339,33 @@ describe('端末 1 枚の面', () => {
 		expect(failures).toEqual(['resize refused']);
 	});
 
+	test('a refused keystroke is reported in the language of the screen', async () => {
+		// **実行体の日本語の文を、そのまま帯へ流さない**（Issue #35）。実行体は符丁を返します。
+		invoke.mockRejectedValue({ code: 'consoleHeldByAi' });
+		const failures: string[] = [];
+		mount({ onfailure: (message: string) => failures.push(message) });
+
+		made[0].onData[0]('x');
+		await tick();
+		await tick();
+
+		expect(failures).toEqual([i18n.t('fail.consoleHeldByAi')]);
+	});
+
+	test('a refused resize passes the raw reason along as details only', async () => {
+		invoke.mockRejectedValue({ code: 'serverFailed', detail: 'サーバーの言い分' });
+		const failures: Array<[string, string | null | undefined]> = [];
+		mount({
+			onfailure: (message: string, detail?: string | null) => failures.push([message, detail])
+		});
+
+		made[0].onResize[0]({ cols: 120, rows: 40 });
+		await tick();
+		await tick();
+
+		expect(failures).toEqual([[i18n.t('fail.serverFailed'), 'サーバーの言い分']]);
+	});
+
 	test('marks the pane the keystrokes go to', () => {
 		const { container } = mount({ active: true });
 		expect(container.querySelector('.pane.active')).toBeTruthy();

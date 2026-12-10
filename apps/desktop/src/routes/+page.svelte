@@ -32,6 +32,7 @@
 	import ConsolePaneView from '$lib/components/ConsolePane.svelte';
 	import FileBrowser from '$lib/components/FileBrowser.svelte';
 	import { askFiles } from '$lib/files-request.svelte';
+	import FailureNote from '$lib/components/FailureNote.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { session } from '$lib/session.svelte';
@@ -51,6 +52,7 @@
 	} from '$lib/components/AllowlistDialog.svelte';
 	import KeyHelpDialog from '$lib/components/KeyHelpDialog.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import { shownFailure, type ShownFailure } from '$lib/screen-failure';
 	import { stopAi as stopAiNow } from '$lib/stop-ai';
 	import TransferList from '$lib/components/TransferList.svelte';
 	import type { TransferLine } from '$lib/components/TransferList.svelte';
@@ -142,6 +144,32 @@
 	const menu = $derived(menuLabels(i18n.locale));
 	let mcpCopied = $state(false);
 	let failure = $state<string | null>(null);
+	/**
+	 * 帯の「詳細」（Issue #35）。**どの文の詳細かを一緒に持ちます** ——
+	 * 別の所が帯を書き換えたあとに、前の失敗の詳細を出さないためです。
+	 */
+	let failureDetail = $state<{ of: string; detail: string } | null>(null);
+	const failureShown = $derived<ShownFailure | null>(
+		failure === null
+			? null
+			: { text: failure, detail: failureDetail?.of === failure ? failureDetail.detail : null }
+	);
+
+	/** 断られた理由を、表示の言語の文と詳細にする。 */
+	function describeFailure(error: unknown): ShownFailure {
+		return shownFailure(error, (key, vars) => i18n.t(key, vars));
+	}
+
+	/** 帯へ出す。実行体が符丁で返す口（端末の操作など）は、ここを通します。 */
+	function showFailureText(text: string, detail: string | null) {
+		failure = text;
+		failureDetail = detail === null ? null : { of: text, detail };
+	}
+
+	function showFailure(error: unknown) {
+		const shown = describeFailure(error);
+		showFailureText(shown.text, shown.detail);
+	}
 	let streaming = $state(false);
 	/** **既定は接続。**繋がないとファイルも端末も空です。 */
 	/**
@@ -299,7 +327,7 @@
 		//
 		// **戻すにはアプリを立ち上げ直します。**開き直す口は作りません ——
 		// 「止めたのに勝手に戻る」を作らないためです。
-		const result = await stopAiNow(invoke, consolesOpen);
+		const result = await stopAiNow(invoke, consolesOpen, (error) => describeFailure(error).text);
 		// 端末の期限付きの許可も、同じ口で外れています（実行体側）。画面の帯も消す。
 		if (result.allowancesRevoked) consoleGrant = null;
 		// **閉じられなかったのに「閉じた」と描かない。**
@@ -1251,7 +1279,7 @@
 			// **開いたら、そのまま打てる**（2026-11-16）。繋いだあとにやることは 1 つ。
 			focusWanted = true;
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -1277,7 +1305,7 @@
 			await refreshConsoles();
 			focusWanted = true;
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -1286,7 +1314,7 @@
 		try {
 			consolesOpen = await invoke<ConsolePane[]>('console_list');
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -1306,7 +1334,7 @@
 			await invoke('console_give');
 		} catch (error: unknown) {
 			// **握り潰さない。**渡せなかったのに渡ったように見せない。
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -1316,7 +1344,7 @@
 			holder = 'human';
 			await refreshConsoles();
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -1331,7 +1359,7 @@
 			await invoke('console_take_of', { consoleId: id });
 			await refreshConsoles();
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -1353,7 +1381,7 @@
 			holder = null;
 			await refreshConsoles();
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -2567,8 +2595,8 @@
 		/>
 	{/if}
 
-	{#if failure}
-		<p class="failure" role="alert">{failure}</p>
+	{#if failureShown}
+		<FailureNote failure={failureShown} wide />
 	{/if}
 
 	{#if view === 'console'}
@@ -2822,7 +2850,7 @@
 										else next.delete(id);
 										consoleSearches = next;
 									}}
-									onfailure={(message) => (failure = message)}
+									onfailure={(message, detail) => showFailureText(message, detail)}
 								/>
 							{/each}
 						{/if}
@@ -3757,15 +3785,6 @@
 		padding: 0.16rem 0.5rem;
 		margin-left: 0.15rem;
 		box-shadow: inset 0 0 0 1px var(--hairline-strong);
-	}
-
-	.failure {
-		margin: 0;
-		padding: 0.55rem 0.8rem;
-		border-radius: var(--r-control);
-		background: var(--danger-soft);
-		color: var(--danger);
-		font-size: var(--text-control);
 	}
 
 	.stream {

@@ -13,10 +13,12 @@
 	import Icon from './Icon.svelte';
 	import ConnectPanel from '$lib/components/ConnectPanel.svelte';
 	import Toast from './Toast.svelte';
+	import FailureNote from './FailureNote.svelte';
 	import RemoteFileActions from './RemoteFileActions.svelte';
 	import type { Connection } from '$lib/connections';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { isComposingKey } from '$lib/ime';
+	import { shownFailure, type ShownFailure } from '$lib/screen-failure';
 	import {
 		back as histBack,
 		canBack,
@@ -107,7 +109,12 @@
 	let dropping = $state(false);
 	let newDirName = $state('');
 	let notice = $state<string | null>(null);
-	let failure = $state<string | null>(null);
+	let failure = $state<ShownFailure | null>(null);
+
+	/** 断られた理由を、表示の言語の文にして帯へ出す（Issue #35）。 */
+	function fail(error: unknown) {
+		failure = shownFailure(error, (key, vars) => i18n.t(key, vars));
+	}
 
 	const connected = $derived(session.open !== null);
 
@@ -120,7 +127,7 @@
 			registered = await invoke<Connection[]>('connections_list');
 		} catch (error: unknown) {
 			// **握り潰さない。**色が出ないだけなので画面は止めませんが、理由は出します。
-			failure = i18n.t('err.list', { detail: String(error) });
+			failure = { text: i18n.t('err.list', { detail: String(error) }), detail: null };
 		}
 	}
 
@@ -283,7 +290,7 @@
 			// **履歴で飛んでいる最中は積まない。**積むと戻るたびに増えます。
 			if (!navigating) localHist = visit(localHist, listing.path);
 		} catch (error: unknown) {
-			failure = String(error);
+			fail(error);
 		}
 	}
 
@@ -306,7 +313,7 @@
 			// **残っている接続があれば、そちらを読み直す。**画面が空のままにしない。
 			if (session.open) await refresh();
 		} catch (error: unknown) {
-			failure = String(error);
+			fail(error);
 		}
 	}
 
@@ -317,7 +324,7 @@
 			await session.focus(id);
 			await refresh('.');
 		} catch (error: unknown) {
-			failure = String(error);
+			fail(error);
 		}
 	}
 
@@ -375,7 +382,7 @@
 			// 「エラーは出ているのに一覧は正常に見える」という、
 			// **画面が実態とずれる一番悪い形**でした。
 			entries = [];
-			failure = String(error);
+			fail(error);
 			// **画面の思い込みではなく、本当の状態を取り直す。**
 			// 繋がっていないと言われたなら、まず事実を確かめます
 			// （AI 側が切っていた、という筋も含めて）。
@@ -419,7 +426,7 @@
 			pickedRemote = [];
 			await loadLocal(localPath);
 		} catch (error: unknown) {
-			failure = String(error);
+			fail(error);
 		} finally {
 			// **上書きの許しは 1 回きり。**押しっぱなしにさせない（§13）。
 			overwrite = false;
@@ -444,7 +451,7 @@
 			if (!picked) return;
 			stage(Array.isArray(picked) ? picked : [picked]);
 		} catch (error: unknown) {
-			failure = String(error);
+			fail(error);
 		}
 	}
 
@@ -479,7 +486,7 @@
 			staged = [];
 			await refresh();
 		} catch (error: unknown) {
-			failure = String(error);
+			fail(error);
 		} finally {
 			loading = false;
 		}
@@ -503,7 +510,7 @@
 			newDirName = '';
 			await refresh();
 		} catch (error: unknown) {
-			failure = String(error);
+			fail(error);
 		}
 	}
 
@@ -591,7 +598,7 @@
 			if (found && !found.isDir) pickedRemote = [name];
 			scrollToEntry(name);
 		} catch (error: unknown) {
-			failure = String(error);
+			fail(error);
 		}
 	}
 
@@ -736,7 +743,7 @@
 	{/if}
 
 	{#if failure}
-		<p class="failure" role="alert">{failure}</p>
+		<FailureNote {failure} />
 	{/if}
 	
 
@@ -1042,7 +1049,7 @@
 							name={pickedRemote[0]}
 							disabled={!connected || loading}
 							ondone={afterRemoteChange}
-							onfail={(error) => (failure = error)}
+							onfail={(text, detail) => (failure = { text, detail })}
 						/>
 					{/if}
 					{#if pickedRemote.length > 0}
@@ -1597,18 +1604,6 @@
 		font-size: var(--text-sm);
 		color: var(--fg-faint);
 		flex: 1 1 auto;
-	}
-
-	.failure {
-		margin: 0;
-		font-size: var(--text-sm);
-		padding: 0.3rem 0.5rem;
-		border-radius: var(--r-core);
-	}
-
-	.failure {
-		color: var(--danger);
-		background: var(--danger-soft);
 	}
 
 	button {

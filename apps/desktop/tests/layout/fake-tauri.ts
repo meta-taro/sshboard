@@ -23,6 +23,7 @@ export async function fakeTauri(page: Page, replies: Replies): Promise<void> {
 		const calls: { cmd: string; args: unknown }[] = [];
 		// **試験の途中で返事を変えられるように**、窓に置きます（`setReply`）。
 		(window as unknown as { __fakeReplies: Replies }).__fakeReplies = given;
+		(window as unknown as { __fakeFailures: Replies }).__fakeFailures = {};
 		let nextCallback = 1;
 		// **購読も本物の形で受けます。**`emitEvent` で実行体からの知らせを画面へ届けるため。
 		const callbacks: Record<number, (payload: unknown) => void> = {};
@@ -57,6 +58,9 @@ export async function fakeTauri(page: Page, replies: Replies): Promise<void> {
 					return handler;
 				}
 				if (cmd.startsWith('plugin:')) return null;
+				// **断る口**（`setFailure`）。実行体は失敗を、符丁を持った値で投げます。
+				const failing = (window as unknown as { __fakeFailures: Replies }).__fakeFailures;
+				if (cmd in failing) throw failing[cmd];
 				const now = (window as unknown as { __fakeReplies: Replies }).__fakeReplies;
 				return cmd in now ? now[cmd] : null;
 			}
@@ -93,6 +97,16 @@ export async function setReply(page: Page, cmd: string, reply: unknown): Promise
 			(window as unknown as { __fakeReplies: Replies }).__fakeReplies[name as string] = value;
 		},
 		[cmd, reply] as const
+	);
+}
+
+/** 試験の途中から、その口を断らせる。**実行体が投げる値**（符丁を持った失敗）をそのまま渡します。 */
+export async function setFailure(page: Page, cmd: string, failure: unknown): Promise<void> {
+	await page.evaluate(
+		([name, value]) => {
+			(window as unknown as { __fakeFailures: Replies }).__fakeFailures[name as string] = value;
+		},
+		[cmd, failure] as const
 	);
 }
 
