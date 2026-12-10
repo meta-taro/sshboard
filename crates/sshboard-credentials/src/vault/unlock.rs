@@ -8,8 +8,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    index, master, Factor, SecretBackend, Vault, VaultError, MASTER_HASH_KEY, SETTINGS_KEY,
-    TOTP_SEED_KEY,
+    index, master, BiometricAvailability, BiometricCheck, Factor, SecretBackend, Vault, VaultError,
+    MASTER_HASH_KEY, SETTINGS_KEY, TOTP_SEED_KEY,
 };
 use crate::{OneTimeKey, Verdict};
 
@@ -53,12 +53,6 @@ impl UnlockSettings {
     pub fn has_factor(&self) -> bool {
         self.biometric || self.master_password || self.totp
     }
-}
-
-/// OS の生体認証。**本物は次の段で入れます**（ここは口だけ）。
-pub trait BiometricCheck {
-    /// 人に確かめる。通らなければ、理由（人が読める文）を返します。
-    fn confirm(&self) -> Result<(), String>;
 }
 
 /// 解錠の 1 回の試み。**`Debug` には、打たれたものを出しません。**
@@ -153,6 +147,16 @@ impl Gate {
     }
 }
 
+/// 生体認証で確かめる。**使えないなら、窓を出さずに断ります。**
+fn confirm_biometric(biometric: &dyn BiometricCheck) -> Result<(), VaultError> {
+    if let BiometricAvailability::Unavailable { reason } = biometric.availability() {
+        return Err(VaultError::BiometricUnavailable { reason });
+    }
+    biometric
+        .confirm()
+        .map_err(|detail| VaultError::BiometricRefused { detail })
+}
+
 impl<B: SecretBackend> Vault<B> {
     /// いまの解錠の設定（まだ無ければ、何も選ばれていない既定）。
     ///
@@ -171,6 +175,7 @@ impl<B: SecretBackend> Vault<B> {
     ///
     /// 見る順は、マスターパスワード → 6 桁 → 生体認証。**6 桁を「使った」と記すのは、
     /// 全部が通ったあと**です（ほかの手段で落ちた回に、数字を無駄にさせない）。
+    /// OS の窓を出すのも、ほかの手段が通ったあとだけです。
     pub fn unlock(&mut self, attempt: UnlockAttempt<'_>) -> Result<(), VaultError> {
         let settings = self.unlock_settings()?;
         if !settings.has_factor() {
@@ -187,10 +192,7 @@ impl<B: SecretBackend> Vault<B> {
             None
         };
         if settings.biometric {
-            attempt
-                .biometric
-                .confirm()
-                .map_err(|detail| VaultError::BiometricRefused { detail })?;
+            confirm_biometric(attempt.biometric)?;
         }
 
         self.gate.last_step = step.or(self.gate.last_step);
@@ -213,17 +215,26 @@ impl<B: SecretBackend> Vault<B> {
     }
 
     /// 解錠の設定を変える。**解錠が要ります**（まだ何も選ばれていない最初の 1 回を除く）。
+    ///
+    /// **生体認証を新しく選ぶときは、その場で 1 回通します**（OS の窓が出ます）。
+    /// この機械で使えない・通らないものを選ばせて、人が自分を締め出さないためです。
+    /// すでに選んであるもの・外すものには、聞きません。
     pub fn change_unlock_settings(
         &mut self,
         settings: UnlockSettings,
+        biometric: &dyn BiometricCheck,
         now: u64,
     ) -> Result<(), VaultError> {
         self.require_open_once_configured(now)?;
+        let is_adding_biometric = settings.biometric && !self.unlock_settings()?.biometric;
         if settings.master_password && self.stored(MASTER_HASH_KEY)?.is_none() {
             return Err(VaultError::FactorNotReady(Factor::MasterPassword));
         }
         if settings.totp && self.stored(TOTP_SEED_KEY)?.is_none() {
             return Err(VaultError::FactorNotReady(Factor::Totp));
+        }
+        if is_adding_biometric {
+            confirm_biometric(biometric)?;
         }
         self.write_settings(settings)?;
 

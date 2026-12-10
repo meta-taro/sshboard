@@ -31,9 +31,25 @@ keyring = "3"
 # Windows / macOS でビルドさせないため target ごとに分ける。
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+# 生体認証（Windows Hello）。Microsoft の公式バインディング・MIT OR Apache-2.0。
+# 版は tauri が引いているものに揃える（木に 2 つ目の `windows` を足さない）。
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Security_Credentials_UI",
+    "Win32_Foundation",
+    "Win32_System_WinRT",
+] }
+# `windows` が返す非同期の型（`IAsyncOperation`）。`windows` と同じ組・同じ許諾で、既に木にある。
+windows-future = "0.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
+# 生体認証（Touch ID）。LocalAuthentication の束ね・Zlib OR Apache-2.0 OR MIT。
+# objc2 / block2 は tauri が同じ版を既に引いている。使う型だけを入れる。
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSString"] }
+objc2-local-authentication = { version = "0.3", default-features = false, features = ["std", "block2", "LAContext", "LAError"] }
+block2 = "0.6"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", features = ["linux-native-sync-persistent", "crypto-rust"] }

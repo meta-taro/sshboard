@@ -47,3 +47,15 @@ fn the_app_exposes_the_check_proposal_and_pushes_it_to_the_screen() {
         assert!(LIB.contains(wired), "{wired} が繋がっていません");
     }
 }
+
+#[test]
+fn the_app_exposes_the_vault_unlock_commands() {
+    // パスワード管理の解錠。**登録し忘れると、画面から生体認証の窓を出せません。**
+    for wired in [
+        "vault_cmd::vault_biometric_available",
+        "vault_cmd::vault_unlock",
+        "app.manage(vault_cmd::VaultState::default())",
+    ] {
+        assert!(LIB.contains(wired), "{wired} が繋がっていません");
+    }
+}

@@ -56,6 +56,8 @@ pub enum VaultError {
     CodeAlreadyUsed,
     /// 生体認証が通らなかった。
     BiometricRefused { detail: String },
+    /// この機械では、いま生体認証を使えない。**使えないまま通しません。**
+    BiometricUnavailable { reason: String },
     /// 続けて違ったので、しばらく止めている。
     LockedOut { secs_left: u64 },
     /// 項目のパスワードを消せなかった。**目録には残してあります**（もう一度消せます）。
@@ -114,6 +116,9 @@ impl std::fmt::Display for VaultError {
             ),
             VaultError::BiometricRefused { detail } => {
                 write!(f, "生体認証が通りませんでした: {detail}")
+            }
+            VaultError::BiometricUnavailable { reason } => {
+                write!(f, "いま生体認証を使えません: {reason}")
             }
             VaultError::LockedOut { secs_left } => write!(
                 f,

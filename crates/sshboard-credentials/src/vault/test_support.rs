@@ -1,6 +1,9 @@
 //! テストの道具。**出てくる値は、どれも見て分かる偽物です。**
 
-use super::{BiometricCheck, LoginDraft, MemoryBackend, UnlockAttempt, UnlockSettings, Vault};
+use super::{
+    BiometricAvailability, BiometricCheck, LoginDraft, MemoryBackend, UnlockAttempt,
+    UnlockSettings, Vault,
+};
 use crate::OneTimeKey;
 
 /// テストで使うマスターパスワード（偽物）。
@@ -15,12 +18,16 @@ const SETUP_AT: u64 = NOW - 3 * STEP;
 /// **テストの置き場所は、みなこの上限を付けます** —— 超える書き込みを 1 つでも作れば落ちる。
 pub(super) const WINDOWS_ITEM_UTF16_UNITS: usize = 1280;
 
-/// 言われたとおりに答える、偽の生体認証。
+/// 言われたとおりに答える、偽の生体認証。**「使えるか」には、いつも使えると答えます。**
 pub(super) struct FakeBiometric {
     pub passes: bool,
 }
 
 impl BiometricCheck for FakeBiometric {
+    fn availability(&self) -> BiometricAvailability {
+        BiometricAvailability::Available
+    }
+
     fn confirm(&self) -> Result<(), String> {
         if self.passes {
             Ok(())
@@ -97,7 +104,9 @@ pub(super) fn vault_with(settings: UnlockSettings) -> (Vault<MemoryBackend>, One
     vault
         .unlock(totp_attempt(&key.code_at(opened_at), opened_at))
         .unwrap();
-    vault.change_unlock_settings(settings, opened_at).unwrap();
+    vault
+        .change_unlock_settings(settings, &BIOMETRIC_OK, opened_at)
+        .unwrap();
     vault.lock();
     (vault, key)
 }
@@ -124,7 +133,9 @@ pub(super) fn open<B: super::SecretBackend>(backend: B) -> Vault<B> {
         biometric: true,
         ..UnlockSettings::default()
     };
-    vault.change_unlock_settings(settings, NOW).unwrap();
+    vault
+        .change_unlock_settings(settings, &BIOMETRIC_OK, NOW)
+        .unwrap();
     vault
         .unlock(UnlockAttempt {
             master_password: None,

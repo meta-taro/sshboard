@@ -24,6 +24,7 @@ mod stdio_listen;
 mod stdio_proxy;
 mod stdio_stand_in;
 mod stream_host;
+mod vault_cmd;
 mod version;
 
 use std::sync::Arc;
@@ -92,6 +93,8 @@ pub fn run() {
             remote_cmd::remote_confirm,
             remote_cmd::remote_cancel,
             remote_cmd::remote_remove,
+            vault_cmd::vault_biometric_available,
+            vault_cmd::vault_unlock,
             agent_cursor::agent_act_done,
             commands::app_version,
             commands::report_facts,
@@ -255,6 +258,8 @@ pub fn run() {
             // **出先の許可の種**（2026-12-04）。登録してあれば、起動したときから使えます。
             // 用途ごとに別の種です（走らせる許可・新しい操作の登録）。
             app.manage(remote_cmd::PendingRemoteKey::default());
+            // パスワード管理の入れ物。解錠の状態は、この中（メモリ）にだけあります。
+            app.manage(vault_cmd::VaultState::default());
             {
                 let engine = Arc::clone(&engine);
                 tauri::async_runtime::spawn(

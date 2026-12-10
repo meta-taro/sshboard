@@ -28,7 +28,9 @@ fn 最初の_1_回は_解錠なしで設定できる() {
         ..UnlockSettings::default()
     };
 
-    vault.change_unlock_settings(chosen, NOW).unwrap();
+    vault
+        .change_unlock_settings(chosen, &BIOMETRIC_OK, NOW)
+        .unwrap();
 
     assert_eq!(vault.unlock_settings().unwrap(), chosen);
     // **設定しただけでは開かない。**
@@ -59,13 +61,15 @@ fn いちど選んだあとは_解錠しないと設定を変えられない() {
     let weaker = UnlockSettings::default();
 
     assert!(matches!(
-        vault.change_unlock_settings(weaker, NOW),
+        vault.change_unlock_settings(weaker, &BIOMETRIC_OK, NOW),
         Err(VaultError::Locked)
     ));
     assert!(vault.unlock_settings().unwrap().master_password);
 
     vault.unlock(master_attempt(MASTER, NOW)).unwrap();
-    vault.change_unlock_settings(weaker, NOW).unwrap();
+    vault
+        .change_unlock_settings(weaker, &BIOMETRIC_OK, NOW)
+        .unwrap();
     assert_eq!(vault.unlock_settings().unwrap(), weaker);
     // 手段を全部外したら、開いたままにしない。
     assert!(!vault.is_unlocked(NOW));
@@ -80,11 +84,11 @@ fn 登録していない手段は選べない() {
     };
 
     assert!(matches!(
-        vault.change_unlock_settings(master, NOW),
+        vault.change_unlock_settings(master, &BIOMETRIC_OK, NOW),
         Err(VaultError::FactorNotReady(Factor::MasterPassword))
     ));
     assert!(matches!(
-        vault.change_unlock_settings(only_totp(), NOW),
+        vault.change_unlock_settings(only_totp(), &BIOMETRIC_OK, NOW),
         Err(VaultError::FactorNotReady(Factor::Totp))
     ));
     assert!(!vault.unlock_settings().unwrap().has_factor());
@@ -100,7 +104,7 @@ fn 設定が壊れていたら_開かずに断る() {
         Err(VaultError::Broken { .. })
     ));
     assert!(matches!(
-        vault.change_unlock_settings(UnlockSettings::default(), NOW),
+        vault.change_unlock_settings(UnlockSettings::default(), &BIOMETRIC_OK, NOW),
         Err(VaultError::Broken { .. })
     ));
 }
@@ -487,7 +491,9 @@ fn 長さを変えると_いま開いている分にも効く() {
         ..vault.unlock_settings().unwrap()
     };
 
-    vault.change_unlock_settings(shorter, NOW + 1).unwrap();
+    vault
+        .change_unlock_settings(shorter, &BIOMETRIC_OK, NOW + 1)
+        .unwrap();
 
     assert!(vault.is_unlocked(NOW + 9));
     assert!(!vault.is_unlocked(NOW + 10));

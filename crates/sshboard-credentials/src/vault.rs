@@ -15,6 +15,7 @@
 //! （守りの境目は OS のログインです）。
 
 mod backend;
+mod biometric;
 mod error;
 mod index;
 mod master;
@@ -22,6 +23,8 @@ mod unlock;
 
 #[cfg(test)]
 mod test_support;
+#[cfg(test)]
+mod tests_biometric;
 #[cfg(test)]
 mod tests_entries;
 #[cfg(test)]
@@ -36,10 +39,11 @@ mod tests_unlock;
 use serde::{Deserialize, Serialize};
 
 pub use backend::{MemoryBackend, SecretBackend};
+pub use biometric::{BiometricAvailability, BiometricCheck, OsBiometric};
 pub use error::{Factor, VaultError};
 pub use unlock::{
-    BiometricCheck, UnlockAttempt, UnlockSettings, DEFAULT_RELOCK_AFTER_SECS, LOCKOUT_SECS,
-    ONE_SHOT_WINDOW_SECS, WRONG_LIMIT,
+    UnlockAttempt, UnlockSettings, DEFAULT_RELOCK_AFTER_SECS, LOCKOUT_SECS, ONE_SHOT_WINDOW_SECS,
+    WRONG_LIMIT,
 };
 
 use crate::SecretStore;

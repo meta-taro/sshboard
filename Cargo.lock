@@ -4074,6 +4074,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-local-authentication"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e48e0b8b339e0d9d2ed4416b7f93f9d4daadff7d4dd797f89867cde11aeac607"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-foundation",
+]
+
+[[package]]
 name = "objc2-osa-kit"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6289,14 +6300,20 @@ version = "0.1.69"
 dependencies = [
  "argon2",
  "base64 0.22.1",
+ "block2",
  "data-encoding",
  "getrandom 0.2.17",
  "hmac 0.12.1",
  "keyring",
+ "objc2",
+ "objc2-foundation",
+ "objc2-local-authentication",
  "serde",
  "serde_json",
  "sha1 0.10.7",
  "sha2 0.10.9",
+ "windows",
+ "windows-future",
 ]
 
 [[package]]
