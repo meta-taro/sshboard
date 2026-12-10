@@ -7,6 +7,8 @@
 	 * - **最後の 1 つは外せません**（外すと、誰でも設定し直せる状態に戻るため）。
 	 * - 外すのは守りを弱める操作なので、1 回確かめます（焦点は「外さない」側）。
 	 * - **生体認証だけ**になっているあいだは、注意を出し続けます。
+	 *
+	 * いちばん下に、一覧から消えた項目を探す釦を置いています（`VaultRecover`）。
 	 */
 	import { invoke } from '@tauri-apps/api/core';
 
@@ -21,6 +23,7 @@
 
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import VaultMasterForm from './VaultMasterForm.svelte';
+	import VaultRecover from './VaultRecover.svelte';
 	import VaultTotpEnroll from './VaultTotpEnroll.svelte';
 
 	let {
@@ -141,6 +144,8 @@
 			{/if}
 		</div>
 	{/each}
+
+	<VaultRecover {onchanged} {onfail} />
 </div>
 
 {#if removing}

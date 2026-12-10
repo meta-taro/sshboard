@@ -174,6 +174,34 @@ for (const size of SIZES) {
 			await shot(page, 'c4-settings-biometric-only', size.width, browserName);
 		});
 
+		test('settings: looking for missing logins shows what came back, inside the window', async ({
+			page,
+			browserName
+		}) => {
+			const panel = await openPasswords(page, size, {
+				vault_status: status(),
+				vault_recover_dropped: {
+					titles: ['図書館', 'とても長い題の項目 — 社内の経費精算と出張申請と備品購入のための入口'],
+					skipped: 1
+				}
+			});
+			await panel.getByRole('button', { name: '解錠の設定' }).click();
+			const search = panel.getByRole('button', { name: '見つからない項目を探す' });
+			await search.scrollIntoViewIfNeeded();
+			await expect(search).toBeInViewport();
+
+			await search.click();
+
+			const result = panel.locator('[data-vault-recover]').getByRole('status');
+			await expect(result).toContainText('2 件を一覧へ戻しました');
+			await expect(result).toContainText('図書館');
+			await expect(result).toContainText('読めない項目が 1 件');
+			await result.scrollIntoViewIfNeeded();
+			await expect(result).toBeInViewport();
+			await expectTidy(page, size);
+			await shot(page, 'c7-settings-recover', size.width, browserName);
+		});
+
 		test('first run: the three choices and the authenticator code fit', async ({
 			page,
 			browserName

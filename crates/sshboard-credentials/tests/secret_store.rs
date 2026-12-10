@@ -89,3 +89,38 @@ fn an_error_never_carries_the_secret_itself() {
     );
     assert!(!rendered.contains("password"), "実際: {rendered}");
 }
+
+/// **実機の OS のストアで、置いた名前を並べられること**（macOS と Windows）。
+///
+/// 並べる経路は OS の口を直接呼ぶので、偽の置き場所では確かめられません。
+/// 人が実機で走らせます ——
+/// `cargo test -p sshboard-credentials --test secret_store -- --ignored 置いた名前`
+#[test]
+#[ignore = "OS の資格情報ストアに置いてある名前を並べる。人が実機で走らせる"]
+fn 置いた名前を_頭で絞って並べられる() {
+    // Arrange
+    let store = SecretStore::new(TEST_SERVICE);
+    let names = ["enumerate.one", "enumerate.two", "elsewhere.three"];
+    for name in names {
+        let _ = store.delete(name);
+        store.put(name, "not-a-real-secret").expect("書けない");
+    }
+
+    // Act
+    let listed = SecretStore::new(TEST_SERVICE).names_with_prefix("enumerate.");
+    let none = SecretStore::new("sshboard-test-suite-nothing-here").names_with_prefix("enumerate.");
+
+    // 後始末は assert の前に済ませる。落ちても OS に残さない。
+    for name in names {
+        let _ = store.delete(name);
+    }
+
+    // Assert
+    let mut listed = listed.expect("並べられない");
+    listed.sort();
+    assert_eq!(listed, vec!["enumerate.one", "enumerate.two"]);
+    assert!(
+        none.expect("1 件も無い区分で失敗した").is_empty(),
+        "何も置いていない区分に、名前が出た"
+    );
+}

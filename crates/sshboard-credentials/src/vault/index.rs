@@ -198,6 +198,18 @@ fn rewrite_ids(backend: &impl SecretBackend, own: &str, keeps_own: bool) -> Resu
     write_ids(backend, &chunks, &ids)
 }
 
+/// 並びのうしろへ、まだ載っていない id を足す（並びから落ちた項目を戻すとき）。
+///
+/// **書く直前に読み直します**（[`rewrite_ids`] と同じ理由）。
+/// **足すだけです** —— 項目の無い id の片づけは、ここではしません。
+pub(super) fn append_ids(backend: &impl SecretBackend, new: &[String]) -> Result<(), VaultError> {
+    let chunks = read_chunks(backend)?;
+    let listed: Vec<String> = chunks.iter().flatten().cloned().collect();
+    let added = new.iter().filter(|id| !listed.contains(id)).cloned();
+    let ids: Vec<String> = listed.iter().cloned().chain(added).collect();
+    write_ids(backend, &chunks, &ids)
+}
+
 /// id の並びを置き直す（32 個ずつに詰める）。**変わった件だけを書きます。**
 ///
 /// 順は、並び → 根 → 余った並びの削除。どこで止まっても、根が指す並びは揃っています。

@@ -30,6 +30,14 @@ export interface LoginEntry {
 	readonly note: string;
 }
 
+/** 一覧から消えた項目を探した結果（`vault_recover_dropped`）。 */
+export interface RecoveredEntries {
+	/** 一覧へ戻した項目の題。 */
+	readonly titles: readonly string[];
+	/** 読めないので戻さなかった件数（触っていません）。 */
+	readonly skipped: number;
+}
+
 /** 足す・直すときに渡す欄。 */
 export type EntryInput = Omit<LoginEntry, 'id'>;
 

@@ -14,6 +14,8 @@ pub enum SecretError {
     Store(String),
     /// その名前で保存されたものが無い。
     NotFound { reference: String },
+    /// この OS では、置いてある名前を並べる口が無い。
+    Unsupported,
 }
 
 impl std::fmt::Display for SecretError {
@@ -22,6 +24,9 @@ impl std::fmt::Display for SecretError {
             SecretError::Store(detail) => write!(f, "OS の資格情報ストアが使えません: {detail}"),
             SecretError::NotFound { reference } => {
                 write!(f, "`{reference}` に対応する保存がありません")
+            }
+            SecretError::Unsupported => {
+                f.write_str("この OS では、資格情報ストアに置いてある名前を並べられません")
             }
         }
     }
@@ -75,6 +80,13 @@ impl SecretStore {
             }),
             Err(error) => Err(SecretError::Store(error.to_string())),
         }
+    }
+
+    /// この区分に置いてある名前のうち、`prefix` で始まるもの。**値は読みません。**
+    ///
+    /// macOS と Windows だけです。ほかの OS では [`SecretError::Unsupported`]。
+    pub fn names_with_prefix(&self, prefix: &str) -> Result<Vec<String>, SecretError> {
+        crate::enumerate::names_with_prefix(&self.service, prefix)
     }
 
     fn entry(&self, reference: &str) -> Result<keyring::Entry, SecretError> {

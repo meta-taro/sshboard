@@ -14,6 +14,10 @@ pub trait SecretBackend {
     fn set(&self, key: &str, value: &str) -> Result<(), SecretError>;
     /// 消す。無ければ [`SecretError::NotFound`]。
     fn delete(&self, key: &str) -> Result<(), SecretError>;
+    /// 置いてある名前のうち、`prefix` で始まるもの（順は決まっていません）。**値は読みません。**
+    ///
+    /// 並べる口の無い置き場所では [`SecretError::Unsupported`]。
+    fn names_with_prefix(&self, prefix: &str) -> Result<Vec<String>, SecretError>;
 }
 
 impl SecretBackend for SecretStore {
@@ -27,6 +31,10 @@ impl SecretBackend for SecretStore {
 
     fn delete(&self, key: &str) -> Result<(), SecretError> {
         SecretStore::delete(self, key)
+    }
+
+    fn names_with_prefix(&self, prefix: &str) -> Result<Vec<String>, SecretError> {
+        SecretStore::names_with_prefix(self, prefix)
     }
 }
 
@@ -133,6 +141,14 @@ impl SecretBackend for MemoryBackend {
             .map(|_| ())
             .ok_or_else(|| not_found(key))
     }
+
+    fn names_with_prefix(&self, prefix: &str) -> Result<Vec<String>, SecretError> {
+        Ok(guard(&self.items)
+            .keys()
+            .filter(|key| key.starts_with(prefix))
+            .cloned()
+            .collect())
+    }
 }
 
 #[cfg(test)]
@@ -157,6 +173,18 @@ mod tests {
             backend.delete("a"),
             Err(SecretError::NotFound { .. })
         ));
+    }
+
+    #[test]
+    fn 頭の合う名前だけを並べる_値は返さない() {
+        let backend = MemoryBackend::new();
+        backend.set("entry.a", "pw-1").unwrap();
+        backend.set("entry.b", "pw-2").unwrap();
+        backend.set("password.a", "pw-3").unwrap();
+
+        let names = backend.names_with_prefix("entry.").unwrap();
+
+        assert_eq!(names, vec!["entry.a".to_owned(), "entry.b".to_owned()]);
     }
 
     #[test]

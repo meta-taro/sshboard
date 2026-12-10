@@ -97,6 +97,10 @@ impl SecretBackend for Racing {
         self.race_once(key);
         Ok(())
     }
+
+    fn names_with_prefix(&self, prefix: &str) -> Result<Vec<String>, SecretError> {
+        self.store.names_with_prefix(prefix)
+    }
 }
 
 #[test]

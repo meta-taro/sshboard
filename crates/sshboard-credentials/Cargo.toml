@@ -37,6 +37,8 @@ windows = { version = "0.62", features = [
     "Foundation",
     "Security_Credentials_UI",
     "Win32_Foundation",
+    # 資格情報マネージャーに置いてある名前を並べる（`CredEnumerateW`）。keyring には並べる口が無い。
+    "Win32_Security_Credentials",
     "Win32_System_WinRT",
 ] }
 # `windows` が返す非同期の型（`IAsyncOperation`）。`windows` と同じ組・同じ許諾で、既に木にある。
@@ -44,6 +46,9 @@ windows-future = "0.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
+# キーチェーンに置いてある名前を並べる（`SecItemCopyMatching`）。keyring には並べる口が無い。
+# keyring が同じ版を既に引いているので、木は増えない。MIT OR Apache-2.0。
+security-framework = "3"
 # 生体認証（Touch ID）。LocalAuthentication の束ね・Zlib OR Apache-2.0 OR MIT。
 # objc2 / block2 は tauri が同じ版を既に引いている。使う型だけを入れる。
 objc2 = "0.6"

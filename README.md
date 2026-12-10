@@ -492,6 +492,9 @@ encrypted file of its own. It has nothing to do with SSH connections.
   and clears it after 30 seconds if it still holds that password. A password you choose to show
   hides itself after 30 seconds.
 - It locks after five minutes without use, and when you press *Hide the screen*.
+- If a login vanishes from the list (it can happen when another app that shares the same store
+  saves at the same moment), **Unlock settings → Look for missing logins** finds it in the
+  credential store and puts it back. Nothing is deleted. macOS and Windows only.
 - **The agent cannot see any of it.** No MCP tool returns a user name, URL, note or password,
   the agent cursor cannot press the tab, and while the tab is on screen `capture_window` returns
   it covered even when asked not to redact.

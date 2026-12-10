@@ -6,6 +6,7 @@
 
 use serde::Serialize;
 use sshboard_credentials::vault::{Factor, VaultError};
+use sshboard_credentials::SecretError;
 
 /// 断った理由。`code` で文を選び、数や OS の言った理由は別の欄で渡します。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -77,6 +78,8 @@ fn factor_name(factor: Factor) -> &'static str {
 impl From<VaultError> for VaultFailure {
     fn from(error: VaultError) -> Self {
         match error {
+            // この OS では、置いてある名前を並べられない（落ちた項目を探せない）。
+            VaultError::Store(SecretError::Unsupported) => Self::of("enumerateUnsupported"),
             VaultError::Store(source) => Self::with_detail("store", source.to_string()),
             VaultError::Broken { what } => Self::with_detail("broken", what),
             VaultError::NotFound { .. } => Self::of("notFound"),
@@ -186,6 +189,16 @@ mod tests {
                 "detail": null,
             })
         );
+    }
+
+    #[test]
+    fn 名前を並べられない_os_は_ストアの故障と分けて伝える() {
+        let unsupported = VaultFailure::from(VaultError::Store(SecretError::Unsupported));
+        assert_eq!(unsupported.code, "enumerateUnsupported");
+        assert_eq!(unsupported.detail, None);
+
+        let down = VaultFailure::from(VaultError::Store(SecretError::Store("x".to_owned())));
+        assert_eq!(down.code, "store");
     }
 
     #[test]

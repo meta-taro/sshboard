@@ -6351,6 +6351,7 @@ dependencies = [
  "objc2",
  "objc2-foundation",
  "objc2-local-authentication",
+ "security-framework 3.7.0",
  "serde",
  "serde_json",
  "sha1 0.10.7",

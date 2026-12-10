@@ -19,6 +19,7 @@ mod biometric;
 mod error;
 mod index;
 mod master;
+mod recover;
 mod unlock;
 
 #[cfg(test)]
@@ -29,6 +30,8 @@ mod tests_biometric;
 mod tests_entries;
 #[cfg(test)]
 mod tests_layout;
+#[cfg(test)]
+mod tests_recover;
 #[cfg(test)]
 mod tests_shared;
 #[cfg(test)]
@@ -41,6 +44,7 @@ use serde::{Deserialize, Serialize};
 pub use backend::{MemoryBackend, SecretBackend};
 pub use biometric::{BiometricAvailability, BiometricCheck, OsBiometric};
 pub use error::{Factor, VaultError};
+pub use recover::Recovery;
 pub use unlock::{
     UnlockAttempt, UnlockSettings, DEFAULT_RELOCK_AFTER_SECS, LOCKOUT_SECS, ONE_SHOT_WINDOW_SECS,
     WRONG_LIMIT,

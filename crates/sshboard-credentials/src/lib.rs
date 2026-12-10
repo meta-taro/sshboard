@@ -8,6 +8,7 @@
 
 mod agent;
 mod agent_protocol;
+mod enumerate;
 mod one_time;
 mod secrets;
 pub mod vault;

@@ -572,6 +572,13 @@ const en = {
 	"vault.biometric.unavailable": "Not available on this computer: {detail}",
 	"vault.biometric.only.warn": "Biometrics alone is risky: if the reader stops working or the device changes, you cannot open this at all. Adding a master password is recommended.",
 	"vault.biometric.only.start": "Start with biometrics only",
+	"vault.recover.title": "Logins missing from the list",
+	"vault.recover": "Look for missing logins",
+	"vault.recover.busy": "Looking…",
+	"vault.recover.what": "If another app saves at the same moment, a login can drop out of the list while it stays in this computer’s credential store. This looks for such logins and puts them back in the list. Nothing is deleted.",
+	"vault.recover.found": "Put {count} back in the list: {titles}",
+	"vault.recover.none": "No login was missing from the list.",
+	"vault.recover.skipped": "{count} could not be read and were left untouched.",
 	"vault.error.store": "The credential store did not answer: {detail}",
 	"vault.error.broken": "Something stored cannot be read ({detail}). Nothing was changed.",
 	"vault.error.notFound": "That login no longer exists. It may have been deleted elsewhere.",
@@ -596,6 +603,7 @@ const en = {
 	"vault.error.clipboard": "Could not write to the clipboard: {detail}",
 	"vault.error.clock": "This computer’s clock is set before 1970.",
 	"vault.error.askChanged": "The question changed. Nothing was done. Read the one on screen now.",
+	"vault.error.enumerateUnsupported": "This system cannot list what is in its credential store, so missing logins cannot be looked for here.",
 	"vault.error.internal": "Something went wrong inside the app: {detail}",
 } as const;
 
@@ -1169,6 +1177,13 @@ const ja: Catalog = {
 	"vault.biometric.unavailable": "この PC では使えません: {detail}",
 	"vault.biometric.only.warn": "生体認証だけにすると、読み取りが使えなくなったとき（故障・機械の入れ替えなど）に、開ける手段が無くなります。マスターパスワードも足すことを勧めます。",
 	"vault.biometric.only.start": "生体認証だけで始める",
+	"vault.recover.title": "一覧に出ていない項目",
+	"vault.recover": "見つからない項目を探す",
+	"vault.recover.busy": "探しています…",
+	"vault.recover.what": "もう 1 つのアプリと同時に保存すると、項目が一覧から消えることがあります（この PC の資格情報ストアには残っています）。残っている項目を探して、一覧へ戻します。何も消しません。",
+	"vault.recover.found": "{count} 件を一覧へ戻しました: {titles}",
+	"vault.recover.none": "一覧から消えた項目は、見つかりませんでした。",
+	"vault.recover.skipped": "読めない項目が {count} 件ありました。触っていません。",
 	"vault.error.store": "資格情報ストアが応じませんでした: {detail}",
 	"vault.error.broken": "保存されているものが読めない形になっています（{detail}）。何も変えていません。",
 	"vault.error.notFound": "その項目は、もうありません。ほかの所で消されたかもしれません。",
@@ -1193,6 +1208,7 @@ const ja: Catalog = {
 	"vault.error.clipboard": "クリップボードへ書けませんでした: {detail}",
 	"vault.error.clock": "この PC の時計が 1970 年より前を指しています。",
 	"vault.error.askChanged": "問いが変わりました。何もしていません。いま出ている問いを読み直してください。",
+	"vault.error.enumerateUnsupported": "この OS では、資格情報ストアに置いてあるものを並べられないため、消えた項目を探せません。",
 	"vault.error.internal": "アプリの中で不具合が起きました: {detail}",
 
 };

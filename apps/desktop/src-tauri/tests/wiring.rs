@@ -73,6 +73,7 @@ fn the_app_exposes_the_password_screen_commands() {
         "vault_cmd::entries::vault_update",
         "vault_cmd::entries::vault_remove",
         "vault_cmd::entries::vault_reveal",
+        "vault_cmd::entries::vault_recover_dropped",
         "vault_cmd::clipboard::vault_copy_password",
         "vault_cmd::settings::vault_set_master_password",
         "vault_cmd::settings::vault_set_factor",
