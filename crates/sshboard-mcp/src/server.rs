@@ -44,6 +44,10 @@ them to paste server output to you.\n\
 Connections have ids and names only. You never see host names, IP addresses, user \
 names, or key paths, and must not put such things in what you write or quote.\n\
 \n\
+The person's saved passwords are never shown to you. list_saved_logins gives titles \
+only; use_saved_login has sshboard type one where you are working, after the person \
+confirms that single use, and tells you only that it was typed.\n\
+\n\
 Once a connection is open, leave it open when your work is done. Opening it may have \
 cost the person a password, a user switch or an approval; disconnect only when they ask.\n\
 \n\
@@ -119,6 +123,8 @@ impl SshboardMcp {
                 + Self::probe_tool_router()
                 + Self::search_tool_router()
                 + Self::check_tool_router()
+                // 保存したパスワードを、読まずに使う口。**返すのは題と、打ったかどうかだけ。**
+                + Self::login_tool_router()
                 // エージェント専用カーソル（2026-11-12）。**画面の中だけ。**人のマウスは使わない。
                 + Self::screen_tool_router(),
         }
@@ -136,6 +142,11 @@ impl SshboardMcp {
     }
 
     /// サーバーへ触る経路。**無いことを黙って握り潰さない。**
+    /// 帯（人の画面に流れる 1 行）。
+    pub(crate) fn band(&self) -> &Band {
+        &self.band
+    }
+
     pub(crate) fn engine(&self) -> Result<&Arc<Engine>, ErrorData> {
         self.engine.as_ref().ok_or_else(|| {
             ErrorData::internal_error(

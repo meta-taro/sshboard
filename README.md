@@ -478,7 +478,7 @@ something else. A code cannot be tied to a text, so sshboard ties it to a **purp
   including the command line that was registered, so you can **read what was added or
   approved once you are back at the screen**.
 
-## Passwords (for you, not the agent)
+## Passwords (for you; the agent can use one, never read it)
 
 The **Passwords** tab keeps your everyday logins — title, username, URL, note and password —
 in the **OS credential store** (macOS Keychain / Windows Credential Manager). sshboard writes no
@@ -492,9 +492,24 @@ encrypted file of its own. It has nothing to do with SSH connections.
   and clears it after 30 seconds if it still holds that password. A password you choose to show
   hides itself after 30 seconds.
 - It locks after five minutes without use, and when you press *Hide the screen*.
-- **The agent cannot see any of it.** There is no MCP tool for it, the agent cursor cannot press
-  the tab, and while the tab is on screen `capture_window` returns it covered even when asked
-  not to redact.
+- **The agent cannot see any of it.** No MCP tool returns a user name, URL, note or password,
+  the agent cursor cannot press the tab, and while the tab is on screen `capture_window` returns
+  it covered even when asked not to redact.
+- **The agent can use a saved password without reading it.** `list_saved_logins` returns titles
+  only. `use_saved_login` has sshboard type one entry's password into the console the agent is
+  holding (or into the password box of a waiting operation), and tells the agent only that it was
+  typed. **You confirm every single use** in a dialog that names the entry, the connection and the
+  console and shows that console's last line; there is no standing approval, and a locked
+  password manager is unlocked by you in that same dialog. If the remote echoes what was typed, it
+  appears as `********` in what the agent reads and on screen. Each use is written to the activity
+  band (which entry, where, approved at the screen or from away) and never the value.
+- **From away** this needs a third code: View → **Approve from away** → **Use a saved password**
+  adds the `sshboard-password` entry to your authenticator app. Run and register codes do not
+  work for it. It types into a console only, and **only while the password manager is still
+  unlocked on the desk machine** — the code approves a use, it does not unlock anything.
+- What this cannot stop: an agent that holds a console can make the remote side print what was
+  typed in a changed form. Masking covers the text as typed; the check that matters is yours —
+  confirm only when that console is really asking for the password.
 
 The boundary is your OS login: unlocking is a gate inside the app, not encryption. The reasons are
 in [docs/decisions.md](docs/decisions.md).

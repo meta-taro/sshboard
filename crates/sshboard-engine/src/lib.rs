@@ -18,6 +18,7 @@ mod error;
 mod local_guard;
 mod named;
 mod open;
+mod saved_login;
 /// 端末を**番号で**持つ入れ物と、誰が握るかの規則（D29 / D42 / D60）。
 ///
 /// **規則だけを分けてあります。**SSH を要らないので、
@@ -39,8 +40,12 @@ pub use engine::{
     OperationProposal, StandingAllowance,
 };
 pub use engine::{ClosedConnection, OperationAnswer, RemotePurpose};
+pub use engine::{
+    LoginApproval, LoginApprovedBy, LoginTarget, LoginTargetKind, LoginUseAsk, LoginUsed,
+};
 pub use error::EngineError;
 pub use open::{Opened, WriteAccess};
+pub use saved_login::{LoginRefusal, LoginSecret, SavedLogins, VaultLogins};
 pub use transfers::{Direction, Outcome, Transfer, Transfers};
 
 pub use sshboard_ssh::{DirEntry, FileFacts, Ran, SshError};

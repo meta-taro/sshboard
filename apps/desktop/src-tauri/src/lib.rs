@@ -194,6 +194,8 @@ pub fn run() {
             session_cmd::diagnostics_recent,
             journal_cmd::journal_days,
             journal_cmd::journal_read,
+            vault_cmd::ai_use::saved_login_request,
+            vault_cmd::ai_use::saved_login_answer,
             menu::set_menu_labels
         ])
         .setup(|app| {
@@ -274,6 +276,12 @@ pub fn run() {
             app.manage(remote_cmd::PendingRemoteKey::default());
             // パスワード管理の入れ物。解錠の状態は、この中（メモリ）にだけあります。
             app.manage(vault_cmd::VaultState::default());
+            // **AI が保存したパスワードを使う口へ、同じ入れ物を渡す。**AI は中身を読みません ——
+            // 実行体が、人が画面で確かめたあとに、AI の握る端末へ直接打ちます。
+            engine.set_saved_logins(Arc::new(sshboard_engine::VaultLogins(
+                app.state::<vault_cmd::VaultState>().shared(),
+            )));
+            vault_cmd::ai_use::spawn_bridge(app.handle().clone(), Arc::clone(&engine));
             {
                 let engine = Arc::clone(&engine);
                 tauri::async_runtime::spawn(

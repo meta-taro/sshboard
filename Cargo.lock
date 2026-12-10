@@ -6428,6 +6428,7 @@ dependencies = [
  "serde_json",
  "sshboard-band",
  "sshboard-connections",
+ "sshboard-credentials",
  "sshboard-diag",
  "sshboard-engine",
  "sshboard-readonly",

@@ -82,3 +82,17 @@ fn the_app_exposes_the_password_screen_commands() {
         assert!(LIB.contains(wired), "{wired} が繋がっていません");
     }
 }
+
+#[test]
+fn the_app_wires_the_saved_login_question_to_the_screen_and_the_vault_to_the_engine() {
+    // AI が保存したパスワードを使う口。**繋ぎ忘れると、問いが画面に出ないまま時間切れになるか、
+    // 「パスワード管理が繋がれていません」と断り続けます。**
+    for wired in [
+        "vault_cmd::ai_use::saved_login_request",
+        "vault_cmd::ai_use::saved_login_answer",
+        "vault_cmd::ai_use::spawn_bridge(",
+        "engine.set_saved_logins(",
+    ] {
+        assert!(LIB.contains(wired), "{wired} が繋がっていません");
+    }
+}

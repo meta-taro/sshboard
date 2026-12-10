@@ -36,10 +36,12 @@ pub enum Purpose {
     Run,
     /// 新しい操作の登録。
     Register,
+    /// **保存したパスワードを、AI が握っている端末へ打つ許可**（AI は中身を読みません）。
+    Password,
 }
 
 /// 画面に並べる順。
-pub const PURPOSES: [Purpose; 2] = [Purpose::Run, Purpose::Register];
+pub const PURPOSES: [Purpose; 3] = [Purpose::Run, Purpose::Register, Purpose::Password];
 
 impl Purpose {
     /// 種を置く名前。**中身はここ以外のどこにも書きません。**用途ごとに別です。
@@ -47,17 +49,19 @@ impl Purpose {
         match self {
             Purpose::Run => "remote-approval-key",
             Purpose::Register => "remote-register-key",
+            Purpose::Password => "remote-password-key",
         }
     }
 
     /// 認証アプリに出る名前。**接続先は 1 文字も載せません。**
     ///
-    /// 人はこの名前で 2 つを見分けます。どの言語の人にも同じ文字で出るように、
+    /// 人はこの名前で用途を見分けます。どの言語の人にも同じ文字で出るように、
     /// 英数字だけにしています（画面にも同じ文字を出します）。
     pub fn app_label(self) -> &'static str {
         match self {
             Purpose::Run => "sshboard",
             Purpose::Register => "sshboard-register",
+            Purpose::Password => "sshboard-password",
         }
     }
 
@@ -65,6 +69,7 @@ impl Purpose {
         match self {
             Purpose::Run => RemotePurpose::Run,
             Purpose::Register => RemotePurpose::Register,
+            Purpose::Password => RemotePurpose::Password,
         }
     }
 }
@@ -264,6 +269,22 @@ mod tests {
         let setup = setup_for(Purpose::Run, &key());
         assert!(setup.qr_svg.contains("<svg"), "QR が描けていない");
         assert_eq!(setup.manual, "GEZD GNBV GY3T QOJQ GEZD GNBV GY3T QOJQ");
+    }
+
+    #[test]
+    fn the_password_purpose_has_its_own_entry_and_its_own_seed() {
+        assert_eq!(Purpose::Password.app_label(), "sshboard-password");
+        assert_eq!(Purpose::Password.key_reference(), "remote-password-key");
+        let labels: std::collections::BTreeSet<_> =
+            PURPOSES.iter().map(|purpose| purpose.app_label()).collect();
+        let seeds: std::collections::BTreeSet<_> = PURPOSES
+            .iter()
+            .map(|purpose| purpose.key_reference())
+            .collect();
+        assert_eq!(labels.len(), 3, "認証アプリでの名前が重なっている");
+        assert_eq!(seeds.len(), 3, "種の置き場所が重なっている");
+        let named: Purpose = serde_json::from_str("\"password\"").expect("読めない");
+        assert_eq!(named, Purpose::Password);
     }
 
     #[test]

@@ -2,9 +2,11 @@
 //!
 //! **同じ出力を 2 回実行しない**（PRD §4-1）。
 
+mod mask;
 mod plain;
 mod stream;
 
+pub use mask::{ECHO_WINDOW, MASK, MIN_MASKED_BYTES};
 pub use plain::PlainFilter;
 pub use stream::{OutputStream, StreamStopped, PLAIN_TAIL_LIMIT, RAW_TAIL_LIMIT};
 

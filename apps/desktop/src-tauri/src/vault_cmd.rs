@@ -9,6 +9,7 @@
 //!
 //! 断った理由は文ではなく符丁で返し、文は画面の側で組みます（[`failure::VaultFailure`]）。
 
+pub mod ai_use;
 pub mod clipboard;
 pub mod entries;
 pub mod failure;
@@ -35,6 +36,15 @@ const UNLOCK_REASON: &str = "パスワード管理を開く";
 
 /// パスワード管理の入れ物（解錠の状態も、この中）。アプリに 1 つだけ。
 pub struct VaultState(Arc<Mutex<Vault<SecretStore>>>);
+
+impl VaultState {
+    /// 同じ 1 つの入れ物を、実行体（AI が保存したパスワードを使う口）へ渡す。
+    ///
+    /// **解錠の状態は、画面と同じもの**です。画面で開ければ使え、閉じれば使えません。
+    pub fn shared(&self) -> Arc<Mutex<Vault<SecretStore>>> {
+        Arc::clone(&self.0)
+    }
+}
 
 impl Default for VaultState {
     fn default() -> Self {
@@ -78,8 +88,16 @@ pub fn on_screen() -> bool {
 }
 
 /// 撮るときに伏せるか。パスワードの面が出ていれば、AI が「伏せない」と頼んでも伏せます。
+///
+/// **保存したパスワードを使ってよいかの窓が出ているあいだも同じ**です
+/// （その窓の中に、解錠の欄が出ることがあります）。
 pub fn covers(redact_asked: bool) -> bool {
-    redact_asked || on_screen()
+    covers_when(redact_asked, on_screen(), ai_use::asking())
+}
+
+/// 同じ判定を、状態を渡して（どれか 1 つでも真なら伏せる）。
+pub(crate) fn covers_when(redact_asked: bool, panel_shown: bool, asking_to_use: bool) -> bool {
+    redact_asked || panel_shown || asking_to_use
 }
 
 /// 画面が「パスワードの面を出す／しまう」を伝える。**出す前に呼び、返ってから描きます。**

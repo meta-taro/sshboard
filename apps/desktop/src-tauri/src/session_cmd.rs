@@ -576,7 +576,7 @@ fn should_nudge(question_appeared: bool, window_focused: bool) -> bool {
 /// `Informational` は**一瞬だけ**光ります。それでは
 /// 「裏で聞かれていて気づかない」が直りません。
 /// `Critical` は**窓を見るまで**続きます（前面へは出しません）。
-fn nudge(app: &AppHandle) {
+pub(crate) fn nudge(app: &AppHandle) {
     use tauri::{Manager, UserAttentionType};
     let Some(window) = app.get_webview_window("main") else {
         return;
@@ -1098,6 +1098,9 @@ pub async fn standing_revoke(
 pub async fn standing_revoke_all(engine: State<'_, Arc<Engine>>) -> Result<(), String> {
     engine.revoke_all_standing(Actor::Human).await;
     engine.console_grant_revoke(Actor::Human).await;
+    // **保存したパスワードを使ってよいかの問いも、断って下ろす。**止めたのに問いだけ残さない。
+    // 断るだけなので、入れ物が閉じていても通ります。失敗しても、止める方は止めません。
+    let _ = engine.answer_login_use(Actor::Human, false).await;
     Ok(())
 }
 

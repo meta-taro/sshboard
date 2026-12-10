@@ -34,10 +34,14 @@ mod closed;
 pub use answers::OperationAnswer;
 pub use closed::ClosedConnection;
 pub use remote::RemotePurpose;
+pub use saved_login::{
+    LoginApproval, LoginApprovedBy, LoginTarget, LoginTargetKind, LoginUseAsk, LoginUsed,
+};
 mod asking;
 /// 端末を番号で指す口（握りを取り返す・窓の大きさ）。
 mod by_id;
 mod remote;
+mod saved_login;
 
 /// OS ストアの区分名。**接続一覧には参照名しか置かない**（D11）。
 const KEYRING_SERVICE: &str = "sshboard";
@@ -320,6 +324,12 @@ pub struct Engine {
     standing: Mutex<Vec<StandingAllowance>>,
     /// **出先の許可（6 桁）**の種と、使った数字・続けて違った回数（2026-12-04）。
     remote: Mutex<remote::RemoteGate>,
+    /// **パスワード管理の入れ物**（アプリが起動のときに繋ぎます。繋がれていなければ使えません）。
+    logins: std::sync::OnceLock<Arc<dyn crate::saved_login::SavedLogins>>,
+    /// **AI が保存したパスワードを使いたいと言っている。**人が答えるまで、画面に出ます。
+    login_use_request: watch::Sender<Option<saved_login::LoginUseAsk>>,
+    /// その問いを待っている呼びへの、答えの渡し口。
+    login_use_answer: Mutex<Option<tokio::sync::oneshot::Sender<bool>>>,
     /// **最後に人が答えた操作の問い**（2026-12-07）。許可か拒否かを、あとから読むため。
     last_answer: Mutex<Option<answers::Answered>>,
     /// **人が 1 回入れた sudo のパスワード**（接続ごと・2026-11-16）。
@@ -375,6 +385,7 @@ impl Engine {
         let (operation_proposal, _) = watch::channel(None);
         let (transfer_feed, _) = watch::channel(None);
         let (console_grant_changed, _) = watch::channel(None);
+        let (login_use_request, _) = watch::channel(None);
         Self {
             band,
             diag,
@@ -398,6 +409,9 @@ impl Engine {
             operation_approvals: Mutex::new(Vec::new()),
             standing: Mutex::new(Vec::new()),
             remote: Mutex::new(remote::RemoteGate::default()),
+            logins: std::sync::OnceLock::new(),
+            login_use_request,
+            login_use_answer: Mutex::new(None),
             last_answer: Mutex::new(None),
             sudo_secrets: Mutex::new(std::collections::HashMap::new()),
             console_grant: Mutex::new(None),
@@ -539,6 +553,7 @@ impl Engine {
         let mut passphrase = self.passphrase_request.subscribe();
         let mut host_key = self.host_key_request.subscribe();
         let mut operation = self.operation_request.subscribe();
+        let mut saved_login = self.login_use_request.subscribe();
 
         let deadline = tokio::time::Instant::now() + how_long;
         let gave_up = |standing: Vec<String>, ever_asked: bool| {
@@ -561,6 +576,7 @@ impl Engine {
                     _ = passphrase.changed() => {}
                     _ = host_key.changed() => {}
                     _ = operation.changed() => {}
+                    _ = saved_login.changed() => {}
                 }
             })
             .await;
@@ -603,6 +619,9 @@ impl Engine {
         }
         if self.operation_request.borrow().is_some() {
             waiting.push("operation".to_owned());
+        }
+        if self.login_use_request.borrow().is_some() {
+            waiting.push("savedLogin".to_owned());
         }
         waiting
     }

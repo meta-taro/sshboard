@@ -10,6 +10,7 @@
 	import HostKeyDialog from '$lib/components/HostKeyDialog.svelte';
 	import OperationRequestDialog from '$lib/components/OperationRequestDialog.svelte';
 	import StandingDialog, { type Standing } from '$lib/components/StandingDialog.svelte';
+	import SavedLoginGate from '$lib/components/SavedLoginGate.svelte';
 	import RemoteApprovalDialog, {
 		type RemoteEntry,
 		type RemotePurpose,
@@ -2421,6 +2422,12 @@
 			onRefuse={() => answerHostKey(false)}
 		/>
 	{/if}
+
+	<!--
+		**AI が保存したパスワードを使いたい。**AI は中身を読みません ——
+		使うたびに、題と打つ先をここで人が確かめます（「今後も許可」はありません）。
+	-->
+	<SavedLoginGate nameOf={(id) => session.all.find((held) => held.id === id)?.name} />
 
 	{#if consoleAsk === 'ai'}
 		<ConsoleRequestDialog

@@ -38,5 +38,7 @@ sshboard-connections = { path = "../sshboard-connections" }
 sshboard-engine = { path = "../sshboard-engine" }
 sshboard-readonly = { path = "../sshboard-readonly" }
 sshboard-ssh = { path = "../sshboard-ssh" }
+# 出先の 6 桁（偽の種）を作って、用途の区別を確かめるため。
+sshboard-credentials = { path = "../sshboard-credentials" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

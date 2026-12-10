@@ -9,6 +9,7 @@ mod capture;
 mod channel;
 mod check_tools;
 mod http;
+mod login_tools;
 mod open_files;
 mod server;
 mod ssh_tools;
@@ -20,11 +21,12 @@ pub use capture::{WindowCapture, WindowShot};
 pub use channel::{answered, channel_notice, Waiting, CHANNEL_CAPABILITY, CHANNEL_METHOD};
 pub use check_tools::{CheckId, ProposedCheck, ProposedStep};
 pub use http::{new_token, serve, McpEndpoint, ServeParts, MCP_PATH};
+pub use login_tools::UseSavedLogin;
 pub use server::{
     CaptureWindow, MarkConnection, RegisterConnection, SshboardMcp, DEFAULT_ACK_TIMEOUT,
 };
 pub use ssh_tools::{
-    ConnectionId, HowMany, MaybeConnectionId, OpenConsole, ReadLog, ReadonlyCommandId, RemotePath,
-    Search, ServiceName, TypeIntoConsole, UploadFile, WriteFile,
+    CodeFromPerson, ConnectionId, HowMany, MaybeConnectionId, OpenConsole, ReadLog,
+    ReadonlyCommandId, RemotePath, Search, ServiceName, TypeIntoConsole, UploadFile, WriteFile,
 };
 pub use view::{ShowView, VIEWS};

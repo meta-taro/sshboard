@@ -31,6 +31,7 @@ SOURCES = [
     ROOT / "crates/sshboard-mcp/src/server.rs",
     ROOT / "crates/sshboard-mcp/src/check_tools.rs",
     ROOT / "crates/sshboard-mcp/src/agent_screen.rs",
+    ROOT / "crates/sshboard-mcp/src/login_tools.rs",
 ]
 
 # **束の名前と並びは人が決める。**コードの並び順は実装の都合で変わるため。
@@ -48,8 +49,9 @@ GROUPS = [
     # それでも `cmds` に置きます: 人が読むときの関心は「コマンドの話」で同じだからです。
     ("cmds", ["list_readonly_commands", "run_readonly", "list_checks", "run_check", "propose_check", "list_operations",
               "run_operation", "approve_with_code", "propose_operation", "withdraw_proposal"]),
+    # `use_saved_login` は**端末へ打つ口**なので、端末の束に置きます（AI は中身を読みません）。
     ("console", ["console_open", "console_type", "console_stop", "console_release", "read_stream",
-                 "list_consoles", "read_console"]),
+                 "list_consoles", "read_console", "list_saved_logins", "use_saved_login"]),
     ("screen", ["show_view", "screen", "capture_window", "pending_status", "await_answer", "diagnostics"]),
     ("itself", ["about_sshboard", "ping"]),
 ]

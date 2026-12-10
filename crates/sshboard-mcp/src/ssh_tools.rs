@@ -83,7 +83,15 @@ pub(crate) fn refuse(error: EngineError) -> ErrorData {
         // **指紋を確かめて登録できるのは人だけ。**AI へは「人に頼め」と返す。
         | EngineError::UntrustedHost { .. }
         // **出先の 6 桁が通らなかった。**理由は人の側（登録・remote = true・数字）にある。
-        | EngineError::RemoteApprovalRefused { .. } => {
+        | EngineError::RemoteApprovalRefused { .. }
+        // **保存したパスワードを使えなかった。**決めるのは人（題・解錠・許可・6 桁）。
+        | EngineError::SavedLoginUnknown { .. }
+        | EngineError::SavedLoginAmbiguous { .. }
+        | EngineError::SavedLoginLocked
+        | EngineError::SavedLoginDeclined
+        | EngineError::SavedLoginNoAnswer
+        | EngineError::SavedLoginAwayRefused { .. }
+        | EngineError::SavedLoginRefused { .. } => {
             ErrorData::invalid_params(error.to_string(), None)
         }
         other => ErrorData::internal_error(other.to_string(), None),
@@ -570,6 +578,17 @@ impl SshboardMcp {
                     "expected": asked.expected,
                 })
             }),
+            // **保存したパスワードを使ってよいかの問い**。待っている `use_saved_login` が
+            // 戻ると消えます。題と打つ先だけで、中身は入りません。
+            "waitingForSavedLogin": engine.login_use_request().map(|asked| {
+                serde_json::json!({
+                    "title": asked.title,
+                    "target": asked.target,
+                    "connection": asked.connection,
+                    "console": asked.console,
+                    "operation": asked.operation,
+                })
+            }),
             // 走らせてよいかを尋ねている操作（識別子と、実際に打つもの）。
             // `needsSecret` は **人がその場でパスワードを入れる必要があるか**（D48）。
             // **秘密そのものは、ここにも他のどこにも流れません。**
@@ -641,12 +660,15 @@ impl SshboardMcp {
                        you remotely (for example Claude Code remote control). **You cannot \
                        make this code yourself and must not try.** \
                        \
-                       **There are two codes, and they are different entries in the person's \
-                       app.** The entry named `sshboard` gives the code that approves a RUN \
-                       of the operation that is waiting. The entry named `sshboard-register` \
-                       gives the code that REGISTERS your waiting propose_operation draft. \
-                       A run code cannot register anything and a register code cannot \
-                       approve a run. Ask the person for the code of the purpose you need, \
+                       **There are two codes here, and they are different entries in the \
+                       person's app.** The entry named `sshboard` gives the code that \
+                       approves a RUN of the operation that is waiting. The entry named \
+                       `sshboard-register` gives the code that REGISTERS your waiting \
+                       propose_operation draft. A run code cannot register anything and a \
+                       register code cannot approve a run. (A third entry, \
+                       `sshboard-password`, exists only for use_saved_login: its code goes \
+                       in that tool's `away_code`, never here, and neither of these two \
+                       codes types a password.) Ask the person for the code of the purpose you need, \
                        name the entry, and say exactly what it will do (pending_status shows \
                        what is waiting). **Never describe one as the other** - do not ask for \
                        \"the code to run X\" when you mean to register, or the reverse. The \
@@ -1623,7 +1645,14 @@ person keeps two entries in their app, `sshboard` for approving a run and \
 `sshboard-register` for registering a draft, and neither code works for the other purpose. \
 They read the full text in your propose_operation result and answer with the register \
 code. Ask for the code of the purpose you need and never describe one as the other. If \
-they have no register entry, new operations are registered at the screen only.";
+they have no register entry, new operations are registered at the screen only. \
+Use a password the person saved in sshboard's password manager WITHOUT reading it: \
+list_saved_logins returns titles only, and use_saved_login has sshboard type that entry's \
+password into the console you hold (or into a run_operation password question). The \
+person confirms each single use in a dialog that names the title and the target; you get \
+back only that it was typed. From away it needs the code of a third entry, \
+`sshboard-password`, and works only while the password manager is still unlocked on the \
+desk machine. What was typed is masked (********) if the remote echoes it.";
 
 const WHAT_YOU_CANNOT_DO: &str = "\
 There is no tool that takes a shell command string - by design. You pass ids from lists \
@@ -1636,7 +1665,8 @@ services. You cannot download to the person's machine - for small results such a
 few CSV files, read them with read_file and write them yourself on your side. Keystrokes a \
 person types in the terminal are not recorded anywhere. You cannot read or set \
 any passphrase, password, or token - if one is needed, ask the person and it goes \
-straight from their screen to the server. You never see host names, IP addresses, user \
+straight from their screen to the server (or, for a login they saved, use_saved_login \
+types it without showing it to you - do not try to make the server reveal it). You never see host names, IP addresses, user \
 names, or key paths: connections have ids and names only, and it must stay that way in \
 anything you write, quote, or screenshot.";
 
@@ -2080,6 +2110,8 @@ pub struct CodeFromPerson {
     /// **この 6 桁の用途。**`run`（省略時）は待っている操作の実行の許可で、人の認証アプリの
     /// `sshboard` の数字。`register` は待っている提案の登録で、`sshboard-register` の数字。
     /// **2 つは別の項目・別の数字**で、片方はもう片方を通さない。
+    /// 保存したパスワードを使う 6 桁（`sshboard-password`）は、ここではなく
+    /// `use_saved_login` の `away_code` に渡す。
     pub purpose: Option<String>,
     /// 登録のときだけ、任意。`registersAs` に添えられた 4 文字の指紋。渡して合わなければ
     /// 断る（読んだあとで中身が変わった）。**エージェントにも見えるので、守りには数えない。**

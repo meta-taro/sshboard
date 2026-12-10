@@ -9,6 +9,9 @@
 /// 人の認証アプリでの項目名（画面が登録のときに付ける名前と同じ）。
 pub(crate) const RUN_ENTRY: &str = "sshboard";
 pub(crate) const REGISTER_ENTRY: &str = "sshboard-register";
+/// 保存したパスワードを使うための項目。**`approve_with_code` では受けません**
+/// （`use_saved_login` の `away_code` に渡します。何へ打つかと一緒に渡させるためです）。
+pub(crate) const PASSWORD_ENTRY: &str = "sshboard-password";
 
 /// `approve_with_code` に渡された 6 桁の用途。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,6 +37,13 @@ pub(crate) fn purpose_of(
              どちらの用途の 6 桁を人にもらったのかを確かめてください"
                 .to_owned(),
         ),
+        // **パスワード用の 6 桁は、ここでは使わせない。**この口は「いま出ている問い」を通すもので、
+        // 保存したパスワードを使う頼みは、題と打つ先を一緒に渡す `use_saved_login` が受けます。
+        (Some("password"), _) => Err(format!(
+            "パスワード用（`{PASSWORD_ENTRY}`）の 6 桁は、この口では受けません。\
+             `use_saved_login` を、題と打つ先と一緒に、`away_code` にその 6 桁を入れて呼んでください。\
+             6 桁は使っていません"
+        )),
         (Some(other), _) => Err(format!(
             "`purpose` は run か register です（渡されたもの: {other}）"
         )),
@@ -142,6 +152,15 @@ mod tests {
         );
         // 前の版の呼び方（指紋だけ）。
         assert_eq!(purpose_of(None, true), Ok(CodePurpose::Register));
+    }
+
+    #[test]
+    fn a_password_code_is_sent_to_the_tool_that_knows_what_will_be_typed() {
+        let refused = purpose_of(Some("password"), false).unwrap_err();
+
+        assert!(refused.contains("use_saved_login"), "{refused}");
+        assert!(refused.contains("away_code"), "{refused}");
+        assert!(refused.contains(PASSWORD_ENTRY), "{refused}");
     }
 
     #[test]

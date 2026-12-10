@@ -5,9 +5,11 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use tokio::sync::broadcast;
 
+use crate::mask::{Masks, ECHO_WINDOW};
 use crate::plain::PlainFilter;
 
 /// 追いつかない購読者を切るまでの猶予。
@@ -50,6 +52,10 @@ pub struct OutputStream {
     /// 直近の生の出力。**画面を描き直すためだけに持ちます。**
     raw_tail: Mutex<Vec<u8>>,
     stopped: AtomicBool,
+    /// **打ち込んだ秘密**（保存したパスワード）。出力に混ざったら、印に置き換えます。
+    masks: Mutex<Masks>,
+    /// 秘密を 1 つでも覚えているか。**覚えていなければ、出力には一切触りません。**
+    masking: AtomicBool,
 }
 
 impl OutputStream {
@@ -63,7 +69,33 @@ impl OutputStream {
             plain_tail: Mutex::new(String::new()),
             raw_tail: Mutex::new(Vec::new()),
             stopped: AtomicBool::new(false),
+            masks: Mutex::new(Masks::default()),
+            masking: AtomicBool::new(false),
         }
+    }
+
+    /// **これから打ち込む秘密を覚える。**以後、この出力に混ざったら印（[`crate::MASK`]）に変えます。
+    ///
+    /// **打つ前に呼びます**（打ってからでは、返ってきた字が先に流れます）。
+    /// 生にも素にも、流す分にも溜めた分にも効きます。塊の境目で割れていても同じです。
+    pub fn mask(&self, secret: &str) {
+        self.mask_for(secret, ECHO_WINDOW);
+    }
+
+    /// 同じものを、**打った直後に末尾を止める長さ**を決めて。
+    ///
+    /// `Duration::ZERO` なら、流す分は止めません（溜めた分は、いつも見直します）。
+    pub fn mask_for(&self, secret: &str, echo_window: Duration) {
+        let mut masks = self.masks();
+        masks.remember(secret.as_bytes(), echo_window, Instant::now());
+        self.masking.store(!masks.is_empty(), Ordering::SeqCst);
+    }
+
+    fn masks(&self) -> std::sync::MutexGuard<'_, Masks> {
+        // 毒されても止めません。ここで諦めると、以後の出力が伏せられずに流れます。
+        self.masks
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// GUI 向け。**ANSI を落とさない。**
@@ -84,9 +116,23 @@ impl OutputStream {
             return Err(StreamStopped);
         }
 
+        // **秘密を覚えているときだけ、流す前に印へ変える。**覚えていなければ素通しです。
+        let masking = self.masking.load(Ordering::SeqCst);
+        let masked;
+        let chunk = if masking {
+            masked = self.masks().live(chunk, Instant::now());
+            if masked.is_empty() {
+                // 秘密の頭かもしれない末尾だけだった。続きが届くまで流しません。
+                return Ok(());
+            }
+            masked.as_slice()
+        } else {
+            chunk
+        };
+
         // 生を先に出す。人が見ている面を待たせない。
         let _ = self.raw.send(chunk.to_vec());
-        self.remember_raw(chunk);
+        self.remember_raw(chunk, masking);
 
         // フィルタが panic することは無いが、仮に毒されても止めない。
         // ここで諦めると、以後 MCP 側だけが黙って死ぬ。
@@ -96,10 +142,16 @@ impl OutputStream {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let text = filter.push(chunk);
         drop(filter);
+        // 色などを挟んで届いた秘密は、生では続いていなくても、素では続きます。
+        let text = if masking {
+            self.masks().text(text)
+        } else {
+            text
+        };
 
         // 空文字を送らない。エスケープだけのチャンクで購読者を起こさない。
         if !text.is_empty() {
-            self.remember(&text);
+            self.remember(&text, masking);
             let _ = self.plain.send(text);
         }
 
@@ -143,12 +195,16 @@ impl OutputStream {
             .clone()
     }
 
-    fn remember_raw(&self, chunk: &[u8]) {
+    fn remember_raw(&self, chunk: &[u8], masking: bool) {
         let mut tail = self
             .raw_tail
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tail.extend_from_slice(chunk);
+        if masking {
+            // **塊の境目で割れて届いた秘密を、つながった所で伏せる。**
+            self.masks().settle_bytes(&mut tail, chunk.len());
+        }
 
         if tail.len() <= RAW_TAIL_LIMIT {
             return;
@@ -159,12 +215,15 @@ impl OutputStream {
         tail.drain(..cut);
     }
 
-    fn remember(&self, text: &str) {
+    fn remember(&self, text: &str, masking: bool) {
         let mut tail = self
             .plain_tail
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tail.push_str(text);
+        if masking {
+            self.masks().settle_text(&mut tail, text.len());
+        }
 
         if tail.len() <= PLAIN_TAIL_LIMIT {
             return;

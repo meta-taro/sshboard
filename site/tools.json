@@ -1,5 +1,5 @@
 {
- "total": 49,
+ "total": 51,
  "groups": [
   {
    "key": "connect",
@@ -187,6 +187,14 @@
     {
      "name": "read_console",
      "line": "Read the plain-text tail of ONE console's output - including a console the person opened and is using."
+    },
+    {
+     "name": "list_saved_logins",
+     "line": "List the TITLES of the logins the person saved in sshboard's password manager."
+    },
+    {
+     "name": "use_saved_login",
+     "line": "Have sshboard type the password of one saved login for you - into the console you are holding, or into a run_operation question that is waiting for a password."
     }
    ]
   },

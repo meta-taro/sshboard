@@ -46,11 +46,16 @@ pub enum RemotePurpose {
     Run,
     /// AI が出した新しい操作の案を、`operations.toml` へ登録する。
     Register,
+    /// **保存したパスワードを、AI が握っている端末へ打つ**（AI は中身を読みません）。
+    ///
+    /// 実行の数字で打てると、「X を走らせるので 6 桁をください」と頼んで受け取った数字で、
+    /// 人の知らないうちにパスワードを使えてしまいます。
+    Password,
 }
 
 /// 1 つの用途の状態。**種は外へ出しません。**
 #[derive(Default)]
-struct PurposeGate {
+pub(super) struct PurposeGate {
     key: Option<OneTimeKey>,
     /// 前に通した区切り。**これ以前の数字は通しません**（使い回させない）。
     last_step: Option<u64>,
@@ -63,6 +68,7 @@ struct PurposeGate {
 pub(crate) struct RemoteGate {
     run: PurposeGate,
     register: PurposeGate,
+    password: PurposeGate,
 }
 
 impl RemotePurpose {
@@ -71,15 +77,17 @@ impl RemotePurpose {
         match self {
             RemotePurpose::Run => "実行用",
             RemotePurpose::Register => "登録用",
+            RemotePurpose::Password => "パスワード用",
         }
     }
 }
 
 impl RemoteGate {
-    fn of(&mut self, purpose: RemotePurpose) -> &mut PurposeGate {
+    pub(super) fn of(&mut self, purpose: RemotePurpose) -> &mut PurposeGate {
         match purpose {
             RemotePurpose::Run => &mut self.run,
             RemotePurpose::Register => &mut self.register,
+            RemotePurpose::Password => &mut self.password,
         }
     }
 }
@@ -279,7 +287,7 @@ impl Engine {
     }
 
     /// **6 桁を 1 回使う。**使い回しの禁止と違った回数は、渡された用途のものだけを動かします。
-    fn spend_code(
+    pub(super) fn spend_code(
         &self,
         gate: &mut PurposeGate,
         purpose: RemotePurpose,
@@ -312,8 +320,8 @@ impl Engine {
                 );
                 Err(refused(&format!(
                     "6 桁が合いません（あと {left} 回で止まります）。ここで要るのは{}の 6 桁です。\
-                     実行用と登録用は、人の認証アプリでは別の項目です —— \
-                     どちらの用途の数字が要るのかを人に正しく伝え、その項目の数字をもらってください",
+                     実行用・登録用・パスワード用は、人の認証アプリでは別の項目です —— \
+                     どの用途の数字が要るのかを人に正しく伝え、その項目の数字をもらってください",
                     purpose.entry()
                 )))
             }
@@ -322,7 +330,10 @@ impl Engine {
 }
 
 /// その用途で、登録されていて、止まっていない種。
-fn usable_key(gate: &PurposeGate, purpose: RemotePurpose) -> Result<OneTimeKey, EngineError> {
+pub(super) fn usable_key(
+    gate: &PurposeGate,
+    purpose: RemotePurpose,
+) -> Result<OneTimeKey, EngineError> {
     let Some(key) = gate.key.clone() else {
         return Err(refused(match purpose {
             RemotePurpose::Run => {
@@ -334,6 +345,12 @@ fn usable_key(gate: &PurposeGate, purpose: RemotePurpose) -> Result<OneTimeKey, 
                  出先でも登録できるようにするには、人が机の前で、画面の［出先の許可］から\
                  登録用の項目を認証アプリへ足します。**実行用の 6 桁では登録できません**"
             }
+            RemotePurpose::Password => {
+                "出先からは、保存したパスワードを使えません。パスワード用の 6 桁が、まだ用意されていません。\
+                 出先でも使えるようにするには、人が机の前で、画面の［出先の許可］から\
+                 パスワード用の項目（sshboard-password）を認証アプリへ足します。\
+                 **実行用・登録用の 6 桁では使えません**"
+            }
         }));
     };
     if gate.wrong >= WRONG_LIMIT {
@@ -343,6 +360,10 @@ fn usable_key(gate: &PurposeGate, purpose: RemotePurpose) -> Result<OneTimeKey, 
             }
             RemotePurpose::Register => {
                 "6 桁が続けて違ったので、出先からの登録を止めています。画面の前で登録用の項目を登録し直すまで使えません"
+            }
+            RemotePurpose::Password => {
+                "6 桁が続けて違ったので、出先から保存したパスワードを使う口を止めています。\
+                 画面の前でパスワード用の項目を登録し直すまで使えません"
             }
         }));
     }

@@ -175,4 +175,27 @@ describe('出先の許可の登録', () => {
 		render(RemoteApprovalDialog, { props: props({ entries: entries(true, true) }) });
 		expect(screen.getByText(i18n.t('remote.pick'))).toBeTruthy();
 	});
+
+	test('lists using a saved password as a third entry with its own name in the app', async () => {
+		// **3 つ目の用途。**実行用・登録用の数字では、保存したパスワードは使えません。
+		const onBegin = vi.fn();
+		const { container } = render(RemoteApprovalDialog, {
+			props: props({
+				entries: [
+					...entries(true, true),
+					{ purpose: 'password', label: 'sshboard-password', paired: false }
+				],
+				onBegin
+			})
+		});
+		const password = section(container, 'password');
+		expect(password.getByText(i18n.t('remote.password.title'))).toBeTruthy();
+		expect(password.getByText('sshboard-password')).toBeTruthy();
+		expect(password.getByText(i18n.t('remote.notPaired'))).toBeTruthy();
+		// 入れ物が開いている間だけ、と読める。
+		expect(password.getByText(i18n.t('remote.password.about'))).toBeTruthy();
+		await fireEvent.click(password.getByRole('button', { name: i18n.t('remote.start') }));
+		expect(onBegin).toHaveBeenCalledWith('password');
+		expect(onBegin).toHaveBeenCalledTimes(1);
+	});
 });

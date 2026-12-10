@@ -157,6 +157,20 @@ pub enum EngineError {
     ///
     /// **画面の問いは消しません。**画面の前の人は、いつでも押せます。
     RemoteApprovalRefused { reason: String },
+    /// **その題の項目が、パスワード管理に無い。**
+    SavedLoginUnknown { title: String },
+    /// **同じ題の項目が何件もある。**勝手に 1 件選びません。
+    SavedLoginAmbiguous { title: String, count: usize },
+    /// **パスワード管理が閉じている。**開けられるのは、画面の前の人だけです。
+    SavedLoginLocked,
+    /// **人が画面で「使わない」と答えた。**打っていません。
+    SavedLoginDeclined,
+    /// **時間内に、人の答えが無かった。**問いは下ろしました（あとから押されて打つことはありません）。
+    SavedLoginNoAnswer,
+    /// **出先の 6 桁（パスワード用）で通せなかった。**打っていません。
+    SavedLoginAwayRefused { reason: String },
+    /// 保存したパスワードを使えなかった、そのほかの理由。**打っていません。**
+    SavedLoginRefused { reason: String },
     /// SSH 側の失敗。ホスト鍵の不一致もここに入る。
     Ssh(sshboard_ssh::SshError),
     /// ローカルのファイルが読めない・書けない。
@@ -363,6 +377,39 @@ impl fmt::Display for EngineError {
                 "出先の 6 桁では許可できませんでした: {reason}。\
                  **問いは画面に残っています**（画面の前の人は押せます）"
             ),
+            EngineError::SavedLoginUnknown { title } => write!(
+                f,
+                "「{title}」という題の項目は、パスワード管理にありません。\
+                 list_saved_logins で題を確かめてください（題は、人が付けた名前そのままです）"
+            ),
+            EngineError::SavedLoginAmbiguous { title, count } => write!(
+                f,
+                "「{title}」という題の項目が {count} 件あります。どれを使うか決められないので、打っていません。\
+                 人に、画面の「パスワード」で題を別々のものに変えてもらってください"
+            ),
+            EngineError::SavedLoginLocked => write!(
+                f,
+                "パスワード管理が閉じています。**打っていません。**開けられるのは画面の前の人だけです \
+                 （確かめの窓の中で開けられます）。人が開けたら、もう一度呼んでください"
+            ),
+            EngineError::SavedLoginDeclined => write!(
+                f,
+                "人の画面で、保存したパスワードを使うことは断られました（または問いが取り下げられました）。\
+                 **打っていません。**もう一度尋ねないでください —— 人が使ってよいと言ったときだけ、呼び直してください"
+            ),
+            EngineError::SavedLoginNoAnswer => write!(
+                f,
+                "時間内に、人の答えがありませんでした。**打っていません。問いは画面から下ろしました** \
+                 （あとから押されて、別の場面の端末へ打つことが無いようにです）。\
+                 人が画面の前に居ることを確かめてから、もう一度呼んでください（同じ問いを出し直します）"
+            ),
+            EngineError::SavedLoginAwayRefused { reason } => write!(
+                f,
+                "出先の 6 桁では、保存したパスワードを使えませんでした: {reason}。**打っていません**"
+            ),
+            EngineError::SavedLoginRefused { reason } => {
+                write!(f, "保存したパスワードを使えません: {reason}")
+            }
             EngineError::Ssh(error) => write!(f, "{error}"),
             EngineError::Local(detail) => write!(f, "手元のファイルを扱えません: {detail}"),
         }
