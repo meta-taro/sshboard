@@ -101,3 +101,81 @@ for (const locale of LOCALES) {
 		});
 	}
 }
+
+/**
+ * **広い窓では、ヘッダーが 1 段に収まること**（Issue #37）。
+ *
+ * 6 つ目のタブ（Passwords）を足したら、英語の画面では 1300px の幅でも
+ * MCP の釦だけが 2 段目の左端へ落ちました。上の試験は窓の操作と製品名しか見ておらず、
+ * **何段になったかを測っていなかった**ので通っていました。
+ *
+ * **1240px から上は、出せる言語の全部で 1 段**に収まることを測ります。
+ * 1240px は Windows の窓でよく在る幅で、落ちたときの境目でした（1240 と 1241 の両側を測る）。
+ * 1500px は、隙間を詰めて長い文言を短くする規則が終わるいまの境目です
+ * （1500 と 1501 の両側を測る。詰めない並びは、いちばん長い言語で 1484px 要ります）。
+ * 言語の一覧は `src/lib/i18n/locales.ts` の `LOCALES` と揃えること。
+ */
+const ONE_ROW_WIDTHS = [1240, 1241, 1300, 1400, 1500, 1501] as const;
+const ALL_LOCALES = [
+	'en',
+	'ja',
+	'ko',
+	'zh-CN',
+	'zh-TW',
+	'de',
+	'fr',
+	'es',
+	'pt-BR',
+	'ru',
+	'it'
+] as const;
+
+/** 1 段に並んでいるはずの札。左から順。 */
+const ROW_ITEMS = [
+	'.brand',
+	'.tabs',
+	'.mask-toggle',
+	'.stop-ai',
+	'.about-open',
+	'button.mcp',
+	'.window-controls'
+] as const;
+
+for (const locale of ALL_LOCALES) {
+	for (const width of ONE_ROW_WIDTHS) {
+		test(`${locale} · ${width}px keeps every header item on one row`, async ({ page }) => {
+			await open(page, locale, width);
+			await expect(page.locator('html')).toHaveAttribute('lang', locale);
+
+			const boxes = await page.evaluate((selectors) => {
+				return selectors.map((selector) => {
+					const el = document.querySelector(`header ${selector}`);
+					const r = el?.getBoundingClientRect();
+					return {
+						selector,
+						top: r?.top ?? -1,
+						bottom: r?.bottom ?? -1,
+						left: r?.left ?? -1,
+						width: r?.width ?? 0
+					};
+				});
+			}, ROW_ITEMS);
+
+			for (const box of boxes) {
+				expect(box.width, `${box.selector} が描かれていない`).toBeGreaterThan(0);
+			}
+
+			// **同じ段 ＝ 縦の範囲が全員で重なる。**高さの違う札（36px と 52px）が混ざるので、
+			// 上端の一致ではなく「どの札の上端も、いちばん高い下端より上」で測ります。
+			const highestBottom = Math.min(...boxes.map((b) => b.bottom));
+			const dropped = boxes.filter((b) => b.top >= highestBottom).map((b) => b.selector);
+			expect(dropped, '2 段目へ落ちた札がある').toEqual([]);
+
+			// 左から右へ、決めた順に並んでいること（折り返すと左端へ戻る）。
+			const lefts = boxes.map((b) => Math.round(b.left));
+			expect(lefts, '札の並びが左から右になっていない').toEqual(
+				[...lefts].sort((a, b) => a - b)
+			);
+		});
+	}
+}

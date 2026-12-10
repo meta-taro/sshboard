@@ -378,7 +378,10 @@ describe('狭い窓でも、閉じる釦と MCP の釦は消えない（Windows 
 	test('never lets the MCP button become a bare icon', () => {
 		// 文言を隠すなら、**短い言い方を出す。**印だけでは何の釦か分かりません。
 		expect(source).toContain('class="mcp-short"');
-		const narrow = source.slice(source.indexOf('@media (max-width: 1240px)'));
+		// 詰めた並びの境目は 1500px（英語などが 1240px を超えても 1 段に入らなかったため）。
+		const at = source.indexOf('@media (max-width: 1500px)');
+		expect(at, '詰めた並びの規則が無い').toBeGreaterThan(-1);
+		const narrow = source.slice(at);
 		expect(narrow).toMatch(/\.mcp \.mcp-short \{\s*display: inline;/);
 	});
 });
