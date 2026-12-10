@@ -76,9 +76,11 @@
 
 > **用途別の読み取りツールは書き終わりました**（`stat` / `search` / `disk_usage` /
 > `process_list` / `service_status` / `read_log` / `network_listen` / `runtime_versions`）。
-> MCP は **49 本**です（`grep -rho '#\[tool(' crates/sshboard-mcp/src/ | wc -l` で数えられます）。
+> MCP は **51 本**です（`grep -rho '#\[tool(' crates/sshboard-mcp/src/ | wc -l` で数えられます）。
+> 2026-12-10 に `list_saved_logins` / `use_saved_login` を足しました（**保存したパスワードを、AI が読まずに使う**。返すのは題と「打った／断った」だけ。使うたびに画面で人が確かめる。出先は 3 つ目の種 `sshboard-password` の 6 桁＋指紋。打った字は出力で伏せるが、守りは人の確かめ）。
+> 2026-12-09 に出先の 6 桁を用途ごとの種に分けました（走らせる `sshboard`・登録する `sshboard-register`。**片方の数字はもう片方に使えない**）。
 > 2026-12-07 に `services_overview` を足しました（**いくつかのサービスの自動起動と稼働を 1 回で読む**。読むだけ・名前は 1 つずつ囲う）。
-> 2026-12-06 に `approve_with_code` へ `fingerprint` を足しました（**出先から提案を登録する**。人はツールの結果で全文を読み、6 桁と指紋を打ち返す。指紋はスマホの種で鍵をかけるのでエージェントは作れない。登録しても走らない）。
+> 2026-12-06 に `approve_with_code` へ `fingerprint` を足しました（**出先から提案を登録する**。人はツールの結果で全文を読み、登録用の 6 桁を打ち返す。指紋は読んだあとの差し替えに気づくためのもので、ツールの結果に出てエージェントにも読めるので守りには数えない。登録しても走らない）。
 > 2026-12-04 に `approve_with_code` を足しました（**出先の許可**。人が RC で打ち返したスマホの 6 桁を渡すだけ。`remote = true` の操作だけ・種はエージェントが持たない）。
 > 2026-11-27 に `withdraw_proposal` を足しました（**AI が自分の返事待ちの提案を取り下げる**。何も書かず、何も走らない）。
 > 2026-11-19 に `rename_file` / `remove_file` を足しました（Issue #27。**囲いの中のファイル 1 つだけ**）。
