@@ -6306,7 +6306,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-band"
-version = "0.1.71"
+version = "0.1.72"
 dependencies = [
  "serde",
  "serde_json",
@@ -6315,7 +6315,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-bundle"
-version = "0.1.71"
+version = "0.1.72"
 dependencies = [
  "age",
  "serde",
@@ -6327,7 +6327,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-connections"
-version = "0.1.71"
+version = "0.1.72"
 dependencies = [
  "directories",
  "serde",
@@ -6339,7 +6339,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-credentials"
-version = "0.1.71"
+version = "0.1.72"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -6362,7 +6362,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-desktop"
-version = "0.1.71"
+version = "0.1.72"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -6394,7 +6394,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-diag"
-version = "0.1.71"
+version = "0.1.72"
 dependencies = [
  "serde",
  "serde_json",
@@ -6402,7 +6402,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-engine"
-version = "0.1.71"
+version = "0.1.72"
 dependencies = [
  "serde",
  "sshboard-band",
@@ -6419,7 +6419,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-mcp"
-version = "0.1.71"
+version = "0.1.72"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -6443,7 +6443,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-readonly"
-version = "0.1.71"
+version = "0.1.72"
 dependencies = [
  "chrono",
  "serde",
@@ -6454,7 +6454,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-ssh"
-version = "0.1.71"
+version = "0.1.72"
 dependencies = [
  "base64 0.22.1",
  "russh",
@@ -6470,7 +6470,7 @@ dependencies = [
 
 [[package]]
 name = "sshboard-stream"
-version = "0.1.71"
+version = "0.1.72"
 dependencies = [
  "tokio",
 ]
