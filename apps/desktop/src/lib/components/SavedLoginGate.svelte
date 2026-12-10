@@ -11,7 +11,7 @@
 	import { onMount } from 'svelte';
 
 	import { i18n } from '$lib/i18n/i18n.svelte';
-	import { failureText, isLockedFailure, type VaultStatus } from '$lib/vault/vault';
+	import { failureText, isLockedFailure, isVaultFailure, type VaultStatus } from '$lib/vault/vault';
 
 	import SavedLoginDialog, { type SavedLoginAsk } from './SavedLoginDialog.svelte';
 
@@ -42,16 +42,35 @@
 		if (asked) void readStatus();
 	}
 
+	/**
+	 * **問いが入れ替わっていた。**いまの問いを取り直して、描き直す。
+	 * 取れなければ（もう問いが無ければ）、窓を下ろします。
+	 */
+	async function redraw(): Promise<void> {
+		try {
+			show((await invoke<SavedLoginAsk | null>('saved_login_request')) ?? null);
+		} catch {
+			show(null);
+		}
+	}
+
 	async function answer(allow: boolean): Promise<void> {
-		if (busy) return;
+		// **窓に出ていた問いの番号で答える。**押したあとで問いが入れ替わっても、番号は変えません。
+		const asked = ask;
+		if (busy || !asked) return;
 		busy = true;
 		failure = null;
 		try {
-			await invoke('saved_login_answer', { allow });
+			await invoke('saved_login_answer', { askId: asked.askId, allow });
 			// 問いは、実行体からの知らせで下ります。
 		} catch (error: unknown) {
-			// **閉じていたら、解錠の欄を出す**（問いは残っています）。
-			if (isLockedFailure(error)) await readStatus();
+			if (isVaultFailure(error) && error.code === 'askChanged') {
+				// **押されたのは、もう下りた問い。**何も起きていません。いまの問いを見せ直します。
+				await redraw();
+			} else if (isLockedFailure(error)) {
+				// **閉じていたら、解錠の欄を出す**（問いは残っています）。
+				await readStatus();
+			}
 			failure = failureText(error, (key, vars) => i18n.t(key, vars));
 		} finally {
 			busy = false;

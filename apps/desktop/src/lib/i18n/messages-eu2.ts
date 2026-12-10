@@ -555,6 +555,7 @@ export const ptBR: Catalog = {
 	"vault.error.lastFactor": "É o único método, então não dá para remover. Adicione outro antes.",
 	"vault.error.clipboard": "Não foi possível gravar na área de transferência: {detail}",
 	"vault.error.clock": "O relógio deste computador está antes de 1970.",
+	"vault.error.askChanged": "A pergunta mudou. Nada foi feito. Leia a que está na tela agora.",
 	"vault.error.internal": "Algo deu errado dentro do app: {detail}",
 
 };
@@ -1111,6 +1112,7 @@ export const ru: Catalog = {
 	"vault.error.lastFactor": "Это единственный способ, его нельзя отключить. Сначала добавьте другой.",
 	"vault.error.clipboard": "Не удалось записать в буфер обмена: {detail}",
 	"vault.error.clock": "Часы этого компьютера установлены раньше 1970 года.",
+	"vault.error.askChanged": "Вопрос изменился. Ничего не сделано. Прочитайте тот, что показан сейчас.",
 	"vault.error.internal": "В приложении произошла ошибка: {detail}",
 
 };
@@ -1667,6 +1669,7 @@ export const it: Catalog = {
 	"vault.error.lastFactor": "È l’unico metodo, quindi non si può rimuovere. Aggiungine prima un altro.",
 	"vault.error.clipboard": "Impossibile scrivere negli appunti: {detail}",
 	"vault.error.clock": "L’orologio di questo computer è impostato prima del 1970.",
+	"vault.error.askChanged": "La domanda è cambiata. Non è stato fatto nulla. Leggi quella mostrata ora.",
 	"vault.error.internal": "Qualcosa è andato storto nell’app: {detail}",
 
 };

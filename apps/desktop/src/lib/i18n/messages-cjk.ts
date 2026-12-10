@@ -555,6 +555,7 @@ export const ko: Catalog = {
 	"vault.error.lastFactor": "마지막 하나라서 뺄 수 없습니다. 먼저 다른 수단을 추가하세요.",
 	"vault.error.clipboard": "클립보드에 쓰지 못했습니다: {detail}",
 	"vault.error.clock": "이 PC의 시계가 1970년 이전으로 설정되어 있습니다.",
+	"vault.error.askChanged": "질문이 바뀌었습니다. 아무것도 하지 않았습니다. 지금 표시된 질문을 다시 읽어 주세요.",
 	"vault.error.internal": "앱 내부에서 문제가 발생했습니다: {detail}",
 
 };
@@ -1111,6 +1112,7 @@ export const zhCN: Catalog = {
 	"vault.error.lastFactor": "这是唯一的解锁方式，无法停用。请先添加另一种。",
 	"vault.error.clipboard": "无法写入剪贴板：{detail}",
 	"vault.error.clock": "这台电脑的时钟被设置在 1970 年之前。",
+	"vault.error.askChanged": "询问已变更，未执行任何操作。请重新阅读当前显示的询问。",
 	"vault.error.internal": "应用内部出现问题：{detail}",
 
 };
@@ -1667,6 +1669,7 @@ export const zhTW: Catalog = {
 	"vault.error.lastFactor": "這是唯一的解鎖方式，無法停用。請先新增另一種。",
 	"vault.error.clipboard": "無法寫入剪貼簿：{detail}",
 	"vault.error.clock": "這台電腦的時鐘被設定在 1970 年之前。",
+	"vault.error.askChanged": "詢問已變更，未執行任何操作。請重新閱讀目前顯示的詢問。",
 	"vault.error.internal": "應用程式內部發生問題：{detail}",
 
 };

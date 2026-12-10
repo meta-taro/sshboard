@@ -39,10 +39,11 @@ pub use engine::{
     Answered, ConsoleOpened, Engine, HostKeyAsk, OnConflict, OnScreen, OperationAsk,
     OperationProposal, StandingAllowance,
 };
-pub use engine::{ClosedConnection, OperationAnswer, RemotePurpose};
 pub use engine::{
-    LoginApproval, LoginApprovedBy, LoginTarget, LoginTargetKind, LoginUseAsk, LoginUsed,
+    AwayLoginPreview, LoginApproval, LoginApprovedBy, LoginTarget, LoginTargetKind, LoginUseAsk,
+    LoginUsed,
 };
+pub use engine::{ClosedConnection, OperationAnswer, RemotePurpose};
 pub use error::EngineError;
 pub use open::{Opened, WriteAccess};
 pub use saved_login::{LoginRefusal, LoginSecret, SavedLogins, VaultLogins};

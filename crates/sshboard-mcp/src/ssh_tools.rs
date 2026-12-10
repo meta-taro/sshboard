@@ -90,6 +90,7 @@ pub(crate) fn refuse(error: EngineError) -> ErrorData {
         | EngineError::SavedLoginLocked
         | EngineError::SavedLoginDeclined
         | EngineError::SavedLoginNoAnswer
+        | EngineError::SavedLoginAskChanged
         | EngineError::SavedLoginAwayRefused { .. }
         | EngineError::SavedLoginRefused { .. } => {
             ErrorData::invalid_params(error.to_string(), None)
@@ -582,6 +583,7 @@ impl SshboardMcp {
             // 戻ると消えます。題と打つ先だけで、中身は入りません。
             "waitingForSavedLogin": engine.login_use_request().map(|asked| {
                 serde_json::json!({
+                    "askId": asked.ask_id,
                     "title": asked.title,
                     "target": asked.target,
                     "connection": asked.connection,
@@ -1650,9 +1652,11 @@ Use a password the person saved in sshboard's password manager WITHOUT reading i
 list_saved_logins returns titles only, and use_saved_login has sshboard type that entry's \
 password into the console you hold (or into a run_operation password question). The \
 person confirms each single use in a dialog that names the title and the target; you get \
-back only that it was typed. From away it needs the code of a third entry, \
-`sshboard-password`, and works only while the password manager is still unlocked on the \
-desk machine. What was typed is masked (********) if the remote echoes it.";
+back only that it was typed. From away it takes two calls: `away: true` returns the \
+sentence the person must read plus a fingerprint, and they answer with that fingerprint \
+and the code of a third entry, `sshboard-password`. It works only at a password prompt and \
+only while the password manager is still unlocked on the desk machine. A request the \
+person declined cannot be put up again for two minutes. What was typed is masked (********) if the remote echoes it.";
 
 const WHAT_YOU_CANNOT_DO: &str = "\
 There is no tool that takes a shell command string - by design. You pass ids from lists \

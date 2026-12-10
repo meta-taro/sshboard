@@ -29,9 +29,10 @@ use sshboard_diag::Stage;
 use sshboard_ssh::Console;
 use sshboard_stream::OutputStream;
 use tokio::sync::oneshot;
-use tokio::time::Duration;
+use tokio::time::{Duration, Instant};
 
 use super::remote::RemotePurpose;
+use super::saved_login_guard::{asks_for_a_password, away_contents, Hold};
 use super::Engine;
 use crate::error::EngineError;
 use crate::saved_login::{LoginRefusal, LoginSecret, SavedLogins};
@@ -67,6 +68,11 @@ pub enum LoginTargetKind {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LoginUseAsk {
+    /// **この問いの番号。**アプリが動いているあいだ、同じ番号は 2 度出ません。
+    ///
+    /// 人の答えは、この番号と一緒に返ります。問いが入れ替わったあとに届いた答えを、
+    /// 別の問いの答えにしないためです。
+    pub ask_id: u64,
     /// 使う項目の題。
     pub title: String,
     pub target: LoginTargetKind,
@@ -89,8 +95,23 @@ pub struct LoginUseAsk {
 pub enum LoginApproval {
     /// 画面に問いを出して、人が押すのを `how_long` まで待つ。
     Screen { how_long: Duration },
-    /// 出先の人が打ち返した、**パスワード用の 6 桁**。
-    Away { code: String, unix_secs: u64 },
+    /// 出先の人が打ち返した、**パスワード用の 6 桁**と、読んだ文の指紋。
+    Away {
+        code: String,
+        fingerprint: String,
+        unix_secs: u64,
+    },
+}
+
+/// **出先の人が読む文と、その指紋**（[`Engine::away_login_preview`]）。
+///
+/// 文は「どの題を・どこへ・Enter を押すか」。指紋は、人のスマホと同じ種で文から作る 4 文字です。
+/// 人は 6 桁と一緒に指紋を打ち返し、合わなければ打ちません（読んだあとで頼みが変わった）。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AwayLoginPreview {
+    pub contents: String,
+    pub fingerprint: String,
 }
 
 /// 誰が許可したか（帯と、AI への返事に出します）。
@@ -208,8 +229,8 @@ impl Engine {
         let logins = self.saved_logins()?;
         tokio::task::spawn_blocking(move || logins.titles())
             .await
-            .map_err(|error| refused(format!("パスワード管理を読めません: {error}")))?
-            .map_err(|error| refused(format!("パスワード管理を読めません: {error}")))
+            .map_err(|error| self.login_store_failed(error))?
+            .map_err(|error| self.login_store_failed(error))
     }
 
     /// いま画面に出ている「保存したパスワードを使ってよいか」の問い。
@@ -226,19 +247,37 @@ impl Engine {
     /// 「使う」と答えても、**入れ物が閉じていたら通しません**（問いは残します。
     /// 人はその場で開けて、もう一度押せます）。
     ///
+    /// **答えは、問いの番号と一緒に受けます。**いま出ている問いの番号と違えば、何もしません ——
+    /// 前の問いが時間切れで下り、AI が別の問いを出した直後に、前の窓で押された答えが届くことがあります。
+    /// 番号を見ないと、人が読んだものとは別の題・別の端末に「使う」が効きます。
+    ///
     /// # Errors
     ///
     /// - AI が答えようとした: [`EngineError::ConsoleApprovalNeeded`]
+    /// - 問いが入れ替わっている・もう無い: [`EngineError::SavedLoginAskChanged`]
     /// - 入れ物が閉じている: [`EngineError::SavedLoginLocked`]
-    pub async fn answer_login_use(&self, actor: Actor, allow: bool) -> Result<(), EngineError> {
+    pub async fn answer_login_use(
+        &self,
+        actor: Actor,
+        ask_id: u64,
+        allow: bool,
+    ) -> Result<(), EngineError> {
         if actor != Actor::Human {
             // **AI が自分で許可できたら、確かめる意味がありません。**
             return Err(EngineError::ConsoleApprovalNeeded);
         }
+        if !self.login_ask_is(ask_id) {
+            return Err(EngineError::SavedLoginAskChanged);
+        }
         if allow && !self.logins_unlocked().await? {
             return Err(EngineError::SavedLoginLocked);
         }
-        let waiting = self.login_use_answer.lock().await.take();
+        let mut waiting = self.login_use_answer.lock().await;
+        // **開いているかを確かめているあいだに、問いが入れ替わっていないか。**
+        if !self.login_ask_is(ask_id) {
+            return Err(EngineError::SavedLoginAskChanged);
+        }
+        let waiting = waiting.take();
         self.login_use_request.send_replace(None);
         if let Some(waiting) = waiting {
             // 待っていた呼びがもう居なければ、何も起きません（打ちません）。
@@ -247,11 +286,62 @@ impl Engine {
         Ok(())
     }
 
+    /// いま出ている問いが、その番号のものか。
+    fn login_ask_is(&self, ask_id: u64) -> bool {
+        self.login_use_request
+            .borrow()
+            .as_ref()
+            .is_some_and(|asked| asked.ask_id == ask_id)
+    }
+
+    /// **［AI を止める］。**出ている問いを、どれであっても断って下ろし、
+    /// 出力に覚えさせた「伏せる字」も忘れます（止めたあとまで控えを持たない）。
+    pub(super) async fn stop_saved_logins(&self) {
+        let waiting = self.login_use_answer.lock().await.take();
+        self.login_use_request.send_replace(None);
+        if let Some(waiting) = waiting {
+            let _ = waiting.send(false);
+        }
+        let consoles: Vec<Arc<OutputStream>> = {
+            let slot = self.console.lock().await;
+            slot.facts()
+                .iter()
+                .filter_map(|facts| slot.by_id(facts.id))
+                .filter_map(|open| open.stream.clone())
+                .collect()
+        };
+        let connections: Vec<Arc<OutputStream>> =
+            self.streams.lock().await.values().cloned().collect();
+        for stream in consoles.iter().chain(connections.iter()) {
+            stream.forget_masks();
+        }
+    }
+
+    /// **人が画面で何か操作した。**続けて断られて止めていた口を、解きます。
+    pub(super) async fn login_person_acted(&self) {
+        self.login_declines.lock().await.person_acted();
+    }
+
+    /// 入れ物が読めなかった。**詳しい理由は診断にだけ書き、AI へは決まった文を返します**
+    /// （OS のストアの言い分に、項目の名前や置き場所が混ざることがあるため）。
+    fn login_store_failed(&self, detail: impl std::fmt::Display) -> EngineError {
+        self.diag.error(
+            Stage::Exec,
+            None,
+            format!("パスワード管理を読めません: {detail}"),
+            "OS の資格情報ストアが開けるか、画面の「パスワード」で確かめてください",
+        );
+        refused(
+            "パスワード管理を読めませんでした（OS の資格情報ストアの側の理由です）。\
+             詳しい理由は、人の画面の「診断」に出ています。人に見てもらってください",
+        )
+    }
+
     async fn logins_unlocked(&self) -> Result<bool, EngineError> {
         let logins = self.saved_logins()?;
         tokio::task::spawn_blocking(move || logins.is_unlocked())
             .await
-            .map_err(|error| refused(format!("パスワード管理を読めません: {error}")))
+            .map_err(|error| self.login_store_failed(error))
     }
 
     /// **保存したパスワードを、AI が握っている先へ打つ。**AI には中身を返しません。
@@ -277,10 +367,15 @@ impl Engine {
         let title = title.trim().to_owned();
         self.known_title(&logins, &title).await?;
         let resolved = self.resolve_login_target(&target).await?;
+        self.refuse_if_held(&title, &resolved).await?;
 
         let approved_by = match approval {
-            LoginApproval::Away { code, unix_secs } => {
-                self.approve_login_from_away(&resolved, &code, unix_secs)
+            LoginApproval::Away {
+                code,
+                fingerprint,
+                unix_secs,
+            } => {
+                self.approve_login_from_away(&title, &resolved, &code, &fingerprint, unix_secs)
                     .await?;
                 LoginApprovedBy::Away
             }
@@ -303,8 +398,63 @@ impl Engine {
         }
 
         let secret = self.reveal_login(&logins, &title).await?;
-        self.feed_login(&resolved, secret).await?;
+        self.feed_login(&title, &resolved, secret).await?;
+        self.login_declines.lock().await.used();
         Ok(self.record_login_use(title, &resolved, approved_by))
+    }
+
+    /// **出先の人に読んでもらう文と、その指紋。**何も打たず、6 桁にも触りません。
+    ///
+    /// 出先から使える条件（端末であること・パスワード用の項目があること・
+    /// 端末がパスワードを聞いていること・入れ物が開いていること）を、ここで全部確かめます。
+    /// 通らない頼みのために、人に 6 桁を読ませないためです。
+    ///
+    /// # Errors
+    ///
+    /// [`Self::use_saved_login`] の、6 桁より手前の断りと同じ。
+    pub async fn away_login_preview(
+        &self,
+        title: &str,
+        target: LoginTarget,
+    ) -> Result<AwayLoginPreview, EngineError> {
+        let logins = self.saved_logins()?;
+        let title = title.trim().to_owned();
+        self.known_title(&logins, &title).await?;
+        let resolved = self.resolve_login_target(&target).await?;
+        self.refuse_if_held(&title, &resolved).await?;
+        let key = self.away_login_ready(&resolved).await?;
+        let contents = Self::away_login_contents(&title, &resolved);
+        let fingerprint = key.fingerprint(&contents);
+        Ok(AwayLoginPreview {
+            contents,
+            fingerprint,
+        })
+    }
+
+    fn away_login_contents(title: &str, resolved: &Resolved) -> String {
+        let submit = matches!(resolved, Resolved::Console { submit: true, .. });
+        away_contents(title, &resolved.described(), submit)
+    }
+
+    /// 断られたばかりの頼み・続けて断られて止めている口なら、ここで断る。**問いを出す前に。**
+    async fn refuse_if_held(&self, title: &str, resolved: &Resolved) -> Result<(), EngineError> {
+        let hold =
+            self.login_declines
+                .lock()
+                .await
+                .hold(title, &resolved.described(), Instant::now());
+        match hold {
+            None => Ok(()),
+            Some(Hold::Declined { secs_left }) => Err(refused(format!(
+                "この頼み（「{title}」を {} へ）は、さっき人に断られました。あと {secs_left} 秒は出し直せません。\
+                 **同じ問いを繰り返さないでください** —— 人が使ってよいと言ったときだけ、時間を置いて呼び直してください",
+                resolved.described()
+            ))),
+            Some(Hold::Paused { secs_left }) => Err(refused(format!(
+                "保存したパスワードを使う頼みが続けて断られたので、この口を止めています（あと {secs_left} 秒）。\
+                 人が画面で何か操作すれば解けます。**問いを出し直さず、人に、何が要るのかを言葉で伝えてください**"
+            ))),
+        }
     }
 
     /// その題が、ちょうど 1 件あること。**閉じていても確かめられます**（題は開けずに読める）。
@@ -316,8 +466,8 @@ impl Engine {
         let logins = Arc::clone(logins);
         let titles = tokio::task::spawn_blocking(move || logins.titles())
             .await
-            .map_err(|error| refused(format!("パスワード管理を読めません: {error}")))?
-            .map_err(|error| refused(format!("パスワード管理を読めません: {error}")))?;
+            .map_err(|error| self.login_store_failed(error))?
+            .map_err(|error| self.login_store_failed(error))?;
         match titles.iter().filter(|held| held.trim() == title).count() {
             0 => Err(EngineError::SavedLoginUnknown {
                 title: title.to_owned(),
@@ -424,6 +574,7 @@ impl Engine {
         how_long: Duration,
     ) -> Result<(), EngineError> {
         let ask = self.login_ask(title, resolved).await;
+        let ask_id = ask.ask_id;
         let (answer, answered) = oneshot::channel();
         {
             let mut waiting = self.login_use_answer.lock().await;
@@ -449,10 +600,18 @@ impl Engine {
         match outcome {
             Ok(Ok(true)) => Ok(()),
             Ok(Ok(false) | Err(_)) => {
+                // **断られた頼みを覚える。**すぐ出し直させないためです。
+                self.login_declines.lock().await.declined(
+                    title,
+                    &resolved.described(),
+                    Instant::now(),
+                );
                 self.diag.info(
                     Stage::Exec,
                     Some(resolved.connection()),
-                    format!("人が、保存したパスワード「{title}」を使うことを断りました"),
+                    format!(
+                        "人が、保存したパスワード「{title}」を使うことを断りました（問い #{ask_id}）"
+                    ),
                 );
                 Err(EngineError::SavedLoginDeclined)
             }
@@ -461,12 +620,18 @@ impl Engine {
     }
 
     async fn login_ask(&self, title: &str, resolved: &Resolved) -> LoginUseAsk {
+        // **番号は使い回しません。**前の問いへの答えが、あとの問いに当たらないように。
+        let ask_id = self
+            .login_ask_seq
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1;
         match resolved {
             Resolved::Console {
                 id,
                 connection,
                 submit,
             } => LoginUseAsk {
+                ask_id,
                 title: title.to_owned(),
                 target: LoginTargetKind::Console,
                 connection: connection.clone(),
@@ -485,6 +650,7 @@ impl Engine {
                 connection,
                 runs,
             } => LoginUseAsk {
+                ask_id,
                 title: title.to_owned(),
                 target: LoginTargetKind::Operation,
                 connection: connection.clone(),
@@ -497,24 +663,61 @@ impl Engine {
         }
     }
 
-    /// **出先の人が打ち返した、パスワード用の 6 桁で許可する。**
+    /// **出先の人が打ち返した、パスワード用の 6 桁と指紋で許可する。**
     ///
     /// - 打てるのは端末だけ（パスワードの要る操作は、出先からは許可しません）
+    /// - **端末の最後の行が、パスワードを聞いている形であること**（出先の人には端末が見えないため）
     /// - **入れ物が、机の機械で開いている間だけ。**6 桁は入れ物を開けません
+    /// - **指紋が、いまの頼み（題・打つ先・Enter）のものであること。**人が読んだあとで
+    ///   頼みが変わっていたら、打ちません
     /// - 6 桁を使うのは、ほかを全部確かめたあと（通らない頼みで、数字を無駄にさせない）
     async fn approve_login_from_away(
         &self,
+        title: &str,
         resolved: &Resolved,
         typed: &str,
+        typed_fingerprint: &str,
         unix_secs: u64,
     ) -> Result<(), EngineError> {
-        if matches!(resolved, Resolved::Operation { .. }) {
+        let key = self.away_login_ready(resolved).await?;
+        let contents = Self::away_login_contents(title, resolved);
+        if !key.fingerprint_matches(&contents, typed_fingerprint) {
+            return Err(EngineError::SavedLoginAwayRefused {
+                reason: "指紋が合いません。人が読んだ頼み（題・打つ先・Enter を押すか）と、いまの頼みが違うか、\
+                         打ち間違いです。人に、いまの文と指紋をもう一度読んでもらってください。6 桁は使っていません"
+                    .to_owned(),
+            });
+        }
+        self.spend_login_code(typed, unix_secs, resolved).await
+    }
+
+    /// 出先から使える条件を、6 桁と指紋より手前まで確かめる。通れば、パスワード用の種。
+    async fn away_login_ready(
+        &self,
+        resolved: &Resolved,
+    ) -> Result<sshboard_credentials::OneTimeKey, EngineError> {
+        let Resolved::Console { id, .. } = resolved else {
             return Err(EngineError::SavedLoginAwayRefused {
                 reason: "パスワードの要る操作は、出先からは許可できません。人が机に戻って、画面で答えます"
                     .to_owned(),
             });
+        };
+        let key = self.login_code_usable().await?;
+        let last_line = self
+            .console_tail_of(*id)
+            .await
+            .as_deref()
+            .and_then(last_line_of);
+        if !asks_for_a_password(last_line.as_deref()) {
+            return Err(EngineError::SavedLoginAwayRefused {
+                reason:
+                    "その端末の最後の行が、パスワードを聞いている形ではありません \
+                         （「password」などの語が入り、「:」で終わる行だけを通します）。\
+                         出先の人には端末が見えないので、聞かれていない所へは打ちません。\
+                         端末がパスワードを聞いてから、もう一度呼んでください。6 桁は使っていません"
+                        .to_owned(),
+            });
         }
-        self.login_code_usable().await?;
         if !self.logins_unlocked().await? {
             return Err(EngineError::SavedLoginAwayRefused {
                 reason: "パスワード管理が閉じています。出先からは開けられません \
@@ -523,14 +726,13 @@ impl Engine {
                     .to_owned(),
             });
         }
-        self.spend_login_code(typed, unix_secs, resolved).await
+        Ok(key)
     }
 
     /// パスワード用の種が登録されていて、止まっていないこと。**6 桁には触りません。**
-    async fn login_code_usable(&self) -> Result<(), EngineError> {
+    async fn login_code_usable(&self) -> Result<sshboard_credentials::OneTimeKey, EngineError> {
         let mut remote = self.remote.lock().await;
         super::remote::usable_key(remote.of(RemotePurpose::Password), RemotePurpose::Password)
-            .map(|_| ())
             .map_err(away_refused)
     }
 
@@ -563,7 +765,7 @@ impl Engine {
         let wanted = title.to_owned();
         let revealed = tokio::task::spawn_blocking(move || logins.reveal(&wanted))
             .await
-            .map_err(|error| refused(format!("パスワード管理を読めません: {error}")))?;
+            .map_err(|error| self.login_store_failed(error))?;
         revealed.map_err(|refusal| match refusal {
             LoginRefusal::Unknown => EngineError::SavedLoginUnknown {
                 title: title.to_owned(),
@@ -573,13 +775,14 @@ impl Engine {
                 count,
             },
             LoginRefusal::Locked => EngineError::SavedLoginLocked,
-            LoginRefusal::Store(detail) => refused(format!("パスワード管理を読めません: {detail}")),
+            LoginRefusal::Store(detail) => self.login_store_failed(detail),
         })
     }
 
     /// 打つ。**打つ前に、出力へ「この字を伏せる」と覚えさせます。**
     async fn feed_login(
         &self,
+        title: &str,
         resolved: &Resolved,
         secret: LoginSecret,
     ) -> Result<(), EngineError> {
@@ -599,9 +802,9 @@ impl Engine {
             Resolved::Operation { connection, .. } => {
                 // 操作の出力は、接続ごとの出力へ流れます。
                 self.stream_for(connection).await.mask(secret.expose());
-                // **ここからは、人が画面の欄に打って［許可］を押したのと同じ。**
-                self.answer_operation(Actor::Human, true, Some(secret.expose().to_owned()))
-                    .await
+                // **人が画面の欄に打って［許可］を押したのと同じ道を通す。**ただし、
+                // この接続のあいだ覚える所には入れません（この 1 回の実行にだけ使って捨てます）。
+                self.answer_operation_with_saved_login(title, &secret).await
             }
         }
     }
@@ -664,144 +867,5 @@ impl Engine {
 }
 
 #[cfg(test)]
-mod tests {
-    //! **6 桁の用途の区別**を、サーバー無しで確かめる。
-    //!
-    //! 口の全体（題 → 打つ先 → 許可 → 打つ）は端末が要るので、実機のテストにあります
-    //! （`tests/saved_login_live.rs`）。ここは、その中の「どの種で通すか」だけです。
-
-    use std::sync::Arc;
-
-    use sshboard_band::Band;
-    use sshboard_credentials::OneTimeKey;
-    use sshboard_stream::OutputStream;
-
-    use super::*;
-
-    const NOW: u64 = 1_234_567_890;
-
-    fn key(seed: &[u8; 20]) -> OneTimeKey {
-        OneTimeKey::from_bytes(seed.to_vec())
-    }
-
-    fn run_key() -> OneTimeKey {
-        key(b"12345678901234567890")
-    }
-
-    fn register_key() -> OneTimeKey {
-        key(b"09876543210987654321")
-    }
-
-    fn password_key() -> OneTimeKey {
-        key(b"abcdefghijklmnopqrst")
-    }
-
-    async fn engine() -> (tempfile::TempDir, Engine) {
-        let dir = tempfile::tempdir().expect("一時ディレクトリが作れない");
-        let path = dir.path().join("connections.toml");
-        std::fs::write(&path, "version = 1\n").expect("接続一覧を書けない");
-        let engine = Engine::new(Band::new(), Arc::new(OutputStream::new()), path);
-        engine
-            .set_remote_key_for(RemotePurpose::Run, Some(run_key()))
-            .await;
-        engine
-            .set_remote_key_for(RemotePurpose::Register, Some(register_key()))
-            .await;
-        engine
-            .set_remote_key_for(RemotePurpose::Password, Some(password_key()))
-            .await;
-        (dir, engine)
-    }
-
-    fn somewhere() -> Resolved {
-        Resolved::Console {
-            id: 1,
-            connection: "test-a".to_owned(),
-            submit: false,
-        }
-    }
-
-    #[tokio::test]
-    async fn a_run_code_and_a_register_code_do_not_pass_for_a_password() {
-        let (_dir, engine) = engine().await;
-
-        for other in [run_key(), register_key()] {
-            let refused = engine
-                .spend_login_code(&other.code_at(NOW), NOW, &somewhere())
-                .await;
-            assert!(
-                matches!(refused, Err(EngineError::SavedLoginAwayRefused { .. })),
-                "別の用途の 6 桁で通った: {refused:?}"
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn the_password_code_passes_once_and_never_twice() {
-        let (_dir, engine) = engine().await;
-        let code = password_key().code_at(NOW);
-
-        engine
-            .spend_login_code(&code, NOW, &somewhere())
-            .await
-            .expect("パスワード用の 6 桁が通らない");
-        let again = engine.spend_login_code(&code, NOW, &somewhere()).await;
-
-        assert!(
-            matches!(again, Err(EngineError::SavedLoginAwayRefused { .. })),
-            "同じ 6 桁が 2 回通った: {again:?}"
-        );
-    }
-
-    #[tokio::test]
-    async fn wrong_tries_for_a_password_do_not_stop_the_run_purpose() {
-        let (_dir, engine) = engine().await;
-
-        for _ in 0..5 {
-            let _ = engine.spend_login_code("000000", NOW, &somewhere()).await;
-        }
-
-        let stopped = engine.login_code_usable().await;
-        assert!(
-            matches!(stopped, Err(EngineError::SavedLoginAwayRefused { .. })),
-            "5 回違っても止まらない"
-        );
-        assert!(engine.remote_key_registered_for(RemotePurpose::Run).await);
-        let mut remote = engine.remote.lock().await;
-        assert!(
-            super::super::remote::usable_key(remote.of(RemotePurpose::Run), RemotePurpose::Run)
-                .is_ok(),
-            "パスワード用が止まったら、実行用まで止まった"
-        );
-    }
-
-    #[tokio::test]
-    async fn without_a_password_entry_away_use_is_refused_before_any_code_is_tried() {
-        let (_dir, engine) = engine().await;
-        engine
-            .set_remote_key_for(RemotePurpose::Password, None)
-            .await;
-
-        let refused = engine.login_code_usable().await.unwrap_err();
-
-        let said = refused.to_string();
-        assert!(
-            said.contains("sshboard-password"),
-            "項目の名前が無い: {said}"
-        );
-        assert!(said.contains("画面"), "どこで登録するかが無い: {said}");
-    }
-
-    #[test]
-    fn the_last_line_shown_to_the_person_is_the_last_non_empty_one() {
-        assert_eq!(
-            last_line_of("first\n[sudo] password for someone: \n\n").as_deref(),
-            Some("[sudo] password for someone: ")
-        );
-        assert_eq!(last_line_of("\n\n"), None);
-        let long = "x".repeat(LAST_LINE_CHARS + 40) + "Password:";
-        let shown = last_line_of(&long).expect("行が無い");
-        assert_eq!(shown.chars().count(), LAST_LINE_CHARS);
-        assert!(shown.ends_with("Password:"), "末尾を落とした");
-    }
-}
+#[path = "saved_login_tests.rs"]
+mod tests;

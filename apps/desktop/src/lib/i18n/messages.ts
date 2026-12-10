@@ -595,6 +595,7 @@ const en = {
 	"vault.error.lastFactor": "This is the only way in, so it cannot be removed. Add another first.",
 	"vault.error.clipboard": "Could not write to the clipboard: {detail}",
 	"vault.error.clock": "This computer’s clock is set before 1970.",
+	"vault.error.askChanged": "The question changed. Nothing was done. Read the one on screen now.",
 	"vault.error.internal": "Something went wrong inside the app: {detail}",
 } as const;
 
@@ -1191,6 +1192,7 @@ const ja: Catalog = {
 	"vault.error.lastFactor": "最後の 1 つなので、外せません。先にほかの手段を足してください。",
 	"vault.error.clipboard": "クリップボードへ書けませんでした: {detail}",
 	"vault.error.clock": "この PC の時計が 1970 年より前を指しています。",
+	"vault.error.askChanged": "問いが変わりました。何もしていません。いま出ている問いを読み直してください。",
 	"vault.error.internal": "アプリの中で不具合が起きました: {detail}",
 
 };

@@ -90,6 +90,8 @@ fn asking(title: &str) -> UseSavedLogin {
         connection_id: Some("test-a".to_owned()),
         submit: None,
         away_code: None,
+        away_fingerprint: None,
+        away: None,
         timeout_secs: Some(1),
     }
 }
@@ -236,6 +238,8 @@ fn the_descriptions_say_the_ai_never_sees_the_value_and_the_person_confirms_each
         "no standing",
         "sshboard-password",
         "away_code",
+        "away_fingerprint",
+        "Do not put a declined request up again",
         "********",
     ] {
         assert!(used.contains(word), "{word} が説明に無い: {used}");
@@ -363,8 +367,39 @@ fn into_console(id: u64) -> UseSavedLogin {
         connection_id: None,
         submit: Some(false),
         away_code: None,
+        away_fingerprint: None,
+        away: None,
         timeout_secs: Some(10),
     }
+}
+
+/// いま出ている問いに答える（人が、いま見えている窓の釦を押した）。
+async fn answer_current(engine: &Engine, allow: bool) -> Result<(), sshboard_engine::EngineError> {
+    let ask_id = engine
+        .login_use_request()
+        .map(|asked| asked.ask_id)
+        .expect("答える問いが、画面に出ていない");
+    engine.answer_login_use(Actor::Human, ask_id, allow).await
+}
+
+/// 端末に、字を返さずに読む入力待ち（「Password: 」）を出させる。
+async fn password_prompt(engine: &Engine, id: u64) {
+    engine
+        .console_type_into(
+            Actor::Ai,
+            id,
+            b"read -rsp 'Password: ' GOT; echo \"got=${#GOT}\"\r",
+        )
+        .await
+        .expect("打てない");
+    for _ in 0..80 {
+        let tail = engine.console_tail_of(id).await.unwrap_or_default();
+        if tail.trim_end().ends_with("Password:") {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("端末がパスワードを聞く所まで進まない");
 }
 
 async fn until_asked(engine: &Engine) {
@@ -394,8 +429,7 @@ async fn approved_the_answer_says_it_was_typed_and_carries_no_value_or_length() 
     });
     until_asked(&seat.engine).await;
     let status = seat.server.pending_status().await.expect("読めない");
-    seat.engine
-        .answer_login_use(Actor::Human, true)
+    answer_current(&seat.engine, true)
         .await
         .expect("人が答えられない");
     let answer = waiting.await.expect("落ちた").expect("打てなかった");
@@ -438,32 +472,40 @@ async fn declined_locked_and_wrong_purpose_code_each_say_why_and_type_nothing() 
         .duration_since(std::time::UNIX_EPOCH)
         .expect("時計")
         .as_secs();
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    password_prompt(&seat.engine, id).await;
     let before = seat.engine.console_tail_of(id).await.unwrap_or_default();
 
-    // 人が断る。
-    let server = seat.server.clone();
-    let waiting = tokio::spawn(async move {
-        server
-            .use_saved_login(Parameters(into_console(id)), CancellationToken::new())
-            .await
-    });
-    until_asked(&seat.engine).await;
-    seat.engine
-        .answer_login_use(Actor::Human, false)
+    // 出先: まず、人が読む文と指紋をもらう（何も打たれない）。6 桁だけでは、同じものが返るだけ。
+    let preview = seat
+        .server
+        .use_saved_login(
+            Parameters(UseSavedLogin {
+                away: Some(true),
+                ..into_console(id)
+            }),
+            CancellationToken::new(),
+        )
         .await
-        .expect("人が答えられない");
-    let declined = waiting
+        .expect("読む文が返らない");
+    let preview: serde_json::Value = serde_json::from_str(&preview).expect("JSON");
+    let fingerprint = preview["fingerprint"].as_str().expect("指紋").to_owned();
+    let code_alone = seat
+        .server
+        .use_saved_login(
+            Parameters(UseSavedLogin {
+                away_code: Some(password.code_at(now)),
+                ..into_console(id)
+            }),
+            CancellationToken::new(),
+        )
         .await
-        .expect("落ちた")
-        .expect_err("断ったのに打った")
-        .message
-        .to_string();
+        .expect("読む文が返らない");
     // 実行用の 6 桁を、パスワード用として渡す。
     let wrong_purpose = refused(
         &seat,
         UseSavedLogin {
             away_code: Some(run.code_at(now)),
+            away_fingerprint: Some(fingerprint.clone()),
             ..into_console(id)
         },
     )
@@ -474,18 +516,63 @@ async fn declined_locked_and_wrong_purpose_code_each_say_why_and_type_nothing() 
         &seat,
         UseSavedLogin {
             away_code: Some(password.code_at(now)),
+            away_fingerprint: Some(fingerprint),
             ..into_console(id)
         },
     )
     .await;
+    seat.logins.unlocked.store(true, Ordering::SeqCst);
+    // 人が断る（画面）。
+    let server = seat.server.clone();
+    let waiting = tokio::spawn(async move {
+        server
+            .use_saved_login(Parameters(into_console(id)), CancellationToken::new())
+            .await
+    });
+    until_asked(&seat.engine).await;
+    answer_current(&seat.engine, false)
+        .await
+        .expect("人が答えられない");
+    let declined = waiting
+        .await
+        .expect("落ちた")
+        .expect_err("断ったのに打った")
+        .message
+        .to_string();
+    // 断られた頼みを、すぐ出し直す。
+    let again = refused(&seat, into_console(id)).await;
 
+    assert_eq!(preview["typed"], false);
+    assert_eq!(preview["codeFromEntry"], "sshboard-password");
+    assert!(
+        preview["readThis"]
+            .as_str()
+            .is_some_and(|text| text.contains("wiki")),
+        "人が読む文に、題が無い: {preview}"
+    );
+    assert!(
+        code_alone.contains("\"typed\":false"),
+        "6 桁だけで打った: {code_alone}"
+    );
+    assert!(again.contains("さっき人に断られました"), "{again}");
+    assert!(
+        seat.engine.login_use_request().is_none(),
+        "断られた頼みの問いが、また画面に出た"
+    );
     assert!(declined.contains("断られました"), "{declined}");
     assert!(wrong_purpose.contains("パスワード用"), "{wrong_purpose}");
     assert!(locked.contains("閉じています"), "{locked}");
     tokio::time::sleep(Duration::from_millis(300)).await;
     let after = seat.engine.console_tail_of(id).await.unwrap_or_default();
     assert_eq!(before, after, "断ったのに、何かが端末へ打たれた");
-    for said in [declined, wrong_purpose, locked] {
+    for said in [
+        declined,
+        wrong_purpose,
+        locked,
+        again,
+        code_alone,
+        preview.to_string(),
+    ] {
         assert!(!said.contains(FAKE_PASSWORD), "断りに中身が出た: {said}");
     }
 }

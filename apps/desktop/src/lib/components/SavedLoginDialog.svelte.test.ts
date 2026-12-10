@@ -28,6 +28,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const INTO_CONSOLE: SavedLoginAsk = {
+	askId: 1,
 	title: 'staging db',
 	target: 'console',
 	connection: 'test-a',
@@ -39,6 +40,7 @@ const INTO_CONSOLE: SavedLoginAsk = {
 };
 
 const INTO_OPERATION: SavedLoginAsk = {
+	askId: 2,
 	title: 'staging db',
 	target: 'operation',
 	connection: 'test-a',

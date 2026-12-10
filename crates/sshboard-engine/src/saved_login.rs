@@ -11,13 +11,16 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use sshboard_credentials::vault::{SecretBackend, Vault, VaultError};
+use zeroize::Zeroizing;
 
 /// 開いたパスワード。**`Debug` には出しません。**
-pub struct LoginSecret(String);
+///
+/// **捨てるときに、メモリの上の控えを 0 で埋めます。**
+pub struct LoginSecret(Zeroizing<String>);
 
 impl LoginSecret {
     pub fn new(value: String) -> Self {
-        Self(value)
+        Self(Zeroizing::new(value))
     }
 
     /// 中身。**ログ・帯・エラーへ写さないこと。**

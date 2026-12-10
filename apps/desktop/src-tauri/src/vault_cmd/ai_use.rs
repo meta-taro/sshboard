@@ -36,6 +36,8 @@ fn note_asking(asked: bool) {
 fn failure_of(error: EngineError) -> VaultFailure {
     match error {
         EngineError::SavedLoginLocked => VaultFailure::from(VaultError::Locked),
+        // **問いが入れ替わっていた。**画面は、いまの問いを取り直して描き直します。
+        EngineError::SavedLoginAskChanged => VaultFailure::ask_changed(),
         other => VaultFailure::internal(other.to_string()),
     }
 }
@@ -48,14 +50,17 @@ pub fn saved_login_request(engine: State<'_, Arc<Engine>>) -> Option<LoginUseAsk
 
 /// 人が答える。**答えられるのは人だけ。**
 ///
+/// **`ask_id` は、人が読んだ窓の問いの番号**です。いま出ている問いの番号と違えば、
+/// 何もせずに `askChanged` を返します（前の窓で押した答えを、あとの問いに効かせない）。
 /// 「使う」と答えても、入れ物が閉じていれば通りません（`locked` が返り、問いは残ります）。
 #[tauri::command]
 pub async fn saved_login_answer(
+    ask_id: u64,
     allow: bool,
     engine: State<'_, Arc<Engine>>,
 ) -> Result<(), VaultFailure> {
     engine
-        .answer_login_use(Actor::Human, allow)
+        .answer_login_use(Actor::Human, ask_id, allow)
         .await
         .map_err(failure_of)
 }
@@ -88,6 +93,14 @@ mod tests {
     }
 
     #[test]
+    fn 問いが入れ替わっていたという断りは_描き直させる符丁になる() {
+        assert_eq!(
+            failure_of(EngineError::SavedLoginAskChanged).code,
+            "askChanged"
+        );
+    }
+
+    #[test]
     fn そのほかの断りは_理由を付けて渡す() {
         let failure = failure_of(EngineError::SavedLoginRefused {
             reason: "繋がれていません".to_owned(),
@@ -115,6 +128,7 @@ mod tests {
     #[test]
     fn 問いには_パスワードの欄が無い() {
         let ask = LoginUseAsk {
+            ask_id: 7,
             title: "staging db".to_owned(),
             target: sshboard_engine::LoginTargetKind::Console,
             connection: "test-a".to_owned(),
@@ -130,6 +144,7 @@ mod tests {
         assert_eq!(
             sent,
             serde_json::json!({
+                "askId": 7,
                 "title": "staging db",
                 "target": "console",
                 "connection": "test-a",

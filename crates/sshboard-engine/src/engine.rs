@@ -21,6 +21,7 @@ use tokio::sync::{mpsc, watch, Mutex};
 // **`tokio` の時計を使う。**`std` のものだと、テストで時間を進められない
 // （`tokio::time::pause` が効かず、**上限も札の寿命も確かめようがない**）。
 use tokio::time::{Duration, Instant};
+use zeroize::Zeroizing;
 
 use crate::console::{Ambiguous, ConsoleFacts, ConsoleRequest, Consoles};
 use crate::console_grant::{ConsoleGrant, GrantFacts, GrantScope, MAX_CONSOLE_GRANT};
@@ -35,13 +36,15 @@ pub use answers::OperationAnswer;
 pub use closed::ClosedConnection;
 pub use remote::RemotePurpose;
 pub use saved_login::{
-    LoginApproval, LoginApprovedBy, LoginTarget, LoginTargetKind, LoginUseAsk, LoginUsed,
+    AwayLoginPreview, LoginApproval, LoginApprovedBy, LoginTarget, LoginTargetKind, LoginUseAsk,
+    LoginUsed,
 };
 mod asking;
 /// 端末を番号で指す口（握りを取り返す・窓の大きさ）。
 mod by_id;
 mod remote;
 mod saved_login;
+mod saved_login_guard;
 
 /// OS ストアの区分名。**接続一覧には参照名しか置かない**（D11）。
 const KEYRING_SERVICE: &str = "sshboard";
@@ -236,6 +239,14 @@ pub(crate) fn operation_block(proposal: &OperationProposal, remote: bool) -> Str
     )
 }
 
+/// 許可に添えられたパスワードが、どこから来たか。
+enum SecretFrom<'a> {
+    /// 人が、画面の欄にその場で打った。
+    Person,
+    /// AI の頼みで、人が確かめて、保存した項目から使った。
+    SavedLogin { title: &'a str },
+}
+
 /// 人が出した許可 1 枚。**使い切りです。**
 struct Approval {
     id: String,
@@ -249,7 +260,8 @@ struct Approval {
     /// 人がその場で入れたもの（D48）。**保存しません。**
     ///
     /// **札と一緒に消えます** —— 残ると、人が見ていない間に何度でも上がれます。
-    secret: Option<String>,
+    /// 消えるときに、メモリの上の控えを 0 で埋めます。
+    secret: Option<Zeroizing<String>>,
 }
 
 /// **すべての操作が通る 1 か所**（PRD §4-1）。
@@ -330,6 +342,10 @@ pub struct Engine {
     login_use_request: watch::Sender<Option<saved_login::LoginUseAsk>>,
     /// その問いを待っている呼びへの、答えの渡し口。
     login_use_answer: Mutex<Option<tokio::sync::oneshot::Sender<bool>>>,
+    /// 問いの番号のもと。**減りません**（前の問いへの答えを、あとの問いに当てないため）。
+    login_ask_seq: std::sync::atomic::AtomicU64,
+    /// 人が断った頼みの覚え（すぐ出し直させない）。
+    login_declines: Mutex<saved_login_guard::DeclineMemory>,
     /// **最後に人が答えた操作の問い**（2026-12-07）。許可か拒否かを、あとから読むため。
     last_answer: Mutex<Option<answers::Answered>>,
     /// **人が 1 回入れた sudo のパスワード**（接続ごと・2026-11-16）。
@@ -412,6 +428,8 @@ impl Engine {
             logins: std::sync::OnceLock::new(),
             login_use_request,
             login_use_answer: Mutex::new(None),
+            login_ask_seq: std::sync::atomic::AtomicU64::new(0),
+            login_declines: Mutex::new(saved_login_guard::DeclineMemory::default()),
             last_answer: Mutex::new(None),
             sudo_secrets: Mutex::new(std::collections::HashMap::new()),
             console_grant: Mutex::new(None),
@@ -1037,9 +1055,13 @@ impl Engine {
         // **端末を残すと、もっと悪い** —— 死んだ接続の端末が一覧に出続け、
         // AI は「開いている」と読んで打ちに行きます。
         if closed.is_some() {
-            self.streams.lock().await.remove(&target);
+            if let Some(stream) = self.streams.lock().await.remove(&target) {
+                // 切ったら、伏せるために覚えた字も忘れます。
+                stream.forget_masks();
+            }
             let gone = self.console.lock().await.remove_on(&target);
             for open in gone {
+                forget_typed(Some(&open));
                 if let Some(console) = open.console {
                     console.close().await;
                 }
@@ -1599,6 +1621,10 @@ impl Engine {
         id: u64,
         bytes: &[u8],
     ) -> Result<(), EngineError> {
+        if actor == Actor::Human {
+            // **人が端末に打った。**続けて断られて止めていた「保存したパスワードを使う口」を解きます。
+            self.login_person_acted().await;
+        }
         let slot = self.console.lock().await;
         let Some(here) = slot.by_id(id) else {
             drop(slot);
@@ -1988,6 +2014,7 @@ impl Engine {
             .unwrap_or_default();
         let gone = slot.remove(id);
         drop(slot);
+        forget_typed(gone.as_ref());
         if let Some(console) = gone.and_then(|open| open.console) {
             console.close().await;
         }
@@ -2027,6 +2054,7 @@ impl Engine {
         // AI が頼まず開き直せます（D29・人は常に勝つ）。
         let gone = slot.remove(id);
         drop(slot);
+        forget_typed(gone.as_ref());
 
         if let Some(console) = gone.and_then(|open| open.console) {
             console.close().await;
@@ -2549,6 +2577,37 @@ impl Engine {
             // **AI が自分へ権限を渡せたら、承認の意味がありません。**
             return Err(EngineError::ConsoleApprovalNeeded);
         }
+        // **人が自分で押した。**続けて断られて止めていた「保存したパスワードを使う口」を解きます。
+        self.login_person_acted().await;
+        self.answer_operation_from(allow, secret.map(Zeroizing::new), SecretFrom::Person)
+            .await
+    }
+
+    /// **保存したパスワードで、いま出ているパスワード待ちの問いに答える。**
+    ///
+    /// AI が頼み、人が確かめの窓で［使う］を押したあとに通る道です。
+    /// 人が欄に打ったときと違い、**この接続のあいだ覚える所には入れません** ——
+    /// 入れると、次からのパスワードの要る操作が、確かめの窓なしで走ります。
+    /// 人が確かめたのは、この 1 回だけです。
+    pub(crate) async fn answer_operation_with_saved_login(
+        &self,
+        title: &str,
+        secret: &crate::saved_login::LoginSecret,
+    ) -> Result<(), EngineError> {
+        self.answer_operation_from(
+            true,
+            Some(Zeroizing::new(secret.expose().to_owned())),
+            SecretFrom::SavedLogin { title },
+        )
+        .await
+    }
+
+    async fn answer_operation_from(
+        &self,
+        allow: bool,
+        secret: Option<Zeroizing<String>>,
+        from: SecretFrom<'_>,
+    ) -> Result<(), EngineError> {
         let Some(asked) = self.operation_request.borrow().clone() else {
             return Ok(());
         };
@@ -2558,12 +2617,15 @@ impl Engine {
         self.operation_request.send_replace(None);
         self.remember_answer(&id, &on, allow).await;
         if allow {
-            // **入れたパスワードは、この接続のあいだ覚えます**（毎回入れさせない）。
-            if let Some(typed) = secret.as_deref().filter(|typed| !typed.is_empty()) {
+            // **人が欄に入れたパスワードは、この接続のあいだ覚えます**（毎回入れさせない）。
+            // 保存したパスワードから来たものは、覚えません。
+            if let (SecretFrom::Person, Some(typed)) =
+                (&from, secret.as_ref().filter(|typed| !typed.is_empty()))
+            {
                 self.sudo_secrets
                     .lock()
                     .await
-                    .insert(on.clone(), typed.to_owned());
+                    .insert(on.clone(), typed.to_string());
             }
             let mut approvals = self.operation_approvals.lock().await;
             approvals.push(Approval {
@@ -2575,8 +2637,14 @@ impl Engine {
             });
             drop(approvals);
             // **記録に出すのは識別子だけ。**入れたものは 1 バイトも書きません。
-            self.diag
-                .info(Stage::Exec, Some(&on), format!("人が {id} を許可しました"));
+            let said = match from {
+                SecretFrom::Person => format!("人が {id} を許可しました"),
+                SecretFrom::SavedLogin { title } => format!(
+                    "AI の頼みで、人が保存したパスワード「{title}」を使うことを許可し、{id} をこの 1 回だけ許可しました\
+                     （パスワードは覚えません。次のパスワードの要る操作では、また尋ねます）"
+                ),
+            };
+            self.diag.info(Stage::Exec, Some(&on), said);
         } else {
             // `secret` はここで落ちます（断ったのに残る、を作らない）。
             self.diag
@@ -2754,6 +2822,8 @@ impl Engine {
         self.operation_approvals.lock().await.clear();
         // 覚えた sudo のパスワードも捨てます（止めたのに上がれる、を作らない）。
         self.sudo_secrets.lock().await.clear();
+        // **保存したパスワードを使ってよいかの問いも、断って下ろす。**伏せるために覚えた字も忘れます。
+        self.stop_saved_logins().await;
         if count > 0 {
             self.diag.info(
                 Stage::Exec,
@@ -2921,12 +2991,12 @@ impl Engine {
         // **入力を待ったまま返ってきません**（exec に端末はありません）。
         // 空で閉じれば、その場で「パスワードがありません」と落ちて人に伝わります。
         let fed = raised.needs_secret.then(|| {
-            approval
+            let typed = approval
                 .and_then(|held| held.secret)
-                .or(remembered)
-                .unwrap_or_default()
-                // sudo は 1 行として読みます。**改行が無いと待ち続けます。**
-                + "\n"
+                .or(remembered.map(Zeroizing::new))
+                .unwrap_or_default();
+            // sudo は 1 行として読みます。**改行が無いと待ち続けます。**
+            format!("{}\n", typed.as_str())
         });
 
         // **「届かなかった」と「通らなかった」を分ける**（2026-09-25）。
@@ -3704,6 +3774,13 @@ impl Engine {
 
 /// 「別の側が握っています」を組み立てる。**誰が握っているかを名前で返す。**
 /// 記録に出す側の名前。**「人」か「AI」だけ**（PRD §8 — 宛先は入れない）。
+/// **閉じた端末の出力に覚えさせた「伏せる字」を忘れる。**閉じたあとまで控えを持ちません。
+fn forget_typed(gone: Option<&crate::console::OpenConsole>) {
+    if let Some(stream) = gone.and_then(|open| open.stream.as_ref()) {
+        stream.forget_masks();
+    }
+}
+
 fn who(actor: Actor) -> &'static str {
     match actor {
         Actor::Human => "人",

@@ -67,6 +67,18 @@ impl Masks {
         self.echo_until = (!echo_window.is_zero()).then(|| now + echo_window);
     }
 
+    /// **覚えた秘密を全部忘れる**（端末を閉じた・人が AI を止めた）。控えは、捨てる前に 0 で埋めます。
+    ///
+    /// 流さずに止めていた末尾を返します（呼んだ側が流します。出力を失わないため）。
+    pub(crate) fn forget(&mut self) -> Vec<u8> {
+        for secret in &mut self.secrets {
+            secret.fill(0);
+        }
+        self.secrets.clear();
+        self.echo_until = None;
+        std::mem::take(&mut self.held)
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.secrets.is_empty()
     }
@@ -148,6 +160,13 @@ impl Masks {
 fn lossless(bytes: Vec<u8>) -> String {
     String::from_utf8(bytes)
         .unwrap_or_else(|broken| String::from_utf8_lossy(broken.as_bytes()).into_owned())
+}
+
+impl Drop for Masks {
+    fn drop(&mut self) {
+        // 出力ごと捨てられるときも、控えを 0 で埋めてから。
+        self.forget();
+    }
 }
 
 /// `bytes` の中の秘密を全部、印に変えたもの。1 つでも変えたら true。

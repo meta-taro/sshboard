@@ -167,6 +167,10 @@ pub enum EngineError {
     SavedLoginDeclined,
     /// **時間内に、人の答えが無かった。**問いは下ろしました（あとから押されて打つことはありません）。
     SavedLoginNoAnswer,
+    /// **人の答えが、いま出ている問いのものではなかった**（問いが入れ替わった・もう無い）。
+    ///
+    /// 何もしていません。画面は、いまの問いを描き直します。
+    SavedLoginAskChanged,
     /// **出先の 6 桁（パスワード用）で通せなかった。**打っていません。
     SavedLoginAwayRefused { reason: String },
     /// 保存したパスワードを使えなかった、そのほかの理由。**打っていません。**
@@ -402,6 +406,11 @@ impl fmt::Display for EngineError {
                 "時間内に、人の答えがありませんでした。**打っていません。問いは画面から下ろしました** \
                  （あとから押されて、別の場面の端末へ打つことが無いようにです）。\
                  人が画面の前に居ることを確かめてから、もう一度呼んでください（同じ問いを出し直します）"
+            ),
+            EngineError::SavedLoginAskChanged => write!(
+                f,
+                "問いが変わりました。押されたのは、いま出ている問いではありません（前の問いは、もう下りています）。\
+                 何もしていません。いま出ている問いを読み直してください"
             ),
             EngineError::SavedLoginAwayRefused { reason } => write!(
                 f,

@@ -130,6 +130,24 @@ impl OutputStream {
             chunk
         };
 
+        self.emit(chunk, masking);
+        Ok(())
+    }
+
+    /// **覚えた秘密を全部忘れる**（端末を閉じた・人が AI を止めた）。
+    ///
+    /// 以後の出力は置き換えません。**すでに置き換えた分は、そのまま**です。
+    /// 流さずに止めていた末尾があれば、ここで流します。
+    pub fn forget_masks(&self) {
+        let held = self.masks().forget();
+        self.masking.store(false, Ordering::SeqCst);
+        if !held.is_empty() && !self.is_stopped() {
+            self.emit(&held, false);
+        }
+    }
+
+    /// 1 塊を、生と素の両方へ出して溜める。
+    fn emit(&self, chunk: &[u8], masking: bool) {
         // 生を先に出す。人が見ている面を待たせない。
         let _ = self.raw.send(chunk.to_vec());
         self.remember_raw(chunk, masking);
@@ -154,8 +172,6 @@ impl OutputStream {
             self.remember(&text, masking);
             let _ = self.plain.send(text);
         }
-
-        Ok(())
     }
 
     /// 人が止める（PRD §4-3）。**以後の `push` は拒否される。**

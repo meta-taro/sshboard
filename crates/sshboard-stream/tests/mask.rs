@@ -218,3 +218,34 @@ fn a_multibyte_secret_is_masked_without_breaking_the_text_around_it() {
 
     assert_eq!(stream.plain_tail(), format!("前 {MASK} 後\n"));
 }
+
+#[test]
+fn forgetting_the_secrets_lets_held_bytes_through_and_stops_masking() {
+    let stream = OutputStream::new();
+    let mut raw = stream.subscribe_raw();
+    stream.mask(FAKE);
+    // 秘密の頭と同じ字で終わる出力（末尾が止まっている）。
+    stream.push(b"value: not-a-re").unwrap();
+    let before: Vec<u8> = std::iter::from_fn(|| raw.try_recv().ok())
+        .flatten()
+        .collect();
+
+    stream.forget_masks();
+    stream.push(b"!\r\n").unwrap();
+
+    assert_eq!(before, b"value: ".to_vec());
+    let after: Vec<u8> = std::iter::from_fn(|| raw.try_recv().ok())
+        .flatten()
+        .collect();
+    assert_eq!(
+        after,
+        b"not-a-re!\r\n".to_vec(),
+        "忘れたときに、止めていた分を失った"
+    );
+    // **すでに伏せた分は、伏せたまま**（忘れても、溜めた分へ字は戻らない）。
+    let masked = OutputStream::new();
+    masked.mask(FAKE);
+    masked.push(format!("[{FAKE}]").as_bytes()).unwrap();
+    masked.forget_masks();
+    assert_eq!(masked.plain_tail(), format!("[{MASK}]"));
+}

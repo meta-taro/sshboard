@@ -1098,9 +1098,6 @@ pub async fn standing_revoke(
 pub async fn standing_revoke_all(engine: State<'_, Arc<Engine>>) -> Result<(), String> {
     engine.revoke_all_standing(Actor::Human).await;
     engine.console_grant_revoke(Actor::Human).await;
-    // **保存したパスワードを使ってよいかの問いも、断って下ろす。**止めたのに問いだけ残さない。
-    // 断るだけなので、入れ物が閉じていても通ります。失敗しても、止める方は止めません。
-    let _ = engine.answer_login_use(Actor::Human, false).await;
     Ok(())
 }
 

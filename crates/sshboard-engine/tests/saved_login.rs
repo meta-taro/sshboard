@@ -224,25 +224,48 @@ async fn the_ai_cannot_answer_the_question_itself() {
     let engine = engine_in(&dir);
     with_logins(&engine, FakeLogins::unlocked(&["wiki"]));
 
-    let refused = engine.answer_login_use(Actor::Ai, true).await;
+    let refused = engine.answer_login_use(Actor::Ai, 1, true).await;
 
     assert!(refused.is_err(), "AI が自分で許可できる");
 }
 
 #[tokio::test]
-async fn saying_yes_while_the_vault_is_locked_is_refused() {
+async fn an_answer_with_no_question_on_screen_does_nothing_whichever_way_it_says() {
+    // 問いが下りたあとに届いた答え。**閉じているかどうかより先に、番号で断ります**
+    // （閉じた入れ物の扱いは、問いが出ている実機のテストで見ています）。
     let dir = tempfile::tempdir().expect("一時ディレクトリ");
     let engine = engine_in(&dir);
-    with_logins(&engine, FakeLogins::locked(&["wiki"]));
+    let logins = with_logins(&engine, FakeLogins::unlocked(&["wiki"]));
 
-    let refused = engine.answer_login_use(Actor::Human, true).await;
-    let declined = engine.answer_login_use(Actor::Human, false).await;
+    let yes = engine.answer_login_use(Actor::Human, 1, true).await;
+    let no = engine.answer_login_use(Actor::Human, 1, false).await;
+
+    for answered in [yes, no] {
+        assert!(
+            matches!(answered, Err(EngineError::SavedLoginAskChanged)),
+            "{answered:?}"
+        );
+    }
+    assert_eq!(logins.revealed(), 0);
+}
+
+#[tokio::test]
+async fn from_away_nothing_can_be_previewed_without_a_console_the_ai_holds() {
+    let dir = tempfile::tempdir().expect("一時ディレクトリ");
+    let engine = engine_in(&dir);
+    with_logins(&engine, FakeLogins::unlocked(&["wiki"]));
+
+    let no_console = engine.away_login_preview("wiki", the_console()).await;
+    let no_title = engine.away_login_preview("none", the_console()).await;
 
     assert!(
-        matches!(refused, Err(EngineError::SavedLoginLocked)),
-        "{refused:?}"
+        matches!(no_console, Err(EngineError::ConsoleNotOpen)),
+        "{no_console:?}"
     );
-    assert!(declined.is_ok(), "閉じていると、断ることもできない");
+    assert!(
+        matches!(no_title, Err(EngineError::SavedLoginUnknown { .. })),
+        "{no_title:?}"
+    );
 }
 
 #[tokio::test]

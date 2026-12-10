@@ -45,6 +45,11 @@ pub struct UseSavedLogin {
     /// 打ち返した 6 桁を、そのまま。渡すと、画面の問いは出さずに、この 6 桁で通します。
     /// 実行用（`sshboard`）・登録用（`sshboard-register`）の数字では通りません。
     pub away_code: Option<String>,
+    /// **人が出先のときだけ。**`away_code` と一緒に、人が打ち返した 4 文字の指紋を、そのまま。
+    /// 指紋は、この道具を `away: true` だけで呼んだ結果（人が読む文）に付いています。
+    pub away_fingerprint: Option<String>,
+    /// **人が出先のとき、最初の呼びで true。**何も打たず、人に読んでもらう文と指紋を返します。
+    pub away: Option<bool>,
     /// 画面の人の答えを何秒まで待つか。**省略したら 50**。1〜300 へ丸めます。
     pub timeout_secs: Option<u32>,
 }
@@ -75,6 +80,38 @@ fn target_of(request: &UseSavedLogin) -> Result<LoginTarget, String> {
         Some(other) => Err(format!(
             "`target` は console か operation です（渡されたもの: {other}）"
         )),
+    }
+}
+
+/// 出先の頼みの段。
+#[derive(Debug, PartialEq, Eq)]
+enum Away {
+    /// 画面の人に聞く（出先ではない）。
+    No,
+    /// 人に読んでもらう文と指紋を返す段。**6 桁には触りません。**
+    Preview,
+    /// 人が打ち返した 6 桁と指紋で通す段。
+    Approve { code: String, fingerprint: String },
+}
+
+fn filled(given: Option<&str>) -> Option<String> {
+    given
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}
+
+/// 引数から、出先の頼みのどの段かを決める。
+///
+/// **6 桁と指紋が両方そろったときだけ、通す段**です。片方でも欠けていれば、読む文を返す段に戻します
+/// （6 桁だけで通す道を残さない。欠けているときに 6 桁を使うこともありません）。
+fn away_of(request: &UseSavedLogin) -> Away {
+    let code = filled(request.away_code.as_deref());
+    let fingerprint = filled(request.away_fingerprint.as_deref());
+    match (code, fingerprint) {
+        (Some(code), Some(fingerprint)) => Away::Approve { code, fingerprint },
+        (None, None) if request.away != Some(true) => Away::No,
+        _ => Away::Preview,
     }
 }
 
@@ -142,18 +179,31 @@ impl SshboardMcp {
                        that run, exactly as if the person had typed the password and pressed \
                        Allow - then call run_operation once more. \
                        \
-                       **When the person is away from the screen**: ask them for the 6 digits \
-                       of the `sshboard-password` entry in their authenticator app - a THIRD \
-                       entry, different from `sshboard` (run) and `sshboard-register` \
+                       **When the person is away from the screen** it takes two calls. \
+                       First call this with `away: true` (no code): nothing is typed, and the \
+                       result carries `readThis` - the exact sentence saying which saved login \
+                       goes where and whether Enter is pressed - and a 4-letter `fingerprint`. \
+                       Tell the person to open that tool result and read the sentence \
+                       themselves; do not retell it. They answer with the fingerprint and the \
+                       6 digits of the `sshboard-password` entry in their authenticator app - \
+                       a THIRD entry, different from `sshboard` (run) and `sshboard-register` \
                        (register); those codes do not work here and this one does not work \
-                       there. Tell them exactly which saved login you will type and where, \
-                       name the entry, and pass what they typed as `away_code`. No dialog is \
-                       shown then. It works only for a console (never an operation that needs \
-                       a password), and only while the password manager is still unlocked on \
-                       the desk machine - the code approves a use, it does not unlock anything. \
-                       If it is locked, this is refused without spending the code, and it has \
-                       to wait until the person is back. Five wrong codes in a row stop this \
-                       purpose until they set it up again at the screen. \
+                       there. Then call again with the same title and target plus `away_code` \
+                       and `away_fingerprint`, exactly as they typed them. If you changed \
+                       anything after they read it (title, console, submit), the fingerprint \
+                       no longer matches and it is refused without spending the code. No \
+                       dialog is shown on this path. It works only for a console (never an \
+                       operation that needs a password), only when the last line of that \
+                       console is a password prompt (a line naming a password and ending in a \
+                       colon - the person cannot see the console, so sshboard checks), and \
+                       only while the password manager is still unlocked on the desk machine - \
+                       the code approves a use, it does not unlock anything. Five wrong codes \
+                       in a row stop this purpose until they set it up again at the screen. \
+                       \
+                       **Do not put a declined request up again.** The same title and target \
+                       are refused for two minutes after the person declines, and three \
+                       declines in a row pause this tool for ten minutes or until the person \
+                       does something at the screen. Say in words what you need instead. \
                        \
                        Every use is written to the activity band - which title, where, and \
                        whether it was approved at the screen or from away. Never the value."
@@ -165,21 +215,34 @@ impl SshboardMcp {
     ) -> Result<String, ErrorData> {
         let engine = self.engine()?;
         let target = target_of(&request).map_err(|why| ErrorData::invalid_params(why, None))?;
-        let away_code = request
-            .away_code
-            .as_deref()
-            .map(str::trim)
-            .filter(|code| !code.is_empty());
-        let approval = match away_code {
-            Some(code) => LoginApproval::Away {
-                code: code.to_owned(),
+        let approval = match away_of(&request) {
+            Away::Preview => {
+                // **何も打たない。**出先の人に読んでもらう文と指紋を返すだけです。
+                let preview = engine
+                    .away_login_preview(&request.title, target)
+                    .await
+                    .map_err(refuse)?;
+                return to_json(&serde_json::json!({
+                    "typed": false,
+                    "readThis": preview.contents,
+                    "fingerprint": preview.fingerprint,
+                    "codeFromEntry": crate::away::PASSWORD_ENTRY,
+                    "next": "Nothing was typed. Have the person open this result and read \
+                             `readThis` themselves, then answer with the fingerprint and the 6 \
+                             digits of their sshboard-password entry. Call again with the same \
+                             title and target plus away_code and away_fingerprint.",
+                }));
+            }
+            Away::Approve { code, fingerprint } => LoginApproval::Away {
+                code,
+                fingerprint,
                 // **時刻はこの機械の時計。**AI に時刻を渡させない（ずらして古い数字を通させない）。
                 unix_secs: std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_err(|error| ErrorData::internal_error(error.to_string(), None))?
                     .as_secs(),
             },
-            None => {
+            Away::No => {
                 let secs = request
                     .timeout_secs
                     .unwrap_or(DEFAULT_WAIT_SECS)
@@ -233,8 +296,43 @@ mod tests {
             connection_id: None,
             submit: None,
             away_code: None,
+            away_fingerprint: None,
+            away: None,
             timeout_secs: None,
         }
+    }
+
+    #[test]
+    fn from_away_a_code_alone_never_approves_it_only_gets_the_text_to_read() {
+        let only_code = UseSavedLogin {
+            away_code: Some("123456".to_owned()),
+            ..request(None)
+        };
+        let only_fingerprint = UseSavedLogin {
+            away_fingerprint: Some("ABCD".to_owned()),
+            ..request(None)
+        };
+        let asked_to_preview = UseSavedLogin {
+            away: Some(true),
+            ..request(None)
+        };
+        let both = UseSavedLogin {
+            away_code: Some(" 123456 ".to_owned()),
+            away_fingerprint: Some("abcd".to_owned()),
+            ..request(None)
+        };
+
+        assert_eq!(away_of(&request(None)), Away::No);
+        assert_eq!(away_of(&only_code), Away::Preview, "6 桁だけで通る");
+        assert_eq!(away_of(&only_fingerprint), Away::Preview);
+        assert_eq!(away_of(&asked_to_preview), Away::Preview);
+        assert_eq!(
+            away_of(&both),
+            Away::Approve {
+                code: "123456".to_owned(),
+                fingerprint: "abcd".to_owned()
+            }
+        );
     }
 
     #[test]

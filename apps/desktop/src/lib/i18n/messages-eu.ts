@@ -555,6 +555,7 @@ export const de: Catalog = {
 	"vault.error.lastFactor": "Dies ist die einzige Methode und kann daher nicht entfernt werden. Fügen Sie zuerst eine weitere hinzu.",
 	"vault.error.clipboard": "In die Zwischenablage konnte nicht geschrieben werden: {detail}",
 	"vault.error.clock": "Die Uhr dieses Computers steht vor 1970.",
+	"vault.error.askChanged": "Die Frage hat sich geändert. Es wurde nichts getan. Lies die Frage, die jetzt angezeigt wird.",
 	"vault.error.internal": "In der App ist etwas schiefgelaufen: {detail}",
 
 };
@@ -1111,6 +1112,7 @@ export const fr: Catalog = {
 	"vault.error.lastFactor": "C’est le seul moyen ; il ne peut pas être retiré. Ajoutez-en d’abord un autre.",
 	"vault.error.clipboard": "Impossible d’écrire dans le presse-papiers : {detail}",
 	"vault.error.clock": "L’horloge de cet ordinateur est réglée avant 1970.",
+	"vault.error.askChanged": "La question a changé. Rien n’a été fait. Relisez celle qui est affichée maintenant.",
 	"vault.error.internal": "Un problème est survenu dans l’application : {detail}",
 
 };
@@ -1667,6 +1669,7 @@ export const es: Catalog = {
 	"vault.error.lastFactor": "Es el único método, así que no se puede quitar. Añade otro antes.",
 	"vault.error.clipboard": "No se pudo escribir en el portapapeles: {detail}",
 	"vault.error.clock": "El reloj de este equipo está antes de 1970.",
+	"vault.error.askChanged": "La pregunta ha cambiado. No se ha hecho nada. Lea la que se muestra ahora.",
 	"vault.error.internal": "Algo falló dentro de la app: {detail}",
 
 };

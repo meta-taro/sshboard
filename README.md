@@ -505,8 +505,20 @@ encrypted file of its own. It has nothing to do with SSH connections.
   band (which entry, where, approved at the screen or from away) and never the value.
 - **From away** this needs a third code: View → **Approve from away** → **Use a saved password**
   adds the `sshboard-password` entry to your authenticator app. Run and register codes do not
-  work for it. It types into a console only, and **only while the password manager is still
-  unlocked on the desk machine** — the code approves a use, it does not unlock anything.
+  work for it. The agent first asks sshboard for **the sentence you must read** — which saved
+  login goes into which console, and whether Enter is pressed — plus a 4-letter fingerprint.
+  Open that tool result, read the sentence itself, and answer with the fingerprint and the code.
+  If the agent changes anything after you read it, the fingerprint no longer matches and nothing
+  is typed. It types into a console only, **only when that console's last line is a password
+  prompt** (you cannot see the console from away, so sshboard checks), and **only while the
+  password manager is still unlocked on the desk machine** — the code approves a use, it does
+  not unlock anything.
+- **Your answer belongs to the question you read.** Each dialog has a number; an answer pressed
+  on a dialog that has since been replaced does nothing. A request you declined cannot be put up
+  again for two minutes, and three declines in a row pause the tool for ten minutes or until you
+  do something at the screen.
+- A saved password used for an operation's password box is used for **that one run and not
+  remembered** — the next operation that needs a password asks again.
 - What this cannot stop: an agent that holds a console can make the remote side print what was
   typed in a changed form. Masking covers the text as typed; the check that matters is yours —
   confirm only when that console is really asking for the password.

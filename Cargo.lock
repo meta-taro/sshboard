@@ -6413,6 +6413,7 @@ dependencies = [
  "sshboard-stream",
  "tempfile",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]

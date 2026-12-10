@@ -50,6 +50,11 @@ impl VaultFailure {
         Self::with_detail("clipboard", detail)
     }
 
+    /// 人の答えが、いま出ている問いのものではなかった（問いが入れ替わった・もう無い）。
+    pub fn ask_changed() -> Self {
+        Self::of("askChanged")
+    }
+
     /// この機械の時計が読めない。
     pub fn clock() -> Self {
         Self::of("clock")

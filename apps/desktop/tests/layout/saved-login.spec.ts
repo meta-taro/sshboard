@@ -23,6 +23,7 @@ const SHOTS = (globalThis as { process?: { env: Record<string, string | undefine
 	?.env.SSHBOARD_SHOTS;
 
 const INTO_CONSOLE = {
+	askId: 4,
 	title: 'ステージングの DB（架空）',
 	target: 'console',
 	connection: ON,
@@ -34,6 +35,7 @@ const INTO_CONSOLE = {
 };
 
 const INTO_OPERATION = {
+	askId: 5,
 	title: 'ステージングの DB（架空）',
 	target: 'operation',
 	connection: ON,
@@ -146,7 +148,7 @@ test('the keyboard starts on the refusing button, and Enter does not use the pas
 	await page.keyboard.press('Enter');
 
 	const answers = await calledWith(page, 'saved_login_answer');
-	expect(answers.map((call) => call.args)).toEqual([{ allow: false }]);
+	expect(answers.map((call) => call.args)).toEqual([{ askId: 4, allow: false }]);
 });
 
 test('pressing use sends one yes, and the question comes down when the engine says so', async ({
@@ -156,7 +158,7 @@ test('pressing use sends one yes, and the question comes down when the engine sa
 
 	await dialog.getByRole('button', { name: '使う', exact: true }).click();
 	const answers = await calledWith(page, 'saved_login_answer');
-	expect(answers.map((call) => call.args)).toEqual([{ allow: true }]);
+	expect(answers.map((call) => call.args)).toEqual([{ askId: 4, allow: true }]);
 
 	await emitEvent(page, 'saved-login://request', null);
 	await expect(dialog).toBeHidden();
