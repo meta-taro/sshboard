@@ -1,0 +1,382 @@
+/*
+ * パスワードの面。**色は tokens.css の変数だけ。**ここに 16 進数を書かない。
+ *
+ * 形は、ほかの面で決まっているものをそのまま使います（新しい見た目を足しません）——
+ * 入力欄は接続の欄と同じ（高さ 40px・内側の輪）、釦は錠剤、主釦は地と字の反転、
+ * 取り消せない側は赤。面の部品が 7 つに分かれているので、1 か所にまとめてあります。
+ */
+
+.vault {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+	min-width: 0;
+	gap: 0.5rem;
+	position: relative;
+}
+
+.vault-head {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.vault-label {
+	font-size: var(--text-sm);
+	color: var(--fg);
+	flex: none;
+}
+
+.vault-what {
+	flex: 1 1 12rem;
+	min-width: 0;
+	font-size: var(--text-sm);
+	color: var(--fg-dim);
+}
+
+/* **中で巻き取る。**窓そのものはスクロールさせない。 */
+.vault-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+	padding: 2px;
+}
+
+.vault button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.3rem;
+	flex: none;
+	height: var(--control-h);
+	padding: 0 12px;
+	border: 0;
+	border-radius: var(--r-pill);
+	background: var(--shell-bg);
+	box-shadow: inset 0 0 0 1px var(--hairline-strong);
+	color: var(--fg-control);
+	font: inherit;
+	font-size: var(--text-control);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.vault button:hover:not(:disabled) {
+	background: var(--surface);
+}
+
+.vault button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.vault button:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+
+/* 主釦と、選ばれている錠剤は、地と字の反転。 */
+.vault button.vault-primary,
+.vault button.active,
+.vault button.vault-primary:hover:not(:disabled) {
+	background: var(--selected);
+	color: var(--selected-fg);
+	font-weight: 700;
+	box-shadow: none;
+}
+
+/* **取り消せない側は赤。** */
+.vault button.vault-danger {
+	color: var(--danger);
+}
+
+.vault input:not([type='checkbox']):not([type='radio']),
+.vault textarea {
+	font: inherit;
+	font-size: var(--text-control);
+	color: var(--fg);
+	background: var(--surface-input);
+	border: 0;
+	border-radius: var(--r-control);
+	height: 40px;
+	padding: 0 12px;
+	box-sizing: border-box;
+	box-shadow: inset 0 0 0 1px var(--hairline-strong);
+	min-width: 0;
+	width: 100%;
+}
+
+.vault textarea {
+	height: auto;
+	min-height: 64px;
+	padding: 10px 12px;
+	line-height: 1.6;
+	resize: vertical;
+}
+
+.vault input:not([type='checkbox']):not([type='radio']):focus,
+.vault textarea:focus {
+	outline: none;
+	box-shadow:
+		inset 0 0 0 1px var(--accent),
+		0 0 0 3px var(--accent-soft);
+}
+
+.vault label {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.vault label > span:first-child {
+	font-size: var(--text-sm);
+	color: var(--fg-faint);
+}
+
+.vault-card,
+.vault-sub {
+	display: flex;
+	flex-direction: column;
+	gap: 0.7rem;
+}
+
+.vault-card {
+	width: min(30rem, 100%);
+	box-sizing: border-box;
+	padding: 1rem 1.1rem;
+	border-radius: var(--r-core);
+	background: var(--surface);
+	box-shadow: var(--lift-core);
+}
+
+.vault-card.vault-wide {
+	width: min(44rem, 100%);
+}
+
+.vault-card h2 {
+	margin: 0;
+	font-size: 1rem;
+	font-weight: 600;
+}
+
+.vault-card h2 svg {
+	vertical-align: -0.125em;
+	margin-right: 0.35rem;
+}
+
+.vault-sub {
+	padding-top: 0.2rem;
+}
+
+.vault-dim {
+	margin: 0;
+	font-size: var(--text-control);
+	line-height: 1.65;
+	color: var(--fg-muted);
+}
+
+.vault-failure,
+.vault-warning,
+.vault-notice {
+	margin: 0;
+	padding: 0.55rem 0.8rem;
+	border-radius: var(--r-control);
+	font-size: var(--text-control);
+	line-height: 1.6;
+}
+
+.vault-failure {
+	background: var(--danger-soft);
+	color: var(--danger);
+}
+
+.vault-warning {
+	background: var(--warning-soft);
+	color: var(--warning);
+}
+
+.vault-notice {
+	background: var(--accent-soft);
+	color: var(--fg);
+}
+
+.vault-actions,
+.vault-choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.vault-actions {
+	justify-content: flex-end;
+}
+
+.vault-code {
+	font-family: var(--font-mono);
+	letter-spacing: 0.2em;
+}
+
+/* QR は白地に黒で読ませる（暗い配色でも、読み取り機が読める色のまま）。 */
+.vault-qr {
+	align-self: flex-start;
+	line-height: 0;
+	border-radius: var(--r-control);
+	overflow: hidden;
+}
+
+.vault-qr svg {
+	display: block;
+	width: 200px;
+	height: 200px;
+}
+
+.vault-manual {
+	font-family: var(--font-mono);
+	font-size: var(--text-control);
+	overflow-wrap: anywhere;
+	user-select: all;
+}
+
+.vault-list-head {
+	display: flex;
+	gap: 0.5rem;
+}
+
+.vault-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.vault-list li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 0.8rem;
+	padding: 0.6rem 0.8rem;
+	border-radius: var(--r-control);
+	background: var(--surface);
+	box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+.vault-entry-text {
+	flex: 1 1 14rem;
+	min-width: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.2rem 0.8rem;
+}
+
+.vault-entry-title {
+	font-size: var(--text-body);
+	overflow-wrap: anywhere;
+}
+
+.vault-entry-user,
+.vault-entry-url,
+.vault-entry-password {
+	font-family: var(--font-mono);
+	font-size: var(--text-sm);
+	color: var(--fg-muted);
+	overflow-wrap: anywhere;
+}
+
+.vault-entry-password {
+	flex-basis: 100%;
+	color: var(--fg-faint);
+}
+
+.vault-entry-password.revealed {
+	color: var(--fg);
+	user-select: all;
+}
+
+.vault-entry-actions,
+.vault-factor-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3rem;
+}
+
+.vault-password-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.vault-password-row input {
+	flex: 1 1 12rem;
+	width: auto;
+	font-family: var(--font-mono);
+}
+
+.vault-factor {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	padding-top: 0.7rem;
+	box-shadow: inset 0 1px 0 var(--hairline);
+}
+
+.vault-factor-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem 0.7rem;
+}
+
+.vault-factor-head strong {
+	font-size: var(--text-control);
+}
+
+.vault-state {
+	font-size: var(--text-xs);
+	color: var(--fg-muted);
+	padding: 0 0.45rem;
+	border-radius: var(--r-pill);
+	box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+.vault-state.on {
+	color: var(--ok);
+}
+
+.vault-factor-actions {
+	margin-left: auto;
+}
+
+/*
+ * **撮影には写さない。**
+ *
+ * ほかの面は「中身は伏せ、形は残す」ですが、ここは**面ごと塗ります** ——
+ * 何件あるか・どの欄が埋まっているかも、パスワード管理では中身のうちです。
+ * QR（認証アプリの種）は字ではなく絵なので、字の色を消すだけでは残ります。
+ * 人が［画面を伏せる］を押したときも、同じように塗られます。
+ */
+[data-redact='on'] [data-vault] > * {
+	visibility: hidden !important;
+}
+
+[data-redact='on'] [data-vault]::after {
+	content: attr(data-cover-label);
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	padding: 1rem;
+	text-align: center;
+	border-radius: var(--r-core);
+	background: var(--fg-muted);
+	color: var(--ground);
+	font-size: var(--text-body);
+}

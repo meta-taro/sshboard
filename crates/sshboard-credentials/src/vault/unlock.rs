@@ -214,6 +214,24 @@ impl<B: SecretBackend> Vault<B> {
         self.gate.is_open(now)
     }
 
+    /// **人が使っているあいだ、閉じるまでの時間を数え直す。**
+    ///
+    /// 開いているときだけ効きます（閉じたものは開きません）。
+    /// 「毎回聞く」（`relock_after_secs = 0`）では延ばしません。
+    pub fn keep_open(&mut self, now: u64) {
+        if !self.gate.is_open(now) {
+            return;
+        }
+        self.gate.opened = self.gate.opened.map(|opened| Opened {
+            at: if opened.relock_after_secs == 0 {
+                opened.at
+            } else {
+                now
+            },
+            ..opened
+        });
+    }
+
     /// 解錠の設定を変える。**解錠が要ります**（まだ何も選ばれていない最初の 1 回を除く）。
     ///
     /// **生体認証を新しく選ぶときは、その場で 1 回通します**（OS の窓が出ます）。

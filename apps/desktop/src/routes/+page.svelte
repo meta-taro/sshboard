@@ -76,6 +76,8 @@
 	import { applyEdit, editIntent, isEditingField, type EditableField } from '$lib/edit-keys';
 	import { appIntent } from '$lib/app-keys';
 	import { redaction } from '$lib/redaction/redaction.svelte';
+	import PasswordsPanel from '$lib/components/PasswordsPanel.svelte';
+	import { vaultLock } from '$lib/vault/vault-lock.svelte';
 	import { canFollow, isView, VIEWS, type View, viewAfterAnswered} from '$lib/view-request'
 	import { AgentCursor, type AgentAct } from '$lib/agent-cursor';
 	import { asConnectFailure, readableFailure } from '$lib/connect-failure';
@@ -141,7 +143,11 @@
 	let failure = $state<string | null>(null);
 	let streaming = $state(false);
 	/** **既定は接続。**繋がないとファイルも端末も空です。 */
-	let view = $state<'connections' | 'files' | 'console' | 'band' | 'diag'>('connections');
+	/**
+	 * **`passwords` は、人だけの面です**（パスワード管理）。AI に見せる画面の名前（`VIEWS`）には
+	 * 入れていないので、`show_view` でもエージェント専用カーソルでも開けません。
+	 */
+	let view = $state<View | 'passwords'>('connections');
 
 	/**
 	 * **人が自分でタブを切り替えた時刻**（D44）。
@@ -236,11 +242,45 @@
 	}
 
 	function toggleMask() {
+		// **伏せるときは、パスワード管理も閉じる。**人に画面を見せる前に押す釦なので、
+		// 開けたままにしません（面が出ていなくても閉じます）。
+		if (!redaction.on) {
+			void vaultLock.now().catch((error: unknown) => {
+				failure = String(error);
+			});
+		}
 		void redaction.set(!redaction.on).catch((error: unknown) => {
 			// **握り潰さない。**押したのに伏せられていない、が一番危ない。
 			failure = String(error);
 		});
 	}
+
+	/**
+	 * **パスワードの面を出す。先に実行体へ伝え、返ってから描きます。**
+	 *
+	 * 伝わっているあいだ、実行体は画面の撮影を（頼まれなくても）伏せて撮ります。
+	 * 伝えられなかったら、出しません —— 伏せずに撮れる状態で、中身を描かないためです。
+	 */
+	async function showPasswords() {
+		try {
+			await invoke('vault_screen', { shown: true });
+			humanShows('passwords');
+		} catch (error: unknown) {
+			failure = String(error);
+		}
+	}
+
+	/** パスワードの面を離れたら、撮影の扱いを元へ戻す（AI が画面を動かしたときも）。 */
+	let passwordsWereShown = false;
+	$effect(() => {
+		const shown = view === 'passwords';
+		if (shown === passwordsWereShown) return;
+		passwordsWereShown = shown;
+		if (shown) return;
+		invoke('vault_screen', { shown: false }).catch((error: unknown) => {
+			failure = String(error);
+		});
+	});
 
 	/**
 	 * **AI を止める**（UI 案・2026-10-21）。
@@ -2016,6 +2056,18 @@
 				<Icon name="warning" />
 				{i18n.t('tab.diag')}
 			</button>
+			<!--
+				**パスワード（人だけの面）。**`data-agent-view` を付けません ——
+				エージェント専用カーソルが押せるのは、その印の付いたタブだけです。
+			-->
+			<button
+				type="button"
+				class:active={view === 'passwords'}
+				onclick={() => void showPasswords()}
+			>
+				<Icon name="key" />
+				{i18n.t('tab.passwords')}
+			</button>
 		</nav>
 
 		<!--
@@ -2785,6 +2837,9 @@
 	{:else if view === 'diag'}
 		<!-- **何が起きたか。**MCP の `diagnostics` と同じ 1 つを見ている。 -->
 		<DiagPanel found={diag} onrefresh={loadDiagnostics} />
+	{:else if view === 'passwords'}
+		<!-- **人だけの面。**出ているあいだ、撮影は面ごと伏せられます。 -->
+		<PasswordsPanel />
 	{:else}
 	<section class="stream" aria-label={i18n.t('stream.label')}>
 		<!-- **この面が何をする所かを、その場に書く。**

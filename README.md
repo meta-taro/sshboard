@@ -478,6 +478,27 @@ something else. A code cannot be tied to a text, so sshboard ties it to a **purp
   including the command line that was registered, so you can **read what was added or
   approved once you are back at the screen**.
 
+## Passwords (for you, not the agent)
+
+The **Passwords** tab keeps your everyday logins — title, username, URL, note and password —
+in the **OS credential store** (macOS Keychain / Windows Credential Manager). sshboard writes no
+encrypted file of its own. It has nothing to do with SSH connections.
+
+- **You choose how it unlocks**: a master password (only an argon2id hash is stored), a 6-digit
+  code from an authenticator app, biometrics (Touch ID / Windows Hello — Hello also accepts your
+  PIN), or any combination. Everything you choose is required each time. Biometrics alone is
+  allowed, but the screen warns you first: if the reader stops working, there is no other way in.
+- **Copying a password does not pass through the screen**: the app writes the clipboard itself
+  and clears it after 30 seconds if it still holds that password. A password you choose to show
+  hides itself after 30 seconds.
+- It locks after five minutes without use, and when you press *Hide the screen*.
+- **The agent cannot see any of it.** There is no MCP tool for it, the agent cursor cannot press
+  the tab, and while the tab is on screen `capture_window` returns it covered even when asked
+  not to redact.
+
+The boundary is your OS login: unlocking is a gate inside the app, not encryption. The reasons are
+in [docs/decisions.md](docs/decisions.md).
+
 ## What this will not do
 
 | not doing | why |

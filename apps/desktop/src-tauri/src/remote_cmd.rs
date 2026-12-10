@@ -104,29 +104,34 @@ pub struct RemoteSetup {
     pub manual: String,
 }
 
-/// 画面に出す QR と手打ちの文字列を作る。
-pub fn setup_for(purpose: Purpose, key: &OneTimeKey) -> RemoteSetup {
-    let link = key.otpauth_uri(purpose.app_label());
-    let qr_svg = qrcode::QrCode::new(link.as_bytes())
+/// 認証アプリのカメラで読む QR（SVG）。描けなければ空です（手で打つ種は別に出します）。
+pub fn qr_svg(link: &str) -> String {
+    qrcode::QrCode::new(link.as_bytes())
         .map(|code| {
             code.render::<qrcode::render::svg::Color>()
                 .min_dimensions(200, 200)
                 .quiet_zone(true)
                 .build()
         })
-        .unwrap_or_default();
-    let text = key.to_text();
-    let manual = text
-        .as_bytes()
+        .unwrap_or_default()
+}
+
+/// 手で打つ種を、4 文字ずつ区切る（読み違えにくくするため）。
+pub fn in_groups_of_four(text: &str) -> String {
+    text.as_bytes()
         .chunks(4)
         .map(|chunk| String::from_utf8_lossy(chunk).into_owned())
         .collect::<Vec<_>>()
-        .join(" ");
+        .join(" ")
+}
+
+/// 画面に出す QR と手打ちの文字列を作る。
+pub fn setup_for(purpose: Purpose, key: &OneTimeKey) -> RemoteSetup {
     RemoteSetup {
         purpose,
         label: purpose.app_label(),
-        qr_svg,
-        manual,
+        qr_svg: qr_svg(&key.otpauth_uri(purpose.app_label())),
+        manual: in_groups_of_four(&key.to_text()),
     }
 }
 

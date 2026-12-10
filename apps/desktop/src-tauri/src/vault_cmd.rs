@@ -1,20 +1,34 @@
-//! **パスワード管理の解錠の口。**いまあるのは、生体認証が使えるかを聞く口と、解錠の口だけです
-//! （一覧や設定の画面は、まだありません）。
+//! **パスワード管理の口**（画面の「パスワード」の面が呼びます）。
 //!
-//! **生体認証の「通った」を作れるのは、人の画面に出る OS の窓だけ**です。
-//! この口は画面からしか呼べず、AI の側（MCP）には同じ名前の道具を置いていません。
-//! 引数で「通ったことにする」こともできません —— 本物の窓（[`OsBiometric`]）を、
-//! ここで作って渡しています。
+//! - この口は**画面からしか呼べません。**AI の側（MCP）には、同じ名前の道具を置いていません。
+//! - **生体認証の「通った」を作れるのは、人の画面に出る OS の窓だけ**です。
+//!   引数で「通ったことにする」ことはできません —— 本物の窓（[`OsBiometric`]）を、
+//!   ここで作って渡しています。
+//! - **パスワードの面を出しているあいだ、画面の撮影は面ごと伏せます**（[`on_screen`]）。
+//!   AI が「伏せずに撮る」と頼んでも、ここは伏せます。
+//!
+//! 断った理由は文ではなく符丁で返し、文は画面の側で組みます（[`failure::VaultFailure`]）。
 
+pub mod clipboard;
+pub mod entries;
+pub mod failure;
+pub mod settings;
+#[cfg(test)]
+mod test_support;
+
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use sshboard_credentials::vault::{
     BiometricAvailability, BiometricCheck, OsBiometric, SecretBackend, UnlockAttempt, Vault,
+    VaultError, MASTER_HASH_KEY,
 };
 use sshboard_credentials::SecretStore;
 use tauri::{AppHandle, State};
+
+use failure::VaultFailure;
 
 /// OS の窓に出る「何のために聞いているか」。
 const UNLOCK_REASON: &str = "パスワード管理を開く";
@@ -48,11 +62,97 @@ fn status_of(availability: BiometricAvailability) -> BiometricStatus {
     }
 }
 
-fn now_secs() -> Result<u64, String> {
+fn now_secs() -> Result<u64, VaultFailure> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs())
-        .map_err(|_| "この機械の時計が 1970 年より前を指しています".to_owned())
+        .map_err(|_| VaultFailure::clock())
+}
+
+/// **パスワードの面が、いま画面に出ているか。**出ているあいだ、撮影は面ごと伏せます。
+static ON_SCREEN: AtomicBool = AtomicBool::new(false);
+
+/// 撮影の口が見る。**出ていれば、頼まれなくても伏せて撮る。**
+pub fn on_screen() -> bool {
+    ON_SCREEN.load(Ordering::SeqCst)
+}
+
+/// 撮るときに伏せるか。パスワードの面が出ていれば、AI が「伏せない」と頼んでも伏せます。
+pub fn covers(redact_asked: bool) -> bool {
+    redact_asked || on_screen()
+}
+
+/// 画面が「パスワードの面を出す／しまう」を伝える。**出す前に呼び、返ってから描きます。**
+#[tauri::command]
+pub fn vault_screen(shown: bool) {
+    ON_SCREEN.store(shown, Ordering::SeqCst);
+}
+
+/// 解錠の状態と設定（画面へ返す形）。**秘密は入っていません。**
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultStatus {
+    pub unlocked: bool,
+    pub biometric: bool,
+    pub master_password: bool,
+    pub totp: bool,
+    /// 手段が 1 つでも選ばれているか。**まだなら、最初の設定を案内します。**
+    pub has_factor: bool,
+    /// マスターパスワードが置いてあるか（変えるときに、いまのものを聞くため）。
+    pub master_password_stored: bool,
+    /// 使わないまま、この秒数が過ぎると閉じます。
+    pub relock_after_secs: u64,
+}
+
+pub(crate) fn status_in<B: SecretBackend>(
+    vault: &Vault<B>,
+    now: u64,
+) -> Result<VaultStatus, VaultFailure> {
+    let settings = vault.unlock_settings()?;
+    Ok(VaultStatus {
+        unlocked: vault.is_unlocked(now),
+        biometric: settings.biometric,
+        master_password: settings.master_password,
+        totp: settings.totp,
+        has_factor: settings.has_factor(),
+        master_password_stored: vault.backend().get(MASTER_HASH_KEY).is_ok(),
+        relock_after_secs: settings.relock_after_secs,
+    })
+}
+
+/// 開いていなければ断る。**閉じているのか、手段がまだ無いのかを分けます。**
+pub(crate) fn require_open<B: SecretBackend>(
+    vault: &Vault<B>,
+    now: u64,
+) -> Result<(), VaultFailure> {
+    if vault.is_unlocked(now) {
+        return Ok(());
+    }
+    Err(VaultFailure::from(
+        if vault.unlock_settings()?.has_factor() {
+            VaultError::Locked
+        } else {
+            VaultError::NoFactorConfigured
+        },
+    ))
+}
+
+/// 入れ物を借りて 1 つ仕事をする。**OS のストアを待つので、画面を描くスレッドの外で。**
+pub(crate) async fn with_vault<T, W>(state: &VaultState, work: W) -> Result<T, VaultFailure>
+where
+    T: Send + 'static,
+    W: FnOnce(&mut Vault<SecretStore>, u64) -> Result<T, VaultFailure> + Send + 'static,
+{
+    let vault = Arc::clone(&state.0);
+    let now = now_secs()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut vault = vault
+            .lock()
+            .map_err(|error| VaultFailure::internal(error.to_string()))?;
+        work(&mut vault, now)
+    })
+    .await
+    .map_err(|error| VaultFailure::internal(error.to_string()))?
 }
 
 /// 本物の生体認証。Windows では、アプリの窓の前に OS の窓を出します。
@@ -73,14 +173,14 @@ fn os_biometric(app: &AppHandle) -> OsBiometric {
     biometric
 }
 
-/// 解錠する。断られたら、人が読める文を返します。
+/// 解錠する。
 fn unlock_with<B: SecretBackend>(
     vault: &mut Vault<B>,
     biometric: &dyn BiometricCheck,
     master_password: Option<&str>,
     totp_code: Option<&str>,
     now: u64,
-) -> Result<(), String> {
+) -> Result<(), VaultFailure> {
     vault
         .unlock(UnlockAttempt {
             master_password,
@@ -88,7 +188,7 @@ fn unlock_with<B: SecretBackend>(
             biometric,
             now,
         })
-        .map_err(|error| error.to_string())
+        .map_err(VaultFailure::from)
 }
 
 /// いま、この機械で生体認証を使えるか。**窓は出ません。**
@@ -101,6 +201,12 @@ pub async fn vault_biometric_available(app: AppHandle) -> Result<BiometricStatus
         .map_err(|error| error.to_string())
 }
 
+/// 解錠の状態と設定。**閉じていても読めます**（どの欄を出すかを決めるため）。
+#[tauri::command]
+pub async fn vault_status(state: State<'_, VaultState>) -> Result<VaultStatus, VaultFailure> {
+    with_vault(&state, |vault, now| status_in(vault, now)).await
+}
+
 /// 解錠する。選ばれている手段が全部通ったときだけ開きます。
 ///
 /// 生体認証が選ばれていれば、**ほかの手段が通ったあとで** OS の窓が出ます。
@@ -111,14 +217,11 @@ pub async fn vault_unlock(
     totp_code: Option<String>,
     app: AppHandle,
     state: State<'_, VaultState>,
-) -> Result<(), String> {
-    let vault = Arc::clone(&state.0);
+) -> Result<(), VaultFailure> {
     let biometric = os_biometric(&app);
-    let now = now_secs()?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut vault = vault.lock().map_err(|error| error.to_string())?;
+    with_vault(&state, move |vault, now| {
         unlock_with(
-            &mut vault,
+            vault,
             &biometric,
             master_password.as_deref(),
             totp_code.as_deref(),
@@ -126,61 +229,34 @@ pub async fn vault_unlock(
         )
     })
     .await
-    .map_err(|error| error.to_string())?
+}
+
+/// 閉じる（人が押した・しばらく使わなかった・画面を伏せた）。
+#[tauri::command]
+pub async fn vault_lock(state: State<'_, VaultState>) -> Result<(), VaultFailure> {
+    with_vault(&state, |vault, _| {
+        vault.lock();
+        Ok(())
+    })
+    .await
+}
+
+/// 人がパスワードの面を使っている（閉じるまでの時間を数え直す）。まだ開いているかを返します。
+#[tauri::command]
+pub async fn vault_touch(state: State<'_, VaultState>) -> Result<bool, VaultFailure> {
+    with_vault(&state, |vault, now| {
+        vault.keep_open(now);
+        Ok(vault.is_unlocked(now))
+    })
+    .await
 }
 
 #[cfg(test)]
 mod tests {
-    use sshboard_credentials::vault::{MemoryBackend, UnlockSettings};
+    use sshboard_credentials::vault::MemoryBackend;
 
+    use super::test_support::{fresh_vault, open_vault, vault_with_biometric, Fake, NOW, WORKING};
     use super::*;
-
-    /// テストの「いま」（UNIX 秒）。
-    const NOW: u64 = 1_000_000;
-
-    /// 言われたとおりに答える、偽の生体認証。
-    struct Fake {
-        is_available: bool,
-        passes: bool,
-    }
-
-    impl BiometricCheck for Fake {
-        fn availability(&self) -> BiometricAvailability {
-            if self.is_available {
-                BiometricAvailability::Available
-            } else {
-                BiometricAvailability::Unavailable {
-                    reason: "読み取り装置がありません".to_owned(),
-                }
-            }
-        }
-
-        fn confirm(&self) -> Result<(), String> {
-            if self.passes {
-                Ok(())
-            } else {
-                Err("取り消されました".to_owned())
-            }
-        }
-    }
-
-    const WORKING: Fake = Fake {
-        is_available: true,
-        passes: true,
-    };
-
-    /// 生体認証だけを選んだ入れ物（閉じた状態）。
-    fn vault_with_biometric() -> Vault<MemoryBackend> {
-        let mut vault = Vault::new(MemoryBackend::default());
-        let settings = UnlockSettings {
-            biometric: true,
-            ..UnlockSettings::default()
-        };
-        vault
-            .change_unlock_settings(settings, &WORKING, NOW)
-            .unwrap();
-        vault
-    }
 
     #[test]
     fn 使えるときは_理由を付けない() {
@@ -224,7 +300,9 @@ mod tests {
 
         let refused = unlock_with(&mut vault, &cancelling, None, None, NOW);
 
-        assert!(refused.unwrap_err().contains("取り消されました"));
+        let refused = refused.unwrap_err();
+        assert_eq!(refused.code, "biometricRefused");
+        assert_eq!(refused.detail.as_deref(), Some("取り消されました"));
         assert!(!vault.is_unlocked(NOW));
     }
 
@@ -238,7 +316,9 @@ mod tests {
 
         let refused = unlock_with(&mut vault, &gone, None, None, NOW);
 
-        assert!(refused.unwrap_err().contains("読み取り装置がありません"));
+        let refused = refused.unwrap_err();
+        assert_eq!(refused.code, "biometricUnavailable");
+        assert_eq!(refused.detail.as_deref(), Some("読み取り装置がありません"));
         assert!(!vault.is_unlocked(NOW));
     }
 
@@ -248,7 +328,61 @@ mod tests {
 
         let refused = unlock_with(&mut vault, &WORKING, None, None, NOW);
 
-        assert!(refused.is_err());
+        assert_eq!(refused.unwrap_err().code, "noFactor");
         assert!(!vault.is_unlocked(NOW));
+    }
+
+    #[test]
+    fn 何も選ばれていなければ_最初の設定が要ると分かる() {
+        let status = status_in(&fresh_vault(), NOW).unwrap();
+
+        assert!(!status.has_factor);
+        assert!(!status.unlocked);
+        assert!(!status.master_password_stored);
+    }
+
+    #[test]
+    fn 状態は_camel_case_で画面へ渡る() {
+        let sent = serde_json::to_value(status_in(&open_vault(), NOW).unwrap()).unwrap();
+
+        assert_eq!(
+            sent,
+            serde_json::json!({
+                "unlocked": true,
+                "biometric": true,
+                "masterPassword": false,
+                "totp": false,
+                "hasFactor": true,
+                "masterPasswordStored": false,
+                "relockAfterSecs": 300,
+            })
+        );
+    }
+
+    #[test]
+    fn 閉じているときと_手段が無いときで_断り方が違う() {
+        assert_eq!(
+            require_open(&vault_with_biometric(), NOW).unwrap_err().code,
+            "locked"
+        );
+        assert_eq!(
+            require_open(&fresh_vault(), NOW).unwrap_err().code,
+            "noFactor"
+        );
+        assert!(require_open(&open_vault(), NOW).is_ok());
+    }
+
+    #[test]
+    fn パスワードの面が出ているあいだは_頼まれなくても伏せて撮る() {
+        vault_screen(false);
+        assert!(!covers(false), "面が出ていないのに伏せている");
+        assert!(covers(true));
+
+        vault_screen(true);
+        assert!(on_screen());
+        assert!(covers(false), "面が出ているのに、伏せずに撮れる");
+
+        vault_screen(false);
+        assert!(!on_screen(), "面をしまったのに、伏せたまま");
     }
 }

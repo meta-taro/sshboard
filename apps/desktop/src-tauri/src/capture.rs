@@ -300,6 +300,9 @@ impl WindowCapture for TauriCapture {
                         .to_string(),
                 );
             }
+            // **パスワードの面が出ているあいだは、頼まれなくても伏せる。**
+            // 伏せない撮影を AI が頼めるので、ここで上書きします（面は丸ごと塗られます）。
+            let redact = crate::vault_cmd::covers(redact);
             if redact {
                 self.tell_screen(true).await?;
             }

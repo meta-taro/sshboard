@@ -59,3 +59,26 @@ fn the_app_exposes_the_vault_unlock_commands() {
         assert!(LIB.contains(wired), "{wired} が繋がっていません");
     }
 }
+
+#[test]
+fn the_app_exposes_the_password_screen_commands() {
+    // パスワードの面。**登録し忘れると、画面の釦が届きません**（部品の試験は偽物の実行体で通ります）。
+    for wired in [
+        "vault_cmd::vault_status",
+        "vault_cmd::vault_lock",
+        "vault_cmd::vault_touch",
+        "vault_cmd::vault_screen",
+        "vault_cmd::entries::vault_entries",
+        "vault_cmd::entries::vault_add",
+        "vault_cmd::entries::vault_update",
+        "vault_cmd::entries::vault_remove",
+        "vault_cmd::entries::vault_reveal",
+        "vault_cmd::clipboard::vault_copy_password",
+        "vault_cmd::settings::vault_set_master_password",
+        "vault_cmd::settings::vault_set_factor",
+        "vault_cmd::settings::vault_totp_begin",
+        "vault_cmd::settings::vault_totp_confirm",
+    ] {
+        assert!(LIB.contains(wired), "{wired} が繋がっていません");
+    }
+}

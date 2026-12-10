@@ -513,3 +513,54 @@ fn 閉じると開かない() {
         Err(VaultError::Locked)
     ));
 }
+
+// ── 使っているあいだ、開けたままにする ─────────────────────────
+
+#[test]
+fn 使っているあいだは_閉じるまでの時間が延びる() {
+    let mut vault = vault_with_master(300);
+    vault.unlock(master_attempt(MASTER, NOW)).unwrap();
+
+    vault.keep_open(NOW + 200);
+
+    // 解錠から 300 秒を過ぎても、最後に使ってから 300 秒までは開いている。
+    assert!(vault.is_unlocked(NOW + 499));
+    assert!(!vault.is_unlocked(NOW + 500));
+}
+
+#[test]
+fn 閉じたあとに使っても_開かない() {
+    let mut vault = vault_with_master(300);
+    vault.unlock(master_attempt(MASTER, NOW)).unwrap();
+
+    // 時間が過ぎて閉じた。
+    vault.keep_open(NOW + 300);
+    assert!(!vault.is_unlocked(NOW + 300));
+
+    // 自分で閉じた。
+    vault.unlock(master_attempt(MASTER, NOW + 400)).unwrap();
+    vault.lock();
+    vault.keep_open(NOW + 401);
+    assert!(!vault.is_unlocked(NOW + 401));
+}
+
+#[test]
+fn 毎回聞く設定では_使っても延びない() {
+    let mut vault = vault_with_master(0);
+    vault.unlock(master_attempt(MASTER, NOW)).unwrap();
+
+    vault.keep_open(NOW + ONE_SHOT_WINDOW_SECS - 1);
+
+    assert!(!vault.is_unlocked(NOW + ONE_SHOT_WINDOW_SECS));
+}
+
+#[test]
+fn 時計が巻き戻っていたら_延ばさない() {
+    let mut vault = vault_with_master(300);
+    vault.unlock(master_attempt(MASTER, NOW)).unwrap();
+
+    vault.keep_open(NOW - 10);
+
+    assert!(vault.is_unlocked(NOW + 299));
+    assert!(!vault.is_unlocked(NOW + 300));
+}
