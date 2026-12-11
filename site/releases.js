@@ -8,6 +8,9 @@
 (function (root) {
   const has = (name, word) => name.toLowerCase().includes(word);
 
+  /** Linux の x86_64 向けか（AppImage も .deb も `amd64` と付く）。 */
+  const isLinuxX64 = (name) => has(name, 'amd64') || has(name, 'x86_64');
+
   /** 1 つの版の資産を、置き場ごとに分ける。 */
   function sortAssets(assets) {
     const list = Array.isArray(assets) ? assets : [];
@@ -22,6 +25,10 @@
       winArm: find((n) => n.endsWith('-setup.exe') && has(n, 'arm64')),
       msiX64: find((n) => n.endsWith('.msi') && has(n, 'x64')),
       msiArm: find((n) => n.endsWith('.msi') && has(n, 'arm64')),
+      // **Linux は x86_64 だけ。**CPU の名が合うものだけを取る（ほかの CPU 向けを渡さない）。
+      // 末尾で見るので、署名（`.AppImage.sig`）は当たらない。
+      linuxAppImage: find((n) => n.endsWith('.AppImage') && isLinuxX64(n)),
+      linuxDeb: find((n) => n.endsWith('.deb') && isLinuxX64(n)),
     };
   }
 

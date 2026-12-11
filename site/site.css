@@ -136,6 +136,8 @@ a.card:hover { transform: translateY(-3px); box-shadow: var(--shadow); border-co
 .dl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
 .dl { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; gap: 10px; }
 .dl.mine { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+/* `display: flex` が `hidden` に勝ってしまうので、隠す札は名指しで消す（配布物が無い版の Linux の札）。 */
+.dl[hidden] { display: none; }
 .dl h3 { display: flex; align-items: center; gap: 8px; margin: 0; }
 .dl .cpu { color: var(--ink-3); font-size: 14px; margin: 0; }
 .dl .files { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }

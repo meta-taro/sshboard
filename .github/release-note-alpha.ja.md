@@ -10,6 +10,7 @@
 | **Windows** | **`sshboard_<版>_x64-setup.exe`**（インストーラ） |
 | Windows（MSI で入れたい） | `sshboard_<版>_x64_en-US.msi` |
 | **macOS**（Apple Silicon） | **`sshboard.app.tar.gz`** |
+| **Linux**（x86_64） | **`sshboard_<版>_amd64.AppImage`**。Debian / Ubuntu なら `sshboard_<版>_amd64.deb` でも |
 
 **`.sig` は自動更新が使う署名です。**手で取る必要はありません。
 
@@ -85,6 +86,14 @@ zip から出した直後の Windows ファイルには Mark of the Web が付�
 | `sshboard_<版>_x64-setup.exe` | Windows インストーラ（NSIS）。**こちらが素直です** |
 | `sshboard_<版>_x64_en-US.msi` | Windows インストーラ（MSI） |
 | `sshboard.app.tar.gz` | macOS。展開して `/Applications` へ |
+| `sshboard_<版>_amd64.AppImage` | Linux x86_64。`chmod +x` してから開く。**入れたばかりで、実機のデスクトップでは未確認** |
+| `sshboard_<版>_amd64.deb` | Linux x86_64。Debian 12 / Ubuntu 22.04 以降 |
+
+**この版に Linux のファイルが無いとき**は、Linux の束が落ちて、Linux 抜きで出ています。
+Windows と macOS のファイルには影響しません。
+
+Linux は、保存したパスワードをデスクトップの鍵束（Secret Service：GNOME Keyring・KWallet）に置きます。
+**鍵束が動いていなければ保存を断ります —— 代わりにファイルへ書くことはしません。**
 
 Windows は **WebView2** が要ります。Windows 11 と最近の 10 には入っています。
 無ければインストーラが取りに行くので、**初回はインターネット接続が必要**です。
@@ -93,6 +102,7 @@ Windows は **WebView2** が要ります。Windows 11 と最近の 10 には入�
 
 - Windows: `%APPDATA%\sshboard\sshboard\config\connections.toml`
 - macOS: `~/Library/Application Support/dev.sshboard.sshboard/connections.toml`
+- Linux: `~/.config/sshboard/connections.toml`
 
 ### ソースから建てる場合
 

@@ -33,6 +33,31 @@ test('the dmg is preferred over the updater archive, which people should not dow
 	assert.equal(sortAssets([asset('sshboard.app.tar.gz')]).mac.name, 'sshboard.app.tar.gz');
 });
 
+test('the Linux files land in their own slots, and a signature is never offered as a download', () => {
+	const got = sortAssets([
+		asset('sshboard_9.9.9_amd64.AppImage.sig'),
+		asset('sshboard_9.9.9_amd64.deb.sig'),
+		asset('sshboard_9.9.9_amd64.AppImage'),
+		asset('sshboard_9.9.9_amd64.deb'),
+		asset('sshboard_9.9.9_x64-setup.exe')
+	]);
+	assert.equal(got.linuxAppImage.name, 'sshboard_9.9.9_amd64.AppImage');
+	assert.equal(got.linuxDeb.name, 'sshboard_9.9.9_amd64.deb');
+	assert.equal(got.winX64.name, 'sshboard_9.9.9_x64-setup.exe');
+});
+
+test('a Linux file for another CPU is not handed out as x86_64', () => {
+	const got = sortAssets([asset('sshboard_9.9.9_aarch64.AppImage'), asset('sshboard_9.9.9_arm64.deb')]);
+	assert.equal(got.linuxAppImage, undefined);
+	assert.equal(got.linuxDeb, undefined);
+});
+
+test('a release from before Linux has no Linux slots', () => {
+	const got = sortAssets([asset('sshboard_9.9.9_x64-setup.exe'), asset('sshboard_9.9.9_universal.dmg')]);
+	assert.equal(got.linuxAppImage, undefined);
+	assert.equal(got.linuxDeb, undefined);
+});
+
 test('a mac build says which Macs it runs on', () => {
 	assert.equal(macLabel('sshboard_9.9.9_universal.dmg'), 'universal');
 	assert.equal(macLabel('sshboard_9.9.9_aarch64.dmg'), 'apple-silicon');

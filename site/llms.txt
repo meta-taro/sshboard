@@ -41,6 +41,9 @@ claude mcp add --scope user sshboard -- /Applications/sshboard.app/Contents/MacO
 
 # Windows
 claude mcp add --scope user sshboard -- "%LOCALAPPDATA%\sshboard\sshboard.exe" --mcp-stdio-proxy
+
+# Linux (.deb; for the AppImage, put the path of the .AppImage file in its place)
+claude mcp add --scope user sshboard -- /usr/bin/sshboard --mcp-stdio-proxy
 ```
 
 The port is fixed at `22022` and the token is reused, so this is a one-time
@@ -67,7 +70,8 @@ time, and every keystroke you send is visible to them as you send it.
 
 ## More pages
 
-- All versions, with installers for macOS (Apple Silicon and Intel) and Windows (x64 and ARM64):
+- All versions, with installers for macOS (Apple Silicon and Intel), Windows (x64 and ARM64)
+  and, where a release has them, Linux (x86_64 AppImage):
   https://meta-taro.github.io/sshboard/archive.html
 - Roadmap — done, now, next, the success criterion, and what it will not become:
   https://meta-taro.github.io/sshboard/roadmap.html

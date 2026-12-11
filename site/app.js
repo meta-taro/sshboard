@@ -25,6 +25,8 @@ async function markThisPc() {
       // 読めなければ x64 のまま（多い方）。
     }
   }
+  // Linux の配布物は x86_64 だけ。ほかの CPU の機械に「この PC」と付けない。
+  if (/Linux x86_64/.test(ua) && !/Android/.test(ua)) id = 'dl-linux';
   const card = id && document.getElementById(id)?.closest('.dl');
   if (!card || card.querySelector('.this-pc')) return;
   const mark = document.createElement('span');
@@ -194,6 +196,12 @@ async function markThisPc() {
     wire('dl-win-arm', 'size-win-arm', sorted.winArm);
     wire('dl-msi', 'size-msi', sorted.msiX64);
     wire('dl-msi-arm', 'size-msi-arm', sorted.msiArm);
+    wire('dl-linux', 'size-linux', sorted.linuxAppImage);
+    wire('dl-linux-deb', 'size-linux-deb', sorted.linuxDeb);
+    // **Linux の札と入れ方は、配布物が在る版でだけ出す。**無い版で出すと、押した先に何も無い。
+    if (sorted.linuxAppImage) {
+      for (const el of document.querySelectorAll('[data-needs="linux"]')) el.hidden = false;
+    }
     markThisPc();
   } catch {
     // **黙って古い物を配らない。**読めなかったことを出す

@@ -30,10 +30,20 @@ jobs:
   bundle:
     name: bundle (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # **Linux の束が落ちても、Windows と macOS の版は出す。**
+    #
+    # Linux は入れたばかりで、束ねる所（AppImage の道具を外から取りに行く）を
+    # まだ 1 回も通していません。そこで落ちたとき、これまで出せていた
+    # Windows と macOS の版まで止めないための印です（`experimental` は Linux だけ）。
+    # **黙っては進みません** —— Linux の配布物が無いことは、`release` が警告で出します。
+    #
+    # **外す条件**：Linux の束が実際の版で通り、実機で動くのを人が確かめたら、
+    # この行と `experimental` を外して、ほかの OS と同じ「落ちたら出さない」へ揃えます。
+    continue-on-error: ${{ matrix.experimental == true }}
     strategy:
       fail-fast: false
       matrix:
-        # 配布対象は Windows と macOS（PRD §7）。Linux は対象外。
+        # 配布対象は Windows・macOS・Linux（x86_64）。
         #
         # **Windows は x64 と ARM64 の 2 本**（2026-10-06・人の決定）。
         # 理由は「ARM のほうが未来だから」。**交差ビルドにしません** ——
@@ -41,7 +51,13 @@ jobs:
         #
         # ARM の Windows（Snapdragon など）の席で入れられず、
         # **作業が止まった**実例が出ています。
-        os: [macos-latest, windows-latest, windows-11-arm]
+        #
+        # **Linux は `ubuntu-22.04` で建てる**（`ubuntu-latest` ではない）。
+        # AppImage は、建てた機械の glibc より古い機械では動きません。
+        # 22.04（glibc 2.35）で建てれば、Debian 12・Ubuntu 22.04 より新しい所で動きます。
+        # 新しいランナーで建てると、束ねる道具（linuxdeploy）の strip が新しい形式の
+        # 部品を読めずに落ちる、という別の穴もあります。
+        os: [macos-latest, windows-latest, windows-11-arm, ubuntu-22.04]
         # **mac は Apple シリコンと Intel の両方で動く 1 本（universal）**（2026-11-09・PdM の依頼）。
         # Apple シリコンの機械で、両方の CPU 向けに建てて 1 つに束ねます。
         # 出る場所が `target/universal-apple-darwin/release/bundle` に変わるので、ここで持ち分けます。
@@ -55,6 +71,10 @@ jobs:
           - os: windows-11-arm
             build_args: ''
             bundle_dir: target/release/bundle
+          - os: ubuntu-22.04
+            build_args: ''
+            bundle_dir: target/release/bundle
+            experimental: true
     steps:
       - uses: actions/checkout@v7
 
@@ -76,6 +96,17 @@ jobs:
       - name: mac の 2 つの CPU 向けの部品を足す
         if: runner.os == 'macOS'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      # Tauri が Linux で要る部品（WebKitGTK 4.1 ほか）。`ci.yml` の desktop と同じ並び。
+      # **片方だけ変えない** —— CI は通るのに束ねる所で落ちる、を作らない。
+      - name: Linux の部品を入れる
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config file patchelf \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev libdbus-1-dev
 
       - uses: Swatinem/rust-cache@v2
 
@@ -217,6 +248,20 @@ jobs:
             esac
           done
 
+      # **Linux は、束ねる途中の作業場が残る**（`appimage/*.AppDir` と `deb/<名前>/`）。
+      # WebKitGTK を丸ごと含む数千ファイルで、配るものではありません。
+      # 残すと、成果物を上げる所で何分も使い、`release` が集めるときにも同じだけ使います。
+      # **配るファイル（`.AppImage`・`.deb`・`.sig`）は、ディレクトリではないので残ります。**
+      - name: Linux の束ねる途中の作業場を外す
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -eu
+          find ${{ matrix.bundle_dir }} -mindepth 2 -maxdepth 2 -type d -prune -print -exec rm -rf {} +
+          # **配るものが残っているか。**外しすぎていたら、ここで止めます。
+          ls ${{ matrix.bundle_dir }}/appimage/*.AppImage ${{ matrix.bundle_dir }}/appimage/*.AppImage.sig
+          ls ${{ matrix.bundle_dir }}/deb/*.deb
+
       - name: 成果物を残す
         uses: actions/upload-artifact@v4
         with:
@@ -250,9 +295,14 @@ jobs:
           mkdir -p upload
           find dist -type f \
             \( -name '*.msi' -o -name '*-setup.exe' -o -name '*.app.tar.gz' -o -name '*.dmg' \
+               -o -name '*.AppImage' -o -name '*.deb' \
                -o -name '*.sig' \) \
             -exec cp {} upload/ \;
           ls -la upload/
+          # **Linux が無いまま出すときは、そう言う**（Linux の束は、落ちても全体を止めない）。
+          # 緑のまま Linux だけ欠けた版を、誰にも気づかれずに出さないためです。
+          ls upload/*.AppImage >/dev/null 2>&1 || echo "::warning::Linux の配布物（.AppImage）がありません。" \
+            "この版は Linux 抜きで出ます。bundle (ubuntu-22.04) の結果を見てください"
           # **黙って空を出さない。**1 つも無ければ Release を作らない。
           [ "$(ls -A upload/)" ] || { echo "添付するものがありません"; exit 1; }
           # **署名が 1 つも無ければ、更新は届きません。**そこで止めます（D34）。
@@ -302,6 +352,9 @@ jobs:
           win_x64="$(cd upload && ls *x64*-setup.exe 2>/dev/null | head -1 || true)"
           win_arm="$(cd upload && ls *arm64*-setup.exe 2>/dev/null | head -1 || true)"
           mac_tar="$(cd upload && ls *.app.tar.gz 2>/dev/null | head -1 || true)"
+          # **Linux は x86_64 だけ**（tauri は `amd64` と名付けます）。
+          linux_appimage="$(cd upload && ls *amd64*.AppImage 2>/dev/null | head -1 || true)"
+          linux_deb="$(cd upload && ls *amd64*.deb 2>/dev/null | head -1 || true)"
 
           # **どちらにも当てはまらない setup.exe が在ったら止める。**
           # tauri が名前の付け方を変えた日に、**黙って 1 つのアーキテクチャが
@@ -309,6 +362,15 @@ jobs:
           for f in $(cd upload && ls *-setup.exe 2>/dev/null || true); do
             case "$f" in
               *x64*|*arm64*) ;;
+              *) echo "::error::アーキテクチャが読めない成果物があります: $f"; exit 1 ;;
+            esac
+          done
+
+          # **Linux も同じ。**CPU が読めない AppImage / .deb が在ったら止めます
+          # （ARM の Linux を足した日に、x86_64 の宛先へ ARM 用が載るのを防ぐ）。
+          for f in $(cd upload && ls *.AppImage *.deb 2>/dev/null || true); do
+            case "$f" in
+              *amd64*) ;;
               *) echo "::error::アーキテクチャが読めない成果物があります: $f"; exit 1 ;;
             esac
           done
@@ -328,6 +390,18 @@ jobs:
           # **universal なので Intel の Mac にも同じ 1 本を配る**（2026-11-09）。
           # 載せないと、Intel の Mac に入れた人へ更新が届きません。
           [ -n "$mac_tar" ] && [ -f "upload/$mac_tar.sig" ] && add "darwin-x86_64" "$mac_tar"
+
+          # **Linux は、入れ方ごとに宛先が分かれます。**
+          #
+          # 更新の部品は、自分がどの形で入ったか（AppImage / .deb）を知っていて、
+          # まず `linux-x86_64-appimage` / `linux-x86_64-deb` を探し、無ければ `linux-x86_64` を見ます。
+          # **AppImage は自分のファイルを差し替え、.deb は OS の確認を経て入れ直します。**
+          # .deb で入れた人へ AppImage を渡しても、入れられずに失敗します。
+          # だから .deb は自分の宛先にだけ載せ、**署名が無い版では載せません**
+          # （載らなければ、.deb の人は「更新を入れられない」と出て、手で入れ直します）。
+          [ -n "$linux_appimage" ] && [ -f "upload/$linux_appimage.sig" ] && add "linux-x86_64" "$linux_appimage"
+          [ -n "$linux_appimage" ] && [ -f "upload/$linux_appimage.sig" ] && add "linux-x86_64-appimage" "$linux_appimage"
+          [ -n "$linux_deb" ] && [ -f "upload/$linux_deb.sig" ] && add "linux-x86_64-deb" "$linux_deb"
 
           # **1 つも組めなければ止める。**空の目録を配ると、更新が静かに死にます。
           [ -n "$platforms" ] || { echo "::error::latest.json に載せるものがありません"; exit 1; }

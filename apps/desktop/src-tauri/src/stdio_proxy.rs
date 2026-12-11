@@ -64,7 +64,17 @@ static LAUNCHED: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
 
 /// GUI として起こす道。macOS の `.app` の中なら、その束を `open -g` で開きます
 /// （束の外から実行体を直に叩くと、Dock や権限の扱いが違ってしまうため）。
-pub fn launch_command(exe: &std::path::Path) -> std::process::Command {
+///
+/// `appimage` は、Linux で AppImage から走っているときの、その AppImage の場所です。
+/// **在れば、実行体ではなく AppImage を起こします** —— 実行体は AppImage が一時的に
+/// 開いた場所に在り、中継が終わるとその場所ごと消えるためです。
+pub fn launch_command(
+    exe: &std::path::Path,
+    appimage: Option<&std::path::Path>,
+) -> std::process::Command {
+    if let Some(appimage) = appimage {
+        return std::process::Command::new(appimage);
+    }
     if let Some(bundle) = app_bundle_of(exe) {
         let mut command = std::process::Command::new("open");
         // `-g`: 前へ出さない（作業中の人の手元を奪わない）。
@@ -85,6 +95,17 @@ pub fn app_bundle_of(exe: &std::path::Path) -> Option<PathBuf> {
     is_bundle.then(|| bundle.to_path_buf())
 }
 
+/// いま AppImage から走っているなら、その AppImage の場所（AppImage が `APPIMAGE` に入れて渡す）。
+/// **Linux だけ**で見ます。ほかの OS で同じ名前の環境変数が在っても、起こし方を変えません。
+fn running_appimage() -> Option<PathBuf> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    std::env::var_os("APPIMAGE")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+}
+
 /// 本体を GUI として起こす。**起こせたかだけ**を返します（口が開くのは別に待つ）。
 fn launch_app() -> bool {
     // **試験の中では起こしません。**実行体が試験そのものなので、起こすと試験が試験を呼びます。
@@ -94,7 +115,8 @@ fn launch_app() -> bool {
     let Ok(exe) = std::env::current_exe() else {
         return false;
     };
-    let spawned = launch_command(&exe)
+    let appimage = running_appimage();
+    let spawned = launch_command(&exe, appimage.as_deref())
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -1282,14 +1304,29 @@ mod launching {
     fn an_executable_outside_a_bundle_is_started_directly() {
         let exe = Path::new("/usr/local/bin/sshboard");
         assert_eq!(app_bundle_of(exe), None);
-        assert_eq!(launch_command(exe).get_program(), exe.as_os_str());
+        assert_eq!(launch_command(exe, None).get_program(), exe.as_os_str());
+    }
+
+    /// AppImage の中の実行体は、**中継が終わると一緒に消える場所**に在ります
+    /// （AppImage が自分を一時的に開いた所）。そこを直に起こすと、
+    /// 中継を閉じた瞬間に本体の足元が無くなります。
+    #[test]
+    fn inside_an_appimage_the_appimage_itself_is_started() {
+        let exe = Path::new("/tmp/.mount_sshboaXXXXXX/usr/bin/sshboard");
+        let appimage = Path::new("/opt/apps/sshboard.AppImage");
+
+        let command = launch_command(exe, Some(appimage));
+
+        assert_eq!(command.get_program(), appimage.as_os_str());
+        assert_eq!(command.get_args().count(), 0);
     }
 
     #[test]
     fn a_bundle_is_opened_in_the_background_without_taking_the_screen() {
-        let command = launch_command(Path::new(
-            "/Applications/sshboard.app/Contents/MacOS/sshboard",
-        ));
+        let command = launch_command(
+            Path::new("/Applications/sshboard.app/Contents/MacOS/sshboard"),
+            None,
+        );
         assert_eq!(command.get_program(), "open");
         let args: Vec<_> = command.get_args().collect();
         assert_eq!(args, ["-g", "/Applications/sshboard.app"]);

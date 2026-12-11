@@ -28,31 +28,65 @@ pub trait Clipboard {
 /// OS のクリップボード。
 pub struct OsClipboard;
 
-fn os_clipboard() -> Result<arboard::Clipboard, String> {
-    arboard::Clipboard::new().map_err(|error| error.to_string())
+/// OS のクリップボードを開いて、`action` を行う。
+#[cfg(not(target_os = "linux"))]
+fn with_os_clipboard<T>(
+    action: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error>,
+) -> Result<Result<T, arboard::Error>, String> {
+    let mut clipboard = arboard::Clipboard::new().map_err(|error| error.to_string())?;
+    Ok(action(&mut clipboard))
+}
+
+/// OS のクリップボードを開いて、`action` を行う。
+///
+/// **Linux では、開いた口をアプリが終わるまで持ち続けます。**
+/// X11 / Wayland のクリップボードは、中身を出し続けるのが書いた側の役目で、
+/// 口を閉じると（クリップボードを預かる常駐の道具が無い環境では）中身も消えます。
+/// 書くたびに開いて閉じると、「写した」と出たのに貼れない、が起きます。
+#[cfg(target_os = "linux")]
+fn with_os_clipboard<T>(
+    action: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error>,
+) -> Result<Result<T, arboard::Error>, String> {
+    static HELD: std::sync::Mutex<Option<arboard::Clipboard>> = std::sync::Mutex::new(None);
+    // 途中で落ちた誰かが持っていた口も、そのまま使えます（中に半端な状態を持ちません）。
+    let mut held = HELD
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let clipboard = match held.as_mut() {
+        Some(clipboard) => clipboard,
+        None => held.insert(arboard::Clipboard::new().map_err(|error| error.to_string())?),
+    };
+    Ok(action(clipboard))
 }
 
 impl Clipboard for OsClipboard {
     /// **OS の「クリップボードの履歴」には残しません**（Windows は履歴とクラウド同期、
-    /// macOS は履歴を取る道具への目印）。目印を見ない道具は止められません。
+    /// macOS と Linux は履歴を取る道具への目印）。目印を見ない道具は止められません。
     fn write(&self, text: &str) -> Result<(), String> {
-        let mut clipboard = os_clipboard()?;
-        let set = clipboard.set();
-        #[cfg(windows)]
-        let set = {
-            use arboard::SetExtWindows;
-            set.exclude_from_history().exclude_from_cloud()
-        };
-        #[cfg(target_os = "macos")]
-        let set = {
-            use arboard::SetExtApple;
-            set.exclude_from_history()
-        };
-        set.text(text).map_err(|error| error.to_string())
+        with_os_clipboard(|clipboard| {
+            let set = clipboard.set();
+            #[cfg(windows)]
+            let set = {
+                use arboard::SetExtWindows;
+                set.exclude_from_history().exclude_from_cloud()
+            };
+            #[cfg(target_os = "macos")]
+            let set = {
+                use arboard::SetExtApple;
+                set.exclude_from_history()
+            };
+            #[cfg(target_os = "linux")]
+            let set = {
+                use arboard::SetExtLinux;
+                set.exclude_from_history()
+            };
+            set.text(text)
+        })?
+        .map_err(|error| error.to_string())
     }
 
     fn read(&self) -> Result<Option<String>, String> {
-        match os_clipboard()?.get_text() {
+        match with_os_clipboard(|clipboard| clipboard.get_text())? {
             Ok(text) => Ok(Some(text)),
             Err(arboard::Error::ContentNotAvailable) => Ok(None),
             Err(error) => Err(error.to_string()),
@@ -60,7 +94,7 @@ impl Clipboard for OsClipboard {
     }
 
     fn clear(&self) -> Result<(), String> {
-        os_clipboard()?.clear().map_err(|error| error.to_string())
+        with_os_clipboard(|clipboard| clipboard.clear())?.map_err(|error| error.to_string())
     }
 }
 
@@ -185,5 +219,31 @@ mod tests {
     #[test]
     fn 消すまでの長さは_30_秒() {
         assert_eq!(CLEAR_AFTER.as_secs(), 30);
+    }
+
+    /// **本物の OS のクリップボードを書き換えます。**人の手元では、写してあったものが消えるので、
+    /// ふだんは走らせません。Linux の CI は、画面の無い X を立てて毎回走らせます ——
+    /// Linux だけ、書いた口を持ち続ける別の道を通るためです（`with_os_clipboard`）。
+    ///
+    /// `cargo test -p sshboard-desktop --lib -- --ignored os_のクリップボード`
+    #[test]
+    #[ignore = "本物の OS のクリップボードを書き換える。Linux の CI が画面の無い X で走らせる"]
+    fn os_のクリップボードへ書いたものを_書いた口を閉じたあとも読めて_消せる() {
+        const PROBE: &str = "sshboard-clipboard-probe";
+        let clipboard = OsClipboard;
+
+        clipboard.write(PROBE).expect("書けない");
+        // 書いた呼び出しは、もう返っています。それでも中身が残っていること。
+        let read_back = clipboard.read().expect("読めない");
+        let cleared = clear_if_unchanged(&clipboard, PROBE).expect("消せない");
+        let after = clipboard.read().expect("消したあとに読めない");
+
+        assert_eq!(read_back.as_deref(), Some(PROBE));
+        assert!(cleared, "同じものが入っているのに、消さなかった");
+        assert_ne!(
+            after.as_deref(),
+            Some(PROBE),
+            "消したはずの文字が残っている"
+        );
     }
 }

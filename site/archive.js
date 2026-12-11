@@ -39,13 +39,14 @@
         cell(name),
         cell(link(sorted.mac, sorted.mac ? MAC_WORDS[macLabel(sorted.mac.name)] : '')),
         cell(link(sorted.winX64, '')),
-        cell(link(sorted.winArm, ''))
+        cell(link(sorted.winArm, '')),
+        cell(link(sorted.linuxAppImage, ''))
       );
       host.append(tr);
     }
   } catch {
     // **黙って空の表を出さない。**読めなかったと言う。
     host.innerHTML =
-      '<tr><td colspan="4" class="note">Could not read the release list. See the <a href="https://github.com/meta-taro/sshboard/releases">Releases page</a>.</td></tr>';
+      '<tr><td colspan="5" class="note">Could not read the release list. See the <a href="https://github.com/meta-taro/sshboard/releases">Releases page</a>.</td></tr>';
   }
 })();

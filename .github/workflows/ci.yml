@@ -31,10 +31,12 @@ jobs:
 
       # keyring の Linux 実装（Secret Service）は dbus に繋ぐため、
       # ランナーへ開発ヘッダを入れないと libdbus-sys のビルドが落ちる。
-      # Linux は配布対象外（PRD §7）だが、clippy の面としては通しておく。
-      - name: Linux の dbus ヘッダを入れる
+      #
+      # **鍵束（gnome-keyring）も入れます。**ランナーにはデスクトップが無いので、
+      # 資格情報のテストは、下で鍵束を 1 つ立ててから走らせます。
+      - name: Linux の dbus ヘッダと鍵束を入れる
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config dbus gnome-keyring
 
       - name: Rust をツールチェイン指定で用意
         run: rustup show
@@ -52,24 +54,61 @@ jobs:
       - name: test
         run: cargo test -p sshboard-band -p sshboard-mcp -p sshboard-stream -p sshboard-ssh -p sshboard-connections -p sshboard-diag -p sshboard-engine -p sshboard-readonly -p sshboard-bundle
 
-      # 資格情報は OS のストアを実際に触る。**対象 OS は Windows と macOS**（PRD §7）で、
-      # Linux ランナーには当てにできる資格情報ストアが無い。
+      # 資格情報は OS のストアを実際に触る。
       # ここで走らせないと、keyring が mock に落ちていても検出できない（dbboard ADR-0033）。
-      - name: test (資格情報・Windows / macOS のみ)
+      - name: test (資格情報・Windows / macOS)
         if: runner.os != 'Linux'
         run: cargo test -p sshboard-credentials
 
-  # Tauri のアプリ本体。Windows / macOS が対象 OS（PRD §7）。
-  # Linux は対象外なので、GUI 依存のビルドを Linux へ持ち込まない。
+      # **Linux のランナーには、動いている鍵束が無い。**そのまま走らせると、
+      # 「鍵束が無いので置けません」で全部落ちる（落ちるのが正しい振る舞い）。
+      # だから、このステップの中だけの D-Bus と鍵束を立てて、**本物の Secret Service** を相手にする。
+      #
+      # - 鍵束の合言葉は空（改行だけ）。**このステップが終われば消える使い捨て**で、秘密ではない
+      # - `--ignored` の 1 本（置いた名前を並べる）も、ここでは毎回走らせる。
+      #   Windows / macOS では、人の本物のストアを相手にするので人が走らせるが、
+      #   ここは使い捨ての鍵束なので機械に任せられる
+      # - **鍵束に届かないときに断ること**は `tests/no_keyring_linux.rs` が見る
+      #   （自分で道を塞ぐので、鍵束が立っていても確かめられる）
+      #
+      # **ここで確かめられないもの**：人のデスクトップで、ログイン時に開く鍵束・KWallet・
+      # 鍵束が閉じているときに出る窓。実機で人が確かめる。
+      - name: test (資格情報・Linux は使い捨ての鍵束を立てて)
+        if: runner.os == 'Linux'
+        run: |
+          dbus-run-session -- sh -euc '
+            printf "\n" | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            cargo test -p sshboard-credentials
+            cargo test -p sshboard-credentials --test secret_store -- --ignored
+          '
+
+  # Tauri のアプリ本体。Windows / macOS / Linux（x86_64）。
+  #
+  # **Linux は `ubuntu-22.04` で建てる**（`ubuntu-latest` ではない）。
+  # 配る AppImage は、建てた機械の glibc より古い機械では動かない。
+  # `release.yml` が 22.04 で束ねるので、**同じ機械で先に落ちるようにしておく。**
   desktop:
     name: desktop (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest, windows-latest, ubuntu-22.04]
     steps:
       - uses: actions/checkout@v7
+
+      # Tauri が Linux で要る部品（WebKitGTK 4.1 ほか）。`release.yml` と同じ並び。
+      # **片方だけ変えない** —— CI は通るのに束ねる所で落ちる、を作らない。
+      - name: Linux の部品を入れる
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config file patchelf \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev libdbus-1-dev
+          # 下の「クリップボード」の 1 本のための、画面の無い X（束ねるのには要りません）。
+          sudo apt-get install -y xvfb xauth
 
       # **v4 は `using: node20`**。GitHub が Node 24 で強制実行していますが、
       # **それが打ち切られた日に、こちらは何も変えていないのに落ちます。**
@@ -145,6 +184,8 @@ jobs:
       # 上の試験はソースの文字列しか見ません。0.1.27 は**それを全部通したまま、
       # Windows の窓から右上の × を消しました。**配置は描いて測るまで分かりません。
       # Windows は WebView2 と同じ Chromium、macOS は Tauri と同じ WebKit で測ります。
+      # Linux の Tauri は WebKitGTK なので、同じ系統の WebKit で測ります
+      # （**WebKitGTK そのものではありません。**字の幅や窓の枠の違いは、実機で人が見ます）。
       - name: 画面の配置（ブラウザ）
         shell: bash
         run: |
@@ -161,3 +202,14 @@ jobs:
 
       - name: test
         run: cargo test -p sshboard-desktop
+
+      # **Linux のクリップボードは、書いた側が中身を出し続ける。**
+      # だから Linux だけ、書いた口をアプリが終わるまで持ち続ける別の道を通ります。
+      # その道を、画面の無い X を立てて本物のクリップボードで確かめます
+      # （Windows / macOS では走らせません —— そちらは前からの道のままで、
+      # 人の手元で走らせると、写してあったものが消えるためです）。
+      #
+      # **ここで確かめられないもの**：Wayland のデスクトップで、ほかのアプリへ貼れるか。実機で人が見ます。
+      - name: test (クリップボード・Linux は画面の無い X を立てて)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a cargo test -p sshboard-desktop --lib -- --ignored os_のクリップボード

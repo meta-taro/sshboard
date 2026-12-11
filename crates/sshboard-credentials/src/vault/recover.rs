@@ -43,7 +43,7 @@ impl<B: SecretBackend> Vault<B> {
     /// # Errors
     ///
     /// 閉じている・目録が読めない・OS のストアが名前を並べられない
-    /// （macOS と Windows のほかでは [`crate::SecretError::Unsupported`]）とき。
+    /// （macOS・Windows・Linux のほかでは [`crate::SecretError::Unsupported`]）とき。
     pub fn recover_dropped(&self, now: u64) -> Result<Recovery, VaultError> {
         self.require_unlocked(now)?;
         let listed: BTreeSet<String> = index::read_chunks(&self.backend)?

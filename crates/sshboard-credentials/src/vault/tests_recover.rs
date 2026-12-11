@@ -337,7 +337,7 @@ fn 目録が読めなければ_上から書かない() {
     assert_eq!(snapshot(&vault), before);
 }
 
-/// 名前を並べる口の無い置き場所（macOS と Windows のほか）。
+/// 名前を並べる口の無い置き場所（macOS・Windows・Linux のほか）。
 struct NoListing(MemoryBackend);
 
 impl SecretBackend for NoListing {

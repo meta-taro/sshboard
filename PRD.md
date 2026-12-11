@@ -369,6 +369,8 @@ Filesystem      Size  Used Avail Use% Mounted on
   **ただし macOS のキーチェーン ACL はバイナリに紐づくため、未署名だと
   資格情報ストアを触るたびに承認が出ます**（実測・D23）。署名を入れる根拠がここにあります
 - GitHub Releases でバイナリ配布
+- 配る OS は Windows（x64 / ARM64）・macOS・Linux（x86_64。AppImage と `.deb`）。
+  Linux の選び方と、OS ごとに違う所は `docs/decisions.md` の「Linux 版」
 - **MCP サーバーを同梱する。**別ビルドを要求しません
 
 ---

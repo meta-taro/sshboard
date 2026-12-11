@@ -11,6 +11,7 @@
 | **Windows** | **`sshboard_<version>_x64-setup.exe`** (installer) |
 | Windows (prefer MSI) | `sshboard_<version>_x64_en-US.msi` |
 | **macOS** (Apple Silicon) | **`sshboard.app.tar.gz`** |
+| **Linux** (x86_64) | **`sshboard_<version>_amd64.AppImage`**, or `sshboard_<version>_amd64.deb` on Debian / Ubuntu |
 
 **The `.sig` files are signatures for the auto-updater.** You don't need to download them.
 
@@ -87,6 +88,14 @@ Windows files extracted from a zip carry Mark of the Web. Right-click → Proper
 | `sshboard_<version>_x64-setup.exe` | Windows installer (NSIS). **This is the straightforward one** |
 | `sshboard_<version>_x64_en-US.msi` | Windows installer (MSI) |
 | `sshboard.app.tar.gz` | macOS. Extract it and move it to `/Applications` |
+| `sshboard_<version>_amd64.AppImage` | Linux x86_64. `chmod +x`, then run it. **New — not yet confirmed on a real desktop** |
+| `sshboard_<version>_amd64.deb` | Linux x86_64, for Debian 12 / Ubuntu 22.04 or newer |
+
+**If a Linux file is missing from this release**, the Linux build failed and the release went out
+without it; the Windows and macOS files are unaffected.
+
+Linux keeps saved passwords in the desktop keyring (Secret Service: GNOME Keyring, KWallet).
+**With no keyring running, saving is refused — nothing is written to a file instead.**
 
 Windows needs **WebView2**. Windows 11 and recent 10 have it. If it's missing the installer
 fetches it, so **the first install needs an internet connection.**
@@ -95,6 +104,7 @@ Where connection settings live:
 
 - Windows: `%APPDATA%\sshboard\sshboard\config\connections.toml`
 - macOS: `~/Library/Application Support/dev.sshboard.sshboard/connections.toml`
+- Linux: `~/.config/sshboard/connections.toml`
 
 ### Building from source
 

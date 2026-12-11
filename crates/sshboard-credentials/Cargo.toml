@@ -27,7 +27,7 @@ serde_json = "1"
 # どれにも当たらない環境でもコンパイルが通るようにするためだけのもの。
 keyring = "3"
 
-# Linux の secret-service バックエンドは dbus の C バインディングを引く。
+# Linux の Secret Service バックエンドは dbus の C バインディングを引く。
 # Windows / macOS でビルドさせないため target ごとに分ける。
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
@@ -57,4 +57,12 @@ objc2-local-authentication = { version = "0.3", default-features = false, featur
 block2 = "0.6"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3", features = ["linux-native-sync-persistent", "crypto-rust"] }
+# **置き場所は Secret Service だけ**（GNOME Keyring・KWallet など、デスクトップの鍵束）。
+# `linux-native-sync-persistent`（カーネルの keyutils を手前に挟む形）は使わない ——
+# 秘密の写しをもう 1 か所に持つことになり、空の値も置けなくなる。
+# Secret Service が動いていなければ**失敗で返る**（mock にも平文のファイルにも落ちない）。
+# `crypto-rust` は、D-Bus の上を通る秘密を暗号化するためのもの。
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+# 鍵束に置いてある名前を並べる（`SearchItems`）。keyring には並べる口が無い。
+# keyring が同じ版を既に引いているので、木は増えない。MIT OR Apache-2.0。
+dbus-secret-service = { version = "4", features = ["crypto-rust"] }

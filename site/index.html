@@ -316,6 +316,18 @@
               <span class="size" id="size-msi-arm"></span>
             </div>
           </div>
+          <!-- **Linux の札は、最新の版に Linux の配布物が在るときだけ出す**（app.js が `hidden` を外す）。
+               無い版の日に出すと、押した先に何も無い札になる。 -->
+          <div class="dl" data-needs="linux" hidden>
+            <h3>Linux</h3>
+            <p class="cpu">x86_64 · AppImage</p>
+            <a class="btn btn-primary" id="dl-linux" data-t="dl.button" href="https://github.com/meta-taro/sshboard/releases">Download</a>
+            <span class="size" id="size-linux"></span>
+            <div class="files">
+              <a class="btn btn-ghost" id="dl-linux-deb" href="https://github.com/meta-taro/sshboard/releases">.deb</a>
+              <span class="size" id="size-linux-deb"></span>
+            </div>
+          </div>
           </div>
           <!-- 「この PC」の印の字（app.js が写す）。訳は data-t で当たる。 -->
           <span id="this-pc-label" data-t="dl.this" hidden>This PC</span>
@@ -339,6 +351,13 @@
               <p data-t="install.win">Run the <code>-setup.exe</code>. Windows needs <b>WebView2</b>; Windows 11 and recent 10
         already have it, and if not the installer fetches it — so the first install needs a network
         connection.</p>
+            </div>
+            <div data-needs="linux" hidden>
+              <h3 data-t="h.install.linux">Installing on Linux</h3>
+              <p data-t="install.linux">Make the <code>.AppImage</code> executable and run it, or install the <code>.deb</code> on Debian or
+        Ubuntu. Saved passwords go to your desktop keyring over the Secret Service API (GNOME Keyring,
+        KWallet); <b>if none is running, saving is refused — nothing is written to a file instead.</b>
+        Unlocking with biometrics is not available on Linux.</p>
             </div>
           </div>
           <p class="muted"><span data-t="dl.src.title">Source</span>: <a href="https://github.com/meta-taro/sshboard">GitHub</a> · Tauri 2 · SvelteKit · Rust</p>
@@ -430,7 +449,7 @@ claude mcp add --scope user sshboard -- "%LOCALAPPDATA%\\sshboard\\sshboard.exe"
             <div><h3 data-t="state.notyet">Not yet</h3><p data-t="state.notyet.list">A design pass on the UI<br />
             Code signing<br />
             ssh-agent on Windows (named pipe / Pageant) — unverified<br />
-            Linux builds</p></div>
+            Linux (x86_64) on a real desktop — unverified</p></div>
           </div>
           <p data-t="state.roadmap">What is done, what is next, and what it will not do: <a href="./roadmap.html">the roadmap</a>.</p>
           <h3 data-t="h.never">What it will not become</h3>

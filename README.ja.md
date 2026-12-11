@@ -11,6 +11,8 @@ SFTP クライアントも端末も、いままで通りあなたのものです
 
 > ⚠️ **α です。**実運用のサーバーで使われています（証明書更新の調査・pm2 の再起動など）。
 > Windows（x64 / ARM64）と macOS のインストーラを配っています。
+> Linux（x86_64）は入れたばかりで、**実機のデスクトップではまだ確かめていません** ——
+> [Linux](#linuxx86_64) を見てください。
 > **試験が通ることと、道具として使えることは別です** ——
 > 実際、**端末に 1 バイトも出ていない状態を 3 日間配っていました**（Issue #10）。
 
@@ -81,7 +83,8 @@ claude mcp add --scope user --transport http sshboard http://127.0.0.1:22022/mcp
 
 束ねたインストーラは
 [リリースのページ](https://github.com/meta-taro/sshboard/releases/latest)
-にあります（Windows x64 / ARM64・macOS は Apple Silicon と Intel の両方で動く 1 本）。**署名していない**ので、
+にあります（Windows x64 / ARM64・macOS は Apple Silicon と Intel の両方で動く 1 本・
+新しく Linux x86_64 の AppImage と `.deb`。[Linux](#linuxx86_64) を見てください）。**署名していない**ので、
 SmartScreen と Gatekeeper が初回に必ず止めます。
 
 ---
@@ -471,11 +474,12 @@ root が要る読み取りは、`operations.toml` に書いてください。
 ## パスワード（人のためのもの。AI は使えても、読めません）
 
 **パスワード**のタブは、ふだんの ID とパスワード（題・ユーザー名・URL・メモ・パスワード）を
-**OS の資格情報ストア**（macOS のキーチェーン / Windows の資格情報マネージャー）に置きます。
+**OS の資格情報ストア**（macOS のキーチェーン / Windows の資格情報マネージャー /
+Linux はデスクトップの鍵束・Secret Service API 越し）に置きます。
 自前の暗号化ファイルは作りません。SSH の接続とは関係しません。
 
 - **解錠の手段は人が選びます**: マスターパスワード（置くのは argon2id のハッシュだけ）・
-  認証アプリの 6 桁・生体認証（Touch ID / Windows Hello。Hello は PIN でも通ります）の
+  認証アプリの 6 桁・生体認証（Touch ID / Windows Hello。Hello は PIN でも通ります。Linux では使えません）の
   好きな組み合わせ。選んだものは毎回全部要ります。生体認証だけでも始められますが、
   その前に注意が出ます —— 読み取りが使えなくなると、開ける手段が無くなるためです。
 - **パスワードを写すとき、画面を通しません**: アプリが直接クリップボードへ書き、
@@ -483,7 +487,7 @@ root が要る読み取りは、`operations.toml` に書いてください。
 - 5 分使わないと閉じます。［画面を伏せる］を押したときも閉じます。
 - 項目が一覧から消えたとき（同じ置き場所を使う別のアプリと同時に保存すると起こりえます）は、
   **解錠の設定 → ［見つからない項目を探す］**で、資格情報ストアに残っている項目を一覧へ戻せます。
-  何も消しません。macOS と Windows だけです。
+  何も消しません。
 - **AI からは見えません。**ユーザー名・URL・メモ・パスワードを返す MCP の道具は無く、
   エージェント専用カーソルはこのタブを押せず、この面が出ているあいだ `capture_window` は
   （伏せないよう頼まれても）面ごと伏せて撮ります。
@@ -533,7 +537,7 @@ root が要る読み取りは、`operations.toml` に書いてください。
 
 | | |
 |---|---|
-| OS | macOS / Windows（Linux は配布対象外） |
+| OS | macOS / Windows / Linux x86_64（入れたばかり。[Linux](#linuxx86_64) を見てください） |
 | Rust | `rust-toolchain.toml` が 1.98.0 を指定。`rustup` が入っていれば自動で揃います |
 | Node | 20 以上 |
 | pnpm | `corepack enable`（**npm / yarn は使いません**） |
@@ -541,6 +545,33 @@ root が要る読み取りは、`operations.toml` に書いてください。
 
 **鍵は ssh-agent に入れておくのを勧めます。**そうすれば sshboard はパスフレーズを
 一度も受け取りません。
+
+### Linux（x86_64）
+
+**入れたばかりで、実機のデスクトップではまだ確かめていません。**CI は Linux で建てて試験を走らせ、
+資格情報の試験は本物の鍵束を相手にしています。束ねたアプリをデスクトップで使った人は、まだ居ません。
+おかしな所があれば、Issue に書いてもらうのがいちばん早く直ります。
+
+- **配るのは 2 つ。**AppImage（`chmod +x` してから開く。開かないときは `libfuse2` が要ることがあります）と、
+  Debian 12 / Ubuntu 22.04 以降向けの `.deb`。どちらも Ubuntu 22.04 で建てているので、
+  glibc が 2.35 より古い所では動きません。
+- **保存するものには、鍵束が要ります。**保存したパスワードと「パスワード」のタブは、
+  Secret Service API を通してデスクトップの鍵束（GNOME Keyring、Secret Service を有効にした KWallet）に置きます。
+  **鍵束が動いていなければ、保存を断ります。代わりにファイルへ書くことはしません**
+  （自前の置き場所へ落とす道はありません）。ssh-agent は macOS と同じ（`SSH_AUTH_SOCK`）で、鍵束は要りません。
+- **Linux で使えないもの：**生体認証での解錠（選択肢は出ますが、理由つきで押せません）と、
+  OS 越しに実際の窓を撮ること —— `capture_window` は、アプリ自身が描いた 1 枚を返します
+  （ほかの OS でも、まずこちらを試しています）。
+- **パスワードを写す**ときは、X11 のクリップボードを使います（Wayland では XWayland 越し）。
+- **更新：**AppImage は自分のファイルを差し替えます。`.deb` で入れたものは、OS がパスワードを
+  尋ねたうえで `dpkg` が入れ直します。断られた・使えないときは、新しい `.deb` を手で入れてください。
+- **ソースから建てる**ときは、先に Tauri の部品を入れます。
+
+  ```sh
+  sudo apt-get install -y build-essential pkg-config file patchelf \
+    libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+    libxdo-dev libssl-dev libdbus-1-dev
+  ```
 
 ### 起動
 
@@ -576,6 +607,9 @@ claude mcp add --scope user sshboard -- /Applications/sshboard.app/Contents/MacO
 
 # Windows
 claude mcp add --scope user sshboard -- "%LOCALAPPDATA%\\sshboard\\sshboard.exe" --mcp-stdio-proxy
+
+# Linux（.deb。AppImage のときは、.AppImage のファイルの場所に置き換えます）
+claude mcp add --scope user sshboard -- /usr/bin/sshboard --mcp-stdio-proxy
 ```
 
 **`--scope user` で、どのフォルダからでも使えるように登録します。**付けないと、Claude Code は
@@ -680,7 +714,8 @@ Team / Enterprise の組織では、管理者が channels を有効にしてい�
   **［止める］はいつでも効きます。**AI が握れるのは接続ごとに 1 本なので、
   2 台を並べて同時に作業できます（それぞれ別のタブに出ます）
 - **インストーラは Release に付けます**（D32）。
-  Windows は `.msi` と NSIS の `-setup.exe`、macOS は `.dmg`。
+  Windows は `.msi` と NSIS の `-setup.exe`、macOS は `.dmg`、
+  Linux（x86_64）は `.AppImage` と `.deb`。
   **未署名なので、Windows は SmartScreen、macOS は Gatekeeper が止めます。**
   **警告が出て分からなかった、は Issue に書いてください** — 署名を買う判断の材料です（D12）
 
@@ -688,7 +723,7 @@ Team / Enterprise の組織では、管理者が channels を有効にしてい�
 
 | | |
 |---|---|
-| 殻 | Tauri 2（Windows / macOS） |
+| 殻 | Tauri 2（Windows / macOS / Linux） |
 | 本体 | Rust |
 | 画面 | SvelteKit + xterm.js（**ANSI の解釈を自前で書かない**） |
 | SSH | **`russh` + `russh-sftp`**（9 台の実機で両方試して決定・D6） |

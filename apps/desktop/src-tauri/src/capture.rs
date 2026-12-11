@@ -86,6 +86,7 @@ mod screen_permission {
 ///
 /// sshboard の窓が 1 色だけ、ということは起こりません。
 /// macOS 以外でも、**撮れていないのに撮れたと言わない**ための最後の網です。
+#[cfg(any(windows, target_os = "macos"))]
 fn is_blank(image: &image::RgbaImage) -> bool {
     let mut pixels = image.pixels();
     let Some(first) = pixels.next() else {
@@ -95,11 +96,17 @@ fn is_blank(image: &image::RgbaImage) -> bool {
 }
 
 /// 許可が無いときに返す説明。**次に何をすればよいかまで書く**（§17）。
+#[cfg(any(windows, target_os = "macos"))]
 const PERMISSION_HINT: &str = "画面収録が許可されていないため、撮っても真っ白になります。\
      macOS の「システム設定 → プライバシーとセキュリティ → 画面収録とシステムオーディオ録音」で \
      sshboard を入にしてください。**一覧に sshboard が出ていない場合は、\
      いまこの呼び出しが登録したので、開き直すと出てきます。**\
      許可したあとは sshboard を再起動してください（macOS は起動中のアプリに反映しません）。";
+
+/// OS のキャプチャを持たない OS で返す説明（Windows と macOS のほか）。
+#[cfg(not(any(windows, target_os = "macos")))]
+const OS_CAPTURE_UNSUPPORTED: &str = "この OS では、OS のキャプチャに対応していません\
+     （撮れるのは、画面側が描く 1 枚だけです）";
 
 pub struct TauriCapture {
     app: AppHandle,
@@ -224,64 +231,78 @@ impl TauriCapture {
             .get_webview_window(MAIN_WINDOW)
             .ok_or_else(|| "sshboard のウィンドウが見つかりません".to_string())?;
         let title = window.title().unwrap_or_else(|_| "sshboard".to_string());
-
-        let found = xcap::Window::all()
-            .map_err(|error| {
-                format!(
-                    "画面を撮れません: {error}。\
-                     macOS では「画面収録」の許可が要ります（システム設定 → \
-                     プライバシーとセキュリティ → 画面収録）。**人が 1 回許す必要があります。**"
-                )
-            })?
-            .into_iter()
-            .find(|found| found.title().map(|held| held == title).unwrap_or(false))
-            .ok_or_else(|| {
-                "sshboard のウィンドウを画面上で見つけられません。\
-                 最小化されていると撮れません（人が戻す必要があります）"
-                    .to_string()
-            })?;
-
-        let image = found
-            .capture_image()
-            .map_err(|error| format!("画面を撮れません: {error}"))?;
-
-        // **撮れていないのに撮れたと言わない。**許可を落とした直後などに起こる。
-        if is_blank(&image) {
-            return Err(PERMISSION_HINT.to_string());
-        }
-
-        let (width, height) = (image.width(), image.height());
-        // **引き伸ばさない。**小さい窓を大きく返しても、崩れは見やすくならない。
-        let longest = width.max(height);
-        let scaled = if longest > max_edge {
-            let ratio = f64::from(max_edge) / f64::from(longest);
-            let to = |value: u32| ((f64::from(value) * ratio).round() as u32).max(1);
-            image::imageops::resize(
-                &image,
-                to(width),
-                to(height),
-                image::imageops::FilterType::Lanczos3,
-            )
-        } else {
-            image
-        };
-
-        let (scaled_width, scaled_height) = (scaled.width(), scaled.height());
-        let mut png = Vec::new();
-        image::DynamicImage::ImageRgba8(scaled)
-            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .map_err(|error| format!("PNG にできません: {error}"))?;
-
-        Ok(WindowShot {
-            png,
-            title,
-            width,
-            height,
-            scaled_width,
-            scaled_height,
-            redacted,
-        })
+        os_window_shot(title, max_edge, redacted)
     }
+}
+
+/// OS のキャプチャを持たない OS（Linux など）。**撮れないと答えます。**
+///
+/// 撮れたふりも、別の撮り方への黙った切り替えもしません。
+/// 画面側が描く 1 枚（`photograph_page`）が、この OS での唯一の撮り方です。
+#[cfg(not(any(windows, target_os = "macos")))]
+fn os_window_shot(_title: String, _max_edge: u32, _redacted: bool) -> Result<WindowShot, String> {
+    Err(OS_CAPTURE_UNSUPPORTED.to_string())
+}
+
+/// その題のウィンドウを、OS のキャプチャで 1 枚撮る。
+#[cfg(any(windows, target_os = "macos"))]
+fn os_window_shot(title: String, max_edge: u32, redacted: bool) -> Result<WindowShot, String> {
+    let found = xcap::Window::all()
+        .map_err(|error| {
+            format!(
+                "画面を撮れません: {error}。\
+                 macOS では「画面収録」の許可が要ります（システム設定 → \
+                 プライバシーとセキュリティ → 画面収録）。**人が 1 回許す必要があります。**"
+            )
+        })?
+        .into_iter()
+        .find(|found| found.title().map(|held| held == title).unwrap_or(false))
+        .ok_or_else(|| {
+            "sshboard のウィンドウを画面上で見つけられません。\
+             最小化されていると撮れません（人が戻す必要があります）"
+                .to_string()
+        })?;
+
+    let image = found
+        .capture_image()
+        .map_err(|error| format!("画面を撮れません: {error}"))?;
+
+    // **撮れていないのに撮れたと言わない。**許可を落とした直後などに起こる。
+    if is_blank(&image) {
+        return Err(PERMISSION_HINT.to_string());
+    }
+
+    let (width, height) = (image.width(), image.height());
+    // **引き伸ばさない。**小さい窓を大きく返しても、崩れは見やすくならない。
+    let longest = width.max(height);
+    let scaled = if longest > max_edge {
+        let ratio = f64::from(max_edge) / f64::from(longest);
+        let to = |value: u32| ((f64::from(value) * ratio).round() as u32).max(1);
+        image::imageops::resize(
+            &image,
+            to(width),
+            to(height),
+            image::imageops::FilterType::Lanczos3,
+        )
+    } else {
+        image
+    };
+
+    let (scaled_width, scaled_height) = (scaled.width(), scaled.height());
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgba8(scaled)
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .map_err(|error| format!("PNG にできません: {error}"))?;
+
+    Ok(WindowShot {
+        png,
+        title,
+        width,
+        height,
+        scaled_width,
+        scaled_height,
+        redacted,
+    })
 }
 
 impl WindowCapture for TauriCapture {
@@ -328,5 +349,18 @@ impl WindowCapture for TauriCapture {
             }
             shot
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// **撮れない OS は、撮れないと言う**（真っ黒な 1 枚も、落ちることもない）。
+    #[cfg(not(any(windows, target_os = "macos")))]
+    #[test]
+    fn os_のキャプチャが無い_os_では_撮れないと答える() {
+        let refused = super::os_window_shot("sshboard".to_string(), 1280, false)
+            .expect_err("撮れたことになっている");
+
+        assert!(refused.contains("対応していません"), "{refused}");
     }
 }

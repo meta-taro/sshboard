@@ -1,4 +1,4 @@
-//! OS 資格情報ストア（Windows Credential Manager / macOS Keychain）への口。
+//! OS 資格情報ストア（Windows Credential Manager / macOS Keychain / Linux の Secret Service）への口。
 //!
 //! **この製品は秘密を持ちません。**置き場所は OS で、ここはその参照を扱うだけです（D11）。
 //!
@@ -84,7 +84,7 @@ impl SecretStore {
 
     /// この区分に置いてある名前のうち、`prefix` で始まるもの。**値は読みません。**
     ///
-    /// macOS と Windows だけです。ほかの OS では [`SecretError::Unsupported`]。
+    /// macOS・Windows・Linux（Secret Service）だけです。ほかの OS では [`SecretError::Unsupported`]。
     pub fn names_with_prefix(&self, prefix: &str) -> Result<Vec<String>, SecretError> {
         crate::enumerate::names_with_prefix(&self.service, prefix)
     }

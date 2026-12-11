@@ -45,8 +45,6 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 # 更新を入れたあとの再起動。**押すのは人**（`updater.svelte.ts`）。
 tauri-plugin-process = "2"
-# 画面を撮る（D26）。**Windows / macOS 対応・Apache-2.0。**
-xcap = "0.9"
 # 撮った画を縮めて PNG にする。**xcap が返す image と版を揃える。**
 image = { version = "0.25", default-features = false, features = ["png"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
@@ -65,6 +63,15 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 # 画像は扱わないので、既定の機能は切ります。
 arboard = { version = "3", default-features = false }
 tauri-plugin-notification = "2"
+
+# 画面を撮る（D26）。**Windows / macOS 対応・Apache-2.0。**
+#
+# **Linux には入れません。**Wayland では窓 1 枚を名指しで撮る口が無く、
+# X11 のためだけに pipewire・xcb・wayland・EGL の C の部品を
+# ビルドと配布物（AppImage）へ持ち込むことになります。
+# Linux は画面側が描く 1 枚（`capture.rs` の `photograph_page`）だけで撮ります。
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+xcap = "0.9"
 
 [dev-dependencies]
 # メニューの割り当てを**本物のパーサ**で検査するため（tauri 経由で既に依存木にある）。

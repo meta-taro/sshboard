@@ -207,6 +207,7 @@ impl Connections {
 ///
 /// - Windows: `%APPDATA%\sshboard\sshboard\config\connections.toml`
 /// - macOS: `~/Library/Application Support/dev.sshboard.sshboard/connections.toml`
+/// - Linux: `~/.config/sshboard/connections.toml`（`XDG_CONFIG_HOME` が在ればその下）
 pub fn default_path() -> Result<PathBuf, ConnectionsError> {
     directories::ProjectDirs::from("dev", "sshboard", "sshboard")
         .map(|dirs| dirs.config_dir().join("connections.toml"))

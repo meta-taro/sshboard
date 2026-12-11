@@ -7,6 +7,7 @@
 //! |---|---|---|
 //! | macOS | `SecItemCopyMatching`（属性だけを返させる） | 区分名＝サービス・名前＝アカウント |
 //! | Windows | `CredEnumerateW` | 宛先名が `<名前>.<区分名>` |
+//! | Linux | Secret Service の `SearchItems`（属性だけを読む） | 属性 `service`＝区分名・`username`＝名前 |
 //! | ほか | なし | [`SecretError::Unsupported`] |
 
 use crate::SecretError;
@@ -108,7 +109,98 @@ mod os {
     }
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(target_os = "linux")]
+mod os {
+    use std::collections::HashMap;
+
+    use dbus_secret_service::{EncryptionType, SecretService};
+
+    use crate::SecretError;
+
+    /// `keyring` が項目に付ける属性の名前（`keyring` の `secret_service` と揃える）。
+    const SERVICE_ATTRIBUTE: &str = "service";
+    const NAME_ATTRIBUTE: &str = "username";
+    const TARGET_ATTRIBUTE: &str = "target";
+    const APPLICATION_ATTRIBUTE: &str = "application";
+    /// `keyring` が、置き場所を名指ししないときに付ける値。
+    const DEFAULT_TARGET: &str = "default";
+    const KEYRING_APPLICATION: &str = "rust-keyring";
+
+    pub(super) fn names_with_prefix(
+        service: &str,
+        prefix: &str,
+    ) -> Result<Vec<String>, SecretError> {
+        let store = |error: dbus_secret_service::Error| SecretError::Store(error.to_string());
+        // **値は読みません。**それでも、やり取りは `keyring` と同じ暗号化した形で開きます。
+        let secret_service = SecretService::connect(EncryptionType::Dh).map_err(store)?;
+        let found = secret_service
+            .search_items(HashMap::from([
+                (SERVICE_ATTRIBUTE, service),
+                (TARGET_ATTRIBUTE, DEFAULT_TARGET),
+                (APPLICATION_ATTRIBUTE, KEYRING_APPLICATION),
+            ]))
+            .map_err(store)?;
+        // **鍵束が閉じていても、属性は読めます**（秘密ではないため）。両方を見ます。
+        let mut attributes = Vec::new();
+        for item in found.unlocked.iter().chain(found.locked.iter()) {
+            attributes.push(item.get_attributes().map_err(store)?);
+        }
+        Ok(names_in(attributes, prefix))
+    }
+
+    /// 項目の属性から、`prefix` で始まる名前を取り出す。**同じ名前は 1 つにまとめます**
+    /// （Secret Service は、同じ属性の項目を 2 つ持てるため）。
+    pub(super) fn names_in(
+        attributes: impl IntoIterator<Item = HashMap<String, String>>,
+        prefix: &str,
+    ) -> Vec<String> {
+        let mut names: Vec<String> = attributes
+            .into_iter()
+            .filter_map(|mut item| item.remove(NAME_ATTRIBUTE))
+            .filter(|name| name.starts_with(prefix))
+            .collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn item(name: &str) -> HashMap<String, String> {
+            HashMap::from([
+                (SERVICE_ATTRIBUTE.to_owned(), "sshboard".to_owned()),
+                (NAME_ATTRIBUTE.to_owned(), name.to_owned()),
+            ])
+        }
+
+        #[test]
+        fn 頭が合う名前だけを_重ねずに返す() {
+            let attributes = vec![
+                item("entry.two"),
+                item("entry.one"),
+                item("entry.one"),
+                item("elsewhere.three"),
+            ];
+
+            let names = names_in(attributes, "entry.");
+
+            assert_eq!(names, vec!["entry.one", "entry.two"]);
+        }
+
+        #[test]
+        fn 名前の属性が無い項目は_飛ばす() {
+            let nameless = HashMap::from([(SERVICE_ATTRIBUTE.to_owned(), "sshboard".to_owned())]);
+
+            let names = names_in(vec![nameless, item("entry.one")], "entry.");
+
+            assert_eq!(names, vec!["entry.one"]);
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 mod os {
     use crate::SecretError;
 

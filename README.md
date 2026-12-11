@@ -13,7 +13,8 @@ happens.**
 
 > ⚠️ **This is alpha.** It is in use on production servers (investigating a failed
 > certificate renewal, restarting pm2, and so on). Installers are published for Windows
-> (x64 / ARM64) and macOS.
+> (x64 / ARM64) and macOS. Linux (x86_64) builds are new and **not yet confirmed on a real
+> desktop** — see [Linux](#linux-x86_64).
 > **Passing tests does not mean it works as a tool** — we shipped a build whose terminal
 > displayed *not one byte* for three days (Issue #10).
 
@@ -85,7 +86,8 @@ claude mcp add --scope user --transport http sshboard http://127.0.0.1:22022/mcp
 
 Prebuilt installers are on the
 [releases page](https://github.com/meta-taro/sshboard/releases/latest)
-(Windows x64 / ARM64, and one macOS build for both Apple Silicon and Intel). **They are not code-signed**, so SmartScreen
+(Windows x64 / ARM64, one macOS build for both Apple Silicon and Intel, and — new — Linux x86_64 as an
+AppImage and a `.deb`; see [Linux](#linux-x86_64)). **They are not code-signed**, so SmartScreen
 and Gatekeeper will both stop you the first time.
 
 ---
@@ -487,12 +489,12 @@ something else. A code cannot be tied to a text, so sshboard ties it to a **purp
 ## Passwords (for you; the agent can use one, never read it)
 
 The **Passwords** tab keeps your everyday logins — title, username, URL, note and password —
-in the **OS credential store** (macOS Keychain / Windows Credential Manager). sshboard writes no
-encrypted file of its own. It has nothing to do with SSH connections.
+in the **OS credential store** (macOS Keychain / Windows Credential Manager / on Linux the desktop
+keyring, over the Secret Service API). sshboard writes no encrypted file of its own. It has nothing to do with SSH connections.
 
 - **You choose how it unlocks**: a master password (only an argon2id hash is stored), a 6-digit
   code from an authenticator app, biometrics (Touch ID / Windows Hello — Hello also accepts your
-  PIN), or any combination. Everything you choose is required each time. Biometrics alone is
+  PIN; not available on Linux), or any combination. Everything you choose is required each time. Biometrics alone is
   allowed, but the screen warns you first: if the reader stops working, there is no other way in.
 - **Copying a password does not pass through the screen**: the app writes the clipboard itself
   and clears it after 30 seconds if it still holds that password. A password you choose to show
@@ -500,7 +502,7 @@ encrypted file of its own. It has nothing to do with SSH connections.
 - It locks after five minutes without use, and when you press *Hide the screen*.
 - If a login vanishes from the list (it can happen when another app that shares the same store
   saves at the same moment), **Unlock settings → Look for missing logins** finds it in the
-  credential store and puts it back. Nothing is deleted. macOS and Windows only.
+  credential store and puts it back. Nothing is deleted.
 - **The agent cannot see any of it.** No MCP tool returns a user name, URL, note or password,
   the agent cursor cannot press the tab, and while the tab is on screen `capture_window` returns
   it covered even when asked not to redact.
@@ -556,7 +558,7 @@ the local test server.**
 
 | | |
 |---|---|
-| OS | macOS / Windows (Linux is not a distribution target) |
+| OS | macOS / Windows / Linux x86_64 (new — see [Linux](#linux-x86_64)) |
 | Rust | `rust-toolchain.toml` pins 1.98.0. `rustup` sorts it out |
 | Node | 20 or newer |
 | pnpm | `corepack enable` (**npm / yarn are not used**) |
@@ -564,6 +566,35 @@ the local test server.**
 
 **Keeping your key in ssh-agent is recommended.** Then sshboard never receives a
 passphrase at all.
+
+### Linux (x86_64)
+
+**New, and not yet confirmed on a real desktop.** CI builds it and runs the tests on Linux,
+including the credential tests against a real keyring; nobody has yet used the packaged app on
+a desktop. If something is off, an issue is what gets it fixed.
+
+- **Two files.** An AppImage (`chmod +x`, then run it; if it will not start, your system may
+  need `libfuse2`) and a `.deb` for Debian 12 / Ubuntu 22.04 or newer. Both are built on
+  Ubuntu 22.04, so a system with glibc older than 2.35 cannot run them.
+- **A keyring is required for anything that is saved.** Saved passwords and the Passwords tab go
+  to the desktop keyring over the Secret Service API (GNOME Keyring, or KWallet with its Secret
+  Service interface on). **If no keyring is running, saving is refused. Nothing is written to a
+  file instead**, and there is no built-in fallback store. ssh-agent works as on macOS
+  (`SSH_AUTH_SOCK`), and needs no keyring.
+- **Not available on Linux:** unlocking with biometrics (the option is shown, disabled, with
+  the reason), and photographing the real window through the OS — `capture_window` returns the
+  page as the app draws it, which is also what it tries first on the other systems.
+- **Copying a password** goes through the X11 clipboard (XWayland on a Wayland session).
+- **Updates:** the AppImage replaces its own file. A `.deb` install is replaced through `dpkg`
+  after the system asks for your password; if that is refused or unavailable, install the new
+  `.deb` by hand.
+- **Building from source** needs the Tauri packages first:
+
+  ```sh
+  sudo apt-get install -y build-essential pkg-config file patchelf \
+    libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+    libxdo-dev libssl-dev libdbus-1-dev
+  ```
 
 ### Start
 
@@ -600,6 +631,9 @@ claude mcp add --scope user sshboard -- /Applications/sshboard.app/Contents/MacO
 
 # Windows
 claude mcp add --scope user sshboard -- "%LOCALAPPDATA%\\sshboard\\sshboard.exe" --mcp-stdio-proxy
+
+# Linux (.deb; for the AppImage, put the path of the .AppImage file in its place)
+claude mcp add --scope user sshboard -- /usr/bin/sshboard --mcp-stdio-proxy
 ```
 
 **`--scope user` registers it for every folder.** Without it, Claude Code keeps it only for the folder
@@ -709,7 +743,8 @@ guaranteed here is that the update came from us.
   input is locked out, and **[Stop] always works**. The agent can hold one console per
   connection, so it can work on two servers side by side — each in its own tab
 - **Installers are attached to each Release** (D32).
-  Windows gets `.msi` and an NSIS `-setup.exe`, macOS gets a `.dmg`.
+  Windows gets `.msi` and an NSIS `-setup.exe`, macOS gets a `.dmg`,
+  Linux (x86_64) gets an `.AppImage` and a `.deb`.
   **They are unsigned, so Windows shows SmartScreen and macOS shows Gatekeeper.**
   **If a warning stopped you and you did not know what to do, please open an issue** —
   that is what decides whether we buy a certificate (D12)
@@ -718,7 +753,7 @@ guaranteed here is that the update came from us.
 
 | | |
 |---|---|
-| Shell | Tauri 2 (Windows / macOS) |
+| Shell | Tauri 2 (Windows / macOS / Linux) |
 | Core | Rust |
 | UI | SvelteKit + xterm.js (**we do not write our own ANSI parser**) |
 | SSH | **`russh` + `russh-sftp`** (both tried against 9 real machines before deciding — D6) |
