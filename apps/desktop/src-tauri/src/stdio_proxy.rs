@@ -528,6 +528,10 @@ const REACH_GIVE_UP_AFTER: std::time::Duration = std::time::Duration::from_secs(
 fn http_client() -> reqwest::Result<reqwest::Client> {
     reqwest::Client::builder()
         .connect_timeout(REACH_GIVE_UP_AFTER)
+        // 相手はこの機械の中の口だけなので、OS のプロキシ設定は読みません。
+        // 読みに行くと macOS ではアプリの身元を探す所で十数秒〜1 分止まることがあり、
+        // 最初の呼びがその分だけ遅れました（Issue #39）。
+        .no_proxy()
         .build()
 }
 
@@ -816,6 +820,19 @@ mod concurrency_tests {
     /// **断られる筋は、既にその場で返っていました**（誰も聞いていない口へ繋ぐと
     /// 拒否が返り、`NOT_RUNNING` を出します）。**無限に待てたのは、繋ぎに行って
     /// 返事が無い筋だけ**です —— 時間切れが 1 つも付いていませんでした。
+    /// **送る口を作るだけで待たない**こと（Issue #39）。
+    /// OS のプロキシ設定を読みに行っていた頃は、macOS で最初の 1 回が 13〜60 秒かかっていました。
+    #[test]
+    fn making_the_client_does_not_wait_on_the_system_proxy_settings() {
+        let started = Instant::now();
+        let _client = super::http_client().expect("client");
+        let waited = started.elapsed();
+        assert!(
+            waited < Duration::from_secs(5),
+            "送る口を作るのに {waited:?} かかりました（OS のプロキシ設定を読みに行っていませんか）"
+        );
+    }
+
     #[test]
     fn a_silent_address_is_given_up_on_instead_of_waited_out() {
         // 192.0.2.1 は TEST-NET（RFC 5737）。**外へ出ず、返事も来ません。**
