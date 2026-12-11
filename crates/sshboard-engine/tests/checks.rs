@@ -363,6 +363,32 @@ async fn saving_leaves_no_half_written_file_behind() {
     assert!(left.is_empty(), "書きかけが残っている: {left:?}");
 }
 
+#[tokio::test]
+async fn saving_onto_a_list_that_would_stop_reading_is_refused_as_a_value_and_writes_nothing() {
+    // 案が出たあとで、人が表を書き損じた形。**足しても読めないなら、書かない。**
+    // 画面はこの断り（値の断り）を、自分の言語の文に写しています。種類が変わったら、画面の側も直すこと。
+    let dir = tempfile::tempdir().expect("一時ディレクトリ");
+    write(&dir, "readonly.toml", ALLOWED);
+    let engine = engine_with_screen(&dir);
+    engine
+        .propose_check(Actor::Ai, proposed("daily", "disk"))
+        .await
+        .expect("出せない");
+    let shown = engine.check_proposal().expect("案");
+    let broken = "version = 1\n[[check]\nid = \"old\"\n";
+    write(&dir, "checks.toml", broken);
+
+    let refused = engine.save_check_proposal(&shown);
+
+    assert!(
+        matches!(refused, Err(EngineError::BadArgument(_))),
+        "{refused:?}"
+    );
+    let kept = std::fs::read_to_string(dir.path().join("checks.toml")).expect("読めない");
+    assert_eq!(kept, broken, "読めない表へ書き足した");
+    assert!(engine.check_proposal().is_some(), "断ったのに案を下げた");
+}
+
 #[test]
 fn a_run_stops_measuring_once_the_target_has_moved() {
     // **回している途中で宛先が変わったら、残りは測らない**（コードレビュー M2）。

@@ -1075,9 +1075,13 @@ pub fn operation_register(
             engine.operations_path().display().to_string(),
         ));
     }
-    engine
-        .register_operation(&proposal)
-        .map_err(ScreenFailure::from)
+    // そのあとの値の断りは「足すと一覧が読めなくなる」です。どのファイルの話かを添えます。
+    engine.register_operation(&proposal).map_err(|error| {
+        ScreenFailure::from_operation_register(
+            error,
+            engine.operations_path().display().to_string(),
+        )
+    })
 }
 
 /// **人が提案を断る。**何も書きません。
@@ -1129,10 +1133,16 @@ pub async fn operation_answer_standing(
     engine: State<'_, Arc<Engine>>,
     secret: Option<String>,
 ) -> Result<(), ScreenFailure> {
+    // **パスワードを待つ問いに、何も入れずに押したか。**エンジンはそれを文で断るので、
+    // 画面が自分の言語で言えるように、先にここで控えます（秘密そのものは見ません）。
+    let lacks_password = secret.as_deref().unwrap_or_default().is_empty()
+        && engine
+            .operation_request()
+            .is_some_and(|asked| asked.needs_secret);
     engine
         .answer_operation_standing(Actor::Human, secret)
         .await
-        .map_err(ScreenFailure::from)
+        .map_err(|error| ScreenFailure::from_standing_answer(error, lacks_password))
 }
 
 /// 許可を続けている操作の一覧（設定の枠が出す）。

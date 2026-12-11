@@ -182,6 +182,10 @@ impl From<EngineError> for ScreenFailure {
             // ここから下は、人の画面の操作からは届かないか（AI にだけ起きる）、
             // 自由な文で届くものです。**並べて書きます** —— 種類が増えた日に、
             // ここでコンパイルが止まり、画面に出す文を決めることになります。
+            //
+            // 値の断り（`BadArgument`）は中身が文なので、ここでは分けられません。
+            // 人の画面に届く 3 つ（パスワード抜きの「今後も許可」・足すと読めなくなる
+            // 操作の一覧と点検表）は、**呼んだ命令の側で**符丁に写します（`screen_failure_app.rs`）。
             other @ (EngineError::PassphraseNeeded { .. }
             | EngineError::ConsoleApprovalNeeded
             | EngineError::ConsoleOnOtherConnection { .. }

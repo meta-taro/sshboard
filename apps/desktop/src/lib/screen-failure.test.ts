@@ -262,6 +262,52 @@ describe('接続の管理・提案・出先の許可', () => {
 	});
 });
 
+describe('値の断りのうち、人の画面に届くもの', () => {
+	test('finds the codes for a missing sudo password and a list that would stop reading', () => {
+		const codes = codesInRust();
+
+		for (const code of ['sudoPasswordNeeded', 'operationsUnparsable', 'checksUnparsable']) {
+			expect(codes, code).toContain(code);
+		}
+	});
+
+	test('pressing "allow from now on" without the sudo password says what to do, in the screen language', () => {
+		// 英語の画面でも「うまくいきませんでした」と、詳細に日本語の文が出るだけでした。
+		const shown = shownFailure(failureOf('sudoPasswordNeeded'), en);
+
+		expect(shown.text).toMatch(/sudo password/i);
+		expect(shown.text).not.toBe(en('fail.other'));
+		expect(shown.text).not.toMatch(/[\u3040-\u30ff\u4e00-\u9fff]/);
+		expect(shown.detail).toBeNull();
+	});
+
+	test('a list that would stop reading names the file and says nothing was written', () => {
+		const why = 'TOML parse error at line 3';
+		for (const [code, path] of [
+			['operationsUnparsable', '/x/operations.toml'],
+			['checksUnparsable', '/x/checks.toml']
+		] as const) {
+			const shown = shownFailure(failureOf(code, { path, detail: why }), en);
+
+			expect(shown.text, code).toContain(path);
+			expect(shown.text, code).toMatch(/nothing was (written|saved)/i);
+			// 解析の言い分は長いので、文には混ぜず「詳細」に置く。
+			expect(shown.text, code).not.toContain(why);
+			expect(shown.detail, code).toBe(why);
+		}
+	});
+
+	test('every language has its own sentence for these three', () => {
+		for (const code of ['sudoPasswordNeeded', 'operationsUnparsable', 'checksUnparsable']) {
+			const sentences = LOCALES.map(
+				(locale) => shownFailure(failureOf(code), translator(locale.code)).text
+			);
+
+			expect(new Set(sentences).size, code).toBe(LOCALES.length);
+		}
+	});
+});
+
 describe('符丁の無い失敗', () => {
 	test('an unmapped reason falls back to a plain sentence and keeps the raw text as details', () => {
 		const raw = '**呼び直して確かめないでください** —— `await_answer` で待ってください';

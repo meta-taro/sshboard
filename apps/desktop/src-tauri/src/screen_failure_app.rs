@@ -11,6 +11,7 @@ use sshboard_bundle::{BundleError, TransferError, MIN_PASSPHRASE_LEN};
 use sshboard_connections::ssh_config::SshConfigError;
 use sshboard_connections::{ConnectionsError, CONNECTION_TAG_MAX_CHARS};
 use sshboard_credentials::SecretError;
+use sshboard_engine::EngineError;
 
 use crate::screen_failure::{count, ScreenFailure};
 
@@ -65,6 +66,57 @@ impl ScreenFailure {
         Self {
             path: Some(path.into().into_boxed_str()),
             ..Self::about("operationExists", id)
+        }
+    }
+
+    /// 「今後も許可」を、sudo のパスワードを入れずに押した。
+    pub fn sudo_password_needed() -> Self {
+        Self::of("sudoPasswordNeeded")
+    }
+
+    /// 操作を足すと、一覧が読めない形になる。**何も書いていません。**
+    pub fn operations_unparsable(path: impl Into<String>, why: impl Into<String>) -> Self {
+        Self {
+            detail: Some(why.into().into_boxed_str()),
+            ..Self::at("operationsUnparsable", path)
+        }
+    }
+
+    /// 点検を足すと、点検表が読めない形になる。**何も書いていません。**
+    pub fn checks_unparsable(path: impl Into<String>, why: impl Into<String>) -> Self {
+        Self {
+            detail: Some(why.into().into_boxed_str()),
+            ..Self::at("checksUnparsable", path)
+        }
+    }
+
+    /// 「今後も許可」の断りを写す。
+    ///
+    /// エンジンは「パスワードを入れてから」を値の断りとして文で返します。その口が値で断るのは
+    /// そこだけなので、**パスワードを待つ問いに、何も入れずに押したとき**だけ言い換えます。
+    pub fn from_standing_answer(error: EngineError, lacks_password: bool) -> Self {
+        match error {
+            EngineError::BadArgument(_) if lacks_password => Self::sudo_password_needed(),
+            other => Self::from(other),
+        }
+    }
+
+    /// 操作を登録するときの断りを写す。
+    ///
+    /// 同じ id が在る、は呼ぶ前に別の符丁で断っています。そのあとでエンジンが
+    /// 値として断るのは、**足したあとの一覧が読めない形になるとき**です（書く前に確かめています）。
+    pub fn from_operation_register(error: EngineError, path: impl Into<String>) -> Self {
+        match error {
+            EngineError::BadArgument(why) => Self::operations_unparsable(path, why),
+            other => Self::from(other),
+        }
+    }
+
+    /// 点検の案を保存するときの断りを写す。[`Self::from_operation_register`] と同じ考え方です。
+    pub fn from_check_save(error: EngineError, path: impl Into<String>) -> Self {
+        match error {
+            EngineError::BadArgument(why) => Self::checks_unparsable(path, why),
+            other => Self::from(other),
         }
     }
 
@@ -387,9 +439,65 @@ mod tests {
         }
     }
 
+    /// 英語の画面で「今後も許可」を sudo のパスワード抜きで押すと、日本語の文が「詳細」に出るだけでした。
+    #[test]
+    fn パスワード抜きの今後も許可は_入れてから押すよう伝える() {
+        let refused = || EngineError::BadArgument("sudo のパスワードを入れてから".to_owned());
+
+        let needed = ScreenFailure::from_standing_answer(refused(), true);
+        assert_eq!(needed.code, "sudoPasswordNeeded");
+        // 画面の文がすべてを言うので、日本語の元の文は載せない。
+        assert_eq!(needed.detail, None);
+
+        // **パスワードを待っていない問いの断りは、言い換えない。**
+        let other = ScreenFailure::from_standing_answer(refused(), false);
+        assert_eq!(other.code, "other");
+
+        // **値の断り以外も、言い換えない。**
+        let human_only =
+            ScreenFailure::from_standing_answer(EngineError::ConsoleApprovalNeeded, true);
+        assert_eq!(human_only.code, "other");
+        let gone = ScreenFailure::from_standing_answer(EngineError::NotConnected, true);
+        assert_eq!(gone.code, "notConnected");
+    }
+
+    /// 足したあとの一覧が読めない形になるときは、書かずに断ります。その断りも `other` に落ちていました。
+    #[test]
+    fn 足すと読めなくなる一覧は_どのファイルかと理由を添えて断る() {
+        let broken = || EngineError::BadArgument("TOML parse error at line 3".to_owned());
+
+        let operations = ScreenFailure::from_operation_register(broken(), "/x/operations.toml");
+        assert_eq!(operations.code, "operationsUnparsable");
+        assert_eq!(operations.path.as_deref(), Some("/x/operations.toml"));
+        assert_eq!(
+            operations.detail.as_deref(),
+            Some("TOML parse error at line 3")
+        );
+
+        let checks = ScreenFailure::from_check_save(broken(), "/x/checks.toml");
+        assert_eq!(checks.code, "checksUnparsable");
+        assert_eq!(checks.path.as_deref(), Some("/x/checks.toml"));
+        assert_eq!(checks.detail.as_deref(), Some("TOML parse error at line 3"));
+    }
+
+    #[test]
+    fn 一覧へ足すときのほかの断りは_今までの符丁のまま() {
+        let unreadable = ScreenFailure::from_operation_register(
+            EngineError::Allowlist("x".to_owned()),
+            "/x/operations.toml",
+        );
+        assert_eq!(unreadable.code, "allowlistUnreadable");
+        assert_eq!(unreadable.path, None);
+
+        let unwritable =
+            ScreenFailure::from_check_save(EngineError::Checks("x".to_owned()), "/x/checks.toml");
+        assert_eq!(unwritable.code, "checksUnreadable");
+        assert_eq!(unwritable.path, None);
+    }
+
     #[test]
     fn 手元の失敗は_上げるときは読めない_落とすときは書けないと言う() {
-        use sshboard_engine::{EngineError, SshError};
+        use sshboard_engine::SshError;
         let local = || ScreenFailure::from(EngineError::Local("x".to_owned()));
 
         let up = local().reading_local("/home/me/a.txt");

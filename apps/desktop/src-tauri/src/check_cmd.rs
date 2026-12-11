@@ -101,9 +101,10 @@ pub fn check_proposal_save(
     if let Some(failure) = stale_proposal(engine.check_proposal().as_ref(), &shown) {
         return Err(failure);
     }
-    engine
-        .save_check_proposal(&shown)
-        .map_err(ScreenFailure::from)
+    // そのあとの値の断りは「足すと点検表が読めなくなる」です。どのファイルの話かを添えます。
+    engine.save_check_proposal(&shown).map_err(|error| {
+        ScreenFailure::from_check_save(error, engine.checks_path().display().to_string())
+    })
 }
 
 /// 画面が見せていた案が、いま待っている案と同じか。**違えば、その理由。**

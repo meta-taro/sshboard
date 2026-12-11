@@ -1477,6 +1477,23 @@ mod tests {
         assert_eq!(missing.message, "/srv/app/gone.conf はありません");
     }
 
+    /// 値の断りは、画面の側で符丁を足しても、AI が読む文は一字も変わらない。
+    ///
+    /// 人の画面は「sudo のパスワード抜きの今後も許可」と「足すと読めなくなる一覧」に
+    /// 自分の言語の文を持ちました。**それは画面だけの話です** —— AI へは、エンジンが組んだ文をそのまま返します
+    /// （出先からの登録は、同じ断りを AI が読みます）。
+    #[test]
+    fn the_ai_still_reads_a_refused_value_word_for_word() {
+        let broken = "TOML parse error at line 3, column 1";
+        let unparsable = refuse(EngineError::BadArgument(broken.to_owned()));
+        assert_eq!(unparsable.message, broken);
+
+        let exists = "restart-app は既に在ります。**上書きしません** —— 直すなら人が operations.toml を開いてください";
+        let twice = refuse(EngineError::BadArgument(exists.to_owned()));
+        assert_eq!(twice.message, exists);
+        assert_eq!(twice.code, rmcp::model::ErrorCode::INVALID_PARAMS);
+    }
+
     /// 返事が無くて打ち切った断りも、種類を分けただけで、AI が読む文は前と同じ。
     #[test]
     fn the_ai_still_reads_the_same_sentence_when_the_server_goes_silent() {
