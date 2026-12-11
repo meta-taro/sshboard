@@ -92,8 +92,15 @@ pub enum ConnectFailure {
     },
     /// 鍵にパスフレーズが要る。
     PassphraseNeeded,
-    /// それ以外。**そのまま人へ見せる。**
-    Other { message: String },
+    /// それ以外。
+    ///
+    /// **画面は `failure` の符丁から、表示の言語の文を組みます。**
+    /// `message` はエンジンの文そのもの（日本語）で、符丁を知らない画面のために残しています。
+    Other {
+        message: String,
+        /// 箱に入れているのは、失敗の側を小さく保つためです（成功のときにも同じだけ運ぶので）。
+        failure: Box<ScreenFailure>,
+    },
 }
 
 impl From<sshboard_engine::EngineError> for ConnectFailure {
@@ -113,6 +120,7 @@ impl From<sshboard_engine::EngineError> for ConnectFailure {
             EngineError::PassphraseNeeded { .. } => ConnectFailure::PassphraseNeeded,
             other => ConnectFailure::Other {
                 message: other.to_string(),
+                failure: Box::new(ScreenFailure::from(other)),
             },
         }
     }
@@ -375,7 +383,11 @@ pub async fn remote_upload(
                 engine.upload_file(Actor::Human, &path, &remote),
             )
             .await
-            .map_err(|error| ScreenFailure::from(error).for_item(&name))?;
+            .map_err(|error| {
+                ScreenFailure::from(error)
+                    .reading_local(path.to_string_lossy())
+                    .for_item(&name)
+            })?;
         done.push(Uploaded {
             name,
             remote,
@@ -448,7 +460,11 @@ pub async fn remote_download(
                 ),
             )
             .await
-            .map_err(|error| ScreenFailure::from(error).for_item(name))?;
+            .map_err(|error| {
+                ScreenFailure::from(error)
+                    .writing_local(local.to_string_lossy())
+                    .for_item(name)
+            })?;
         done.push(Downloaded {
             name: name.to_owned(),
             local: local.to_string_lossy().into_owned(),
@@ -635,15 +651,21 @@ pub fn attention_how(app: AppHandle) -> String {
 /// 画面から選ぶ。**人だけが呼べます**（MCP には出しません）——
 /// AI が自分で「黙れ」と設定できたら、気づかせる仕掛けの意味がありません。
 #[tauri::command]
-pub fn attention_set(app: AppHandle, how: String) -> Result<(), String> {
+pub fn attention_set(app: AppHandle, how: String) -> Result<(), ScreenFailure> {
     let chosen = match how.as_str() {
         "off" => crate::attention::How::Off,
         "flash" => crate::attention::How::Flash,
         "front" => crate::attention::How::Front,
-        other => return Err(format!("知らない選び方です: {other}")),
+        // 画面が出す選び方は 3 つだけです。ここへ来るのは画面の作りの誤りです。
+        other => {
+            return Err(ScreenFailure::unmapped(format!(
+                "知らない選び方です: {other}"
+            )))
+        }
     };
     let path = attention_path(&app);
-    crate::attention::write(&path, chosen).map_err(|error| format!("書けません: {error}"))
+    crate::attention::write(&path, chosen)
+        .map_err(|error| ScreenFailure::setting_unsaved(error.to_string()))
 }
 
 /// リモートのディレクトリとファイル名を繋ぐ。**`//` を作らない。**
@@ -654,7 +676,35 @@ fn join_remote(dir: &str, name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{join_remote, parse_mode, safe_local_name, should_nudge};
+    use super::{join_remote, parse_mode, safe_local_name, should_nudge, ConnectFailure};
+
+    /// **繋ぎ損ねた理由にも符丁を添える**（Issue #38）。画面はそこから表示の言語の文を組みます。
+    #[test]
+    fn a_failed_connect_carries_a_code_next_to_the_sentence() {
+        use sshboard_engine::{EngineError, SshError};
+
+        let refused =
+            ConnectFailure::from(EngineError::Ssh(SshError::Authenticate("x".to_owned())));
+        let sent = serde_json::to_value(&refused).unwrap();
+
+        assert_eq!(sent["kind"], "other");
+        assert_eq!(sent["message"], "認証が通りません: x");
+        assert_eq!(sent["failure"]["code"], "authFailed");
+        assert_eq!(sent["failure"]["detail"], "x");
+    }
+
+    /// 問いとして出すもの（パスフレーズ）は、今までどおり種類だけで返す。
+    #[test]
+    fn a_passphrase_question_stays_a_question() {
+        let asked = ConnectFailure::from(sshboard_engine::EngineError::PassphraseNeeded {
+            id: "test-a".to_owned(),
+        });
+
+        assert_eq!(
+            serde_json::to_value(&asked).unwrap(),
+            serde_json::json!({ "kind": "passphraseNeeded" })
+        );
+    }
 
     /// **権限は 8 進数 3〜4 桁だけ**（`u+x` の形や 5 桁は、打ち間違いとして断る）。
     #[test]
@@ -839,11 +889,14 @@ pub async fn console_request(engine: State<'_, Arc<Engine>>) -> Result<Option<St
 
 /// 人が答える（D42）。**答えられるのは人だけ。**
 #[tauri::command]
-pub async fn console_answer(allow: bool, engine: State<'_, Arc<Engine>>) -> Result<(), String> {
+pub async fn console_answer(
+    allow: bool,
+    engine: State<'_, Arc<Engine>>,
+) -> Result<(), ScreenFailure> {
     engine
         .console_answer(Actor::Human, allow)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 // --- 状態を変える操作の承認（D45 / D47 / Issue #17） ------------------------
@@ -1009,10 +1062,22 @@ pub fn operation_proposal(engine: State<'_, Arc<Engine>>) -> Option<OperationPro
 pub fn operation_register(
     proposal: OperationProposal,
     engine: State<'_, Arc<Engine>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
+    // **同じ id が在れば、先にここで断る。**エンジンも同じ所で断りますが、
+    // あちらの理由は文で届くので、画面が自分の言語で言えるようにします。
+    // 一覧が読めないときは、エンジンにそのまま断らせます（理由はあちらが持っています）。
+    let already = engine
+        .operations()
+        .is_ok_and(|held| held.get(&proposal.id).is_some());
+    if already {
+        return Err(ScreenFailure::operation_exists(
+            &proposal.id,
+            engine.operations_path().display().to_string(),
+        ));
+    }
     engine
         .register_operation(&proposal)
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// **人が提案を断る。**何も書きません。
@@ -1041,11 +1106,11 @@ pub async fn operation_answer(
     allow: bool,
     secret: Option<String>,
     engine: State<'_, Arc<Engine>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     engine
         .answer_operation(Actor::Human, allow, secret)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 // --- 今後も許可（D47 改・2026-10-26）------------------------------------------
@@ -1063,11 +1128,11 @@ pub struct Standing {
 pub async fn operation_answer_standing(
     engine: State<'_, Arc<Engine>>,
     secret: Option<String>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     engine
         .answer_operation_standing(Actor::Human, secret)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// 許可を続けている操作の一覧（設定の枠が出す）。
@@ -1232,20 +1297,26 @@ pub async fn host_key_request(
 
 /// 人が承認した。**指紋を登録し、次から聞かれないようにする。**
 #[tauri::command]
-pub async fn host_key_trust(id: String, engine: State<'_, Arc<Engine>>) -> Result<(), String> {
+pub async fn host_key_trust(
+    id: String,
+    engine: State<'_, Arc<Engine>>,
+) -> Result<(), ScreenFailure> {
     engine
         .trust_host_key(Actor::Human, &id)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// 人が断った。**断るのも答えのうち。**畳まないと「まだ待っている」と言い続けます。
 #[tauri::command]
-pub async fn host_key_refuse(id: String, engine: State<'_, Arc<Engine>>) -> Result<(), String> {
+pub async fn host_key_refuse(
+    id: String,
+    engine: State<'_, Arc<Engine>>,
+) -> Result<(), ScreenFailure> {
     engine
         .refuse_host_key(Actor::Human, &id)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// 端末を開いて握る。**人の操作。**

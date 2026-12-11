@@ -12,7 +12,9 @@
 
 	import Icon from '$lib/components/Icon.svelte';
 	import { defaultBundleName } from '$lib/bundle-name';
+	import FailureNote from '$lib/components/FailureNote.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { shownFailure, type ShownFailure } from '$lib/screen-failure';
 
 	/** Rust 側（`sshboard-bundle`）と同じ下限。**強さの物差しではなく、空を弾くため。** */
 	const MIN_PASSPHRASE = 8;
@@ -31,6 +33,13 @@
 	let importFile = $state<string | null>(null);
 	let busy = $state(false);
 	let note = $state('');
+	/** 断られた理由。**済んだ知らせ（`note`）とは別に持ちます** —— こちらには「詳細」が付きます。 */
+	let failure = $state<ShownFailure | null>(null);
+
+	/** 断られた理由を、表示の言語の文と詳細にする（実行体は文ではなく符丁で返します）。 */
+	function describe(error: unknown): ShownFailure {
+		return shownFailure(error, (key, vars) => i18n.t(key, vars));
+	}
 	let done = $state(false);
 
 	const tooShort = $derived(
@@ -55,6 +64,7 @@
 	/** 取り込むファイルを選ぶ。**パスフレーズより先。** */
 	async function pickFile() {
 		note = '';
+		failure = null;
 		try {
 			const source = await openDialog({
 				multiple: false,
@@ -64,7 +74,7 @@
 			if (!source || Array.isArray(source)) return;
 			importFile = source;
 		} catch (error: unknown) {
-			note = String(error);
+			failure = describe(error);
 		}
 	}
 
@@ -72,6 +82,7 @@
 		if (!canGo) return;
 		busy = true;
 		note = '';
+		failure = null;
 		try {
 			if (mode === 'export') {
 				const destination = await saveDialog({
@@ -98,7 +109,7 @@
 			done = true;
 			passphrase = '';
 		} catch (error: unknown) {
-			note = String(error);
+			failure = describe(error);
 		} finally {
 			busy = false;
 		}
@@ -184,8 +195,8 @@
 				{/if}
 			</div>
 
-			{#if note}
-				<p class="note" role="alert">{note}</p>
+			{#if failure}
+				<FailureNote {failure} />
 			{/if}
 
 			<div class="actions">
@@ -303,13 +314,6 @@
 	.warn {
 		font-size: var(--text-sm);
 		color: var(--warning);
-	}
-
-	.note {
-		margin: 0.7rem 0 0;
-		font-size: var(--text-control);
-		color: var(--danger);
-		line-height: 1.6;
 	}
 
 	.done {

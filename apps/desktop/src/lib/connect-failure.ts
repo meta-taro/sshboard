@@ -33,7 +33,13 @@
 export type ConnectFailure =
 	| { kind: 'untrusted'; algorithm: string; fingerprint: string; expected: string | null }
 	| { kind: 'passphraseNeeded' }
-	| { kind: 'other'; message: string };
+	| {
+			kind: 'other';
+			/** 実行体の文そのもの（日本語）。**符丁が無いときだけ出します。** */
+			message: string;
+			/** 断った理由の符丁（`ScreenFailure`）。画面はこちらから表示の言語の文を組みます。 */
+			failure?: unknown;
+	  };
 
 /** 構造を持っているか。**持っていれば、問いとして出せます。** */
 export function asConnectFailure(error: unknown): ConnectFailure | null {

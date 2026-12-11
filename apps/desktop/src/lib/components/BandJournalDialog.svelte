@@ -12,14 +12,21 @@
 	import { onMount } from 'svelte';
 
 	import { journalLine, type JournalEntry, type JournalOverview } from '$lib/band-journal';
+	import FailureNote from '$lib/components/FailureNote.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { shownFailure, type ShownFailure } from '$lib/screen-failure';
 
 	let { onclose }: { onclose: () => void } = $props();
 
 	let overview = $state<JournalOverview | null>(null);
 	let day = $state<string | null>(null);
 	let entries = $state<JournalEntry[]>([]);
-	let failure = $state<string | null>(null);
+	let failure = $state<ShownFailure | null>(null);
+
+	/** 断られた理由を、表示の言語の文と詳細にする（実行体は文ではなく符丁で返します）。 */
+	function describe(error: unknown): ShownFailure {
+		return shownFailure(error, (key, vars) => i18n.t(key, vars));
+	}
 
 	async function pick(next: string) {
 		day = next;
@@ -28,7 +35,7 @@
 			entries = await invoke<JournalEntry[]>('journal_read', { day: next });
 		} catch (error: unknown) {
 			entries = [];
-			failure = String(error);
+			failure = describe(error);
 		}
 	}
 
@@ -38,7 +45,7 @@
 			const newest = overview.days[0];
 			if (newest !== undefined) await pick(newest);
 		} catch (error: unknown) {
-			failure = String(error);
+			failure = describe(error);
 		}
 	});
 </script>
@@ -98,7 +105,7 @@
 		{/if}
 
 		{#if failure}
-			<p class="failure">{failure}</p>
+			<FailureNote {failure} />
 		{/if}
 
 		<div class="actions">
@@ -143,8 +150,7 @@
 
 	.note,
 	.where,
-	.empty,
-	.failure {
+	.empty {
 		margin: 0 0 0.6rem;
 		font-size: var(--text-sm);
 		line-height: 1.6;
@@ -160,10 +166,6 @@
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
 		overflow-wrap: anywhere;
-	}
-
-	.failure {
-		color: var(--danger);
 	}
 
 	.days {

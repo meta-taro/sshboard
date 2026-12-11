@@ -413,7 +413,8 @@ describe('AI の提案と、人の登録（実運用の報告・2026-10-23）', 
 		// **押したのに入っていない**を黙って通さない。
 		const at = source.indexOf('async function registerProposal');
 		expect(at).toBeGreaterThan(-1);
-		expect(source.slice(at, at + 420)).toContain('failure = String(error)');
+		// 理由は符丁で届くので、表示の言語の文にしてから帯へ出します（Issue #38）。
+		expect(source.slice(at, at + 420)).toContain('showFailure(error)');
 	});
 
 	test('writes nothing when the person says no', () => {
@@ -455,7 +456,7 @@ describe('立ち上げ直したあとの繋ぎ直し（UI 案・5 枚目）', ()
 		const at = source.indexOf('async function reopenThem');
 		const body = source.slice(at, at + 600);
 		expect(body).toContain('for (const id of ids)');
-		expect(body).toContain('failure = String(error)');
+		expect(body).toContain('showFailure(error)');
 	});
 
 	test('does not reconnect the AI', () => {

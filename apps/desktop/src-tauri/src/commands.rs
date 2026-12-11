@@ -10,6 +10,7 @@ use sshboard_stream::OutputStream;
 
 use crate::connections_cmd::ConnectionsPath;
 use crate::pending::PendingLines;
+use crate::screen_failure::ScreenFailure;
 
 /// MCP クライアントへ渡すもの一式。
 ///
@@ -39,8 +40,11 @@ impl McpUrl {
 
 /// 画面が「この行を描いた」と返す。
 #[tauri::command]
-pub fn band_ack(seq: u64, pending: State<'_, PendingLines>) -> Result<(), String> {
-    pending.release(seq).map_err(|error| error.to_string())
+pub fn band_ack(seq: u64, pending: State<'_, PendingLines>) -> Result<(), ScreenFailure> {
+    // 人が直せる話ではないので、符丁は決めていません。元の文は詳細に残ります。
+    pending
+        .release(seq)
+        .map_err(|error| ScreenFailure::unmapped(error.to_string()))
 }
 
 /// MCP クライアントへ登録する URL と合言葉を画面に見せるため。
@@ -91,10 +95,10 @@ const DEFAULT_TAIL_LINES: u32 = 200;
 /// **立て直すには、アプリを立ち上げ直します。**ここで開き直す口は作りません ——
 /// 「止めたのに勝手に戻る」を作らないためです。
 #[tauri::command]
-pub fn mcp_stop(app: tauri::AppHandle) -> Result<(), String> {
+pub fn mcp_stop(app: tauri::AppHandle) -> Result<(), ScreenFailure> {
     use tauri::Manager;
     let Some(endpoint) = app.try_state::<sshboard_mcp::McpEndpoint>() else {
-        return Err("MCP は立っていません".to_string());
+        return Err(ScreenFailure::mcp_not_running());
     };
     endpoint.shutdown();
     Ok(())
@@ -135,11 +139,11 @@ pub fn stop_stream(stream: State<'_, Arc<OutputStream>>) {
 /// ここは**人が選んだ場所へ書くだけ**です ——
 /// 何を書くかを決めるのは画面で、**人は押す前にその中身を見ています。**
 #[tauri::command]
-pub fn band_export(destination: String, text: String) -> Result<usize, String> {
+pub fn band_export(destination: String, text: String) -> Result<usize, ScreenFailure> {
     let bytes = text.len();
     std::fs::write(&destination, text).map_err(|error| {
         // **握り潰さない。**書けなかったのに書けたように見せない。
-        format!("書き出せません: {error}")
+        ScreenFailure::export_failed(error.to_string())
     })?;
     Ok(bytes)
 }

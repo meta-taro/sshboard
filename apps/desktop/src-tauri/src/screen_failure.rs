@@ -1,4 +1,6 @@
-//! **人の画面へ返す、断った理由**（ファイルの面と端末の面）。
+//! **人の画面へ返す、断った理由**（エンジンと SSH の断り）。
+//!
+//! このアプリの中で起きる断り（接続の一覧・資格情報ストア・書き出し）は `screen_failure_app.rs` に在ります。
 //!
 //! 画面は 11 の言語で出ます。エンジンの文（[`EngineError`] の表示）は日本語で、
 //! AI に向けた書き方（強調の記号・MCP のツール名）も混ざるので、**そのまま画面へ流しません。**
@@ -37,23 +39,31 @@ pub struct ScreenFailure {
 }
 
 impl ScreenFailure {
-    fn of(code: &'static str) -> Self {
+    pub(crate) fn of(code: &'static str) -> Self {
         Self {
             code,
             ..Self::default()
         }
     }
 
-    fn with_detail(code: &'static str, detail: impl Into<String>) -> Self {
+    pub(crate) fn with_detail(code: &'static str, detail: impl Into<String>) -> Self {
         Self {
             detail: Some(detail.into().into_boxed_str()),
             ..Self::of(code)
         }
     }
 
-    fn at(code: &'static str, path: impl Into<String>) -> Self {
+    pub(crate) fn at(code: &'static str, path: impl Into<String>) -> Self {
         Self {
             path: Some(path.into().into_boxed_str()),
+            ..Self::of(code)
+        }
+    }
+
+    /// どの接続（や点検・操作）の話かを、識別子で添える。
+    pub(crate) fn about(code: &'static str, id: impl Into<String>) -> Self {
+        Self {
+            id: Some(id.into().into_boxed_str()),
             ..Self::of(code)
         }
     }
@@ -123,7 +133,7 @@ fn held_by(holder: &str) -> &'static str {
     }
 }
 
-fn count(value: usize) -> Option<u64> {
+pub(crate) fn count(value: usize) -> Option<u64> {
     Some(u64::try_from(value).unwrap_or(u64::MAX))
 }
 
@@ -135,13 +145,26 @@ impl From<EngineError> for ScreenFailure {
                 count: count(open),
                 ..Self::of("noTarget")
             },
-            EngineError::NotOpen { id } => Self {
-                id: Some(id.into_boxed_str()),
-                ..Self::of("notOpen")
+            EngineError::NotOpen { id } => Self::about("notOpen", id),
+            EngineError::UnknownConnection(id) => Self::about("unknownConnection", id),
+            // 名前は載せません。画面は識別子から自分で引けます。
+            EngineError::AlreadyConnected { id, .. } => Self::about("alreadyConnected", id),
+            // 鍵のパスは持っていません。読めた形式の名前だけを詳細に入れます。
+            EngineError::UnusableKey { id, format } => Self {
+                detail: Some(format.into_boxed_str()),
+                ..Self::about("unusableKey", id)
             },
-            EngineError::UnknownConnection(id) => Self {
-                id: Some(id.into_boxed_str()),
-                ..Self::of("unknownConnection")
+            EngineError::GrantTooLong { max_hours } => Self {
+                limit: Some(max_hours),
+                ..Self::of("grantTooLong")
+            },
+            EngineError::NoHostKeyAsk(id) => Self::about("noHostKeyAsk", id),
+            EngineError::NotAllowed { id } => Self::about("notAllowed", id),
+            EngineError::Allowlist(detail) => Self::with_detail("allowlistUnreadable", detail),
+            EngineError::Checks(detail) => Self::with_detail("checksUnreadable", detail),
+            EngineError::UnknownCheck { id, path, .. } => Self {
+                path: Some(path.into_boxed_str()),
+                ..Self::about("unknownCheck", id)
             },
             EngineError::Connections(detail) => Self::with_detail("connectionsUnreadable", detail),
             EngineError::ConsoleHeldByOther { holder } => Self::of(held_by(&holder)),
@@ -156,24 +179,16 @@ impl From<EngineError> for ScreenFailure {
             },
             EngineError::Local(detail) => Self::with_detail("localFile", detail),
             EngineError::Ssh(error) => Self::from(error),
-            // ここから下は、人のファイル操作・端末の操作からは届かないか、
+            // ここから下は、人の画面の操作からは届かないか（AI にだけ起きる）、
             // 自由な文で届くものです。**並べて書きます** —— 種類が増えた日に、
             // ここでコンパイルが止まり、画面に出す文を決めることになります。
-            other @ (EngineError::AlreadyConnected { .. }
-            | EngineError::PassphraseNeeded { .. }
+            other @ (EngineError::PassphraseNeeded { .. }
             | EngineError::ConsoleApprovalNeeded
             | EngineError::ConsoleOnOtherConnection { .. }
-            | EngineError::UnusableKey { .. }
             | EngineError::HumanOnly
-            | EngineError::GrantTooLong { .. }
-            | EngineError::NoHostKeyAsk(_)
             | EngineError::UntrustedHost { .. }
-            | EngineError::NotAllowed { .. }
             | EngineError::OperationNotAllowed { .. }
             | EngineError::OperationCeiling { .. }
-            | EngineError::Allowlist(_)
-            | EngineError::Checks(_)
-            | EngineError::UnknownCheck { .. }
             | EngineError::BadArgument(_)
             | EngineError::ProposalPending { .. }
             | EngineError::OperationApprovalNeeded { .. }
@@ -200,6 +215,10 @@ impl From<SshError> for ScreenFailure {
             SshError::Connect(detail) => Self::with_detail("connectFailed", detail),
             SshError::Authenticate(detail) => Self::with_detail("authFailed", detail),
             SshError::Command(detail) => Self::with_detail("serverFailed", detail),
+            SshError::Silent { seconds } => Self {
+                count: Some(seconds),
+                ..Self::of("serverSilent")
+            },
             SshError::NotShown(detail) => Self::with_detail("notShown", detail),
             SshError::NoSuchPath(path) => Self::at("noSuchPath", path),
             SshError::PermissionDenied(path) => Self::at("permissionDenied", path),
@@ -351,6 +370,68 @@ mod tests {
         let local = ScreenFailure::from(EngineError::Local("x".to_owned()));
         assert_eq!(local.code, "localFile");
         assert_eq!(local.detail.as_deref(), Some("x"));
+    }
+
+    /// Issue #38。提案・点検・接続・期限付きの許可の断りは、`other` に落としていました。
+    #[test]
+    fn 接続と点検と許可の断りは_識別子と数を値で渡す() {
+        let open = ScreenFailure::from(EngineError::AlreadyConnected {
+            id: "test-a".to_owned(),
+            name: "Test A".to_owned(),
+        });
+        assert_eq!(open.code, "alreadyConnected");
+        assert_eq!(open.id.as_deref(), Some("test-a"));
+
+        let key = ScreenFailure::from(EngineError::UnusableKey {
+            id: "test-a".to_owned(),
+            format: "OpenSSH public key".to_owned(),
+        });
+        assert_eq!(key.code, "unusableKey");
+        assert_eq!(key.id.as_deref(), Some("test-a"));
+        assert_eq!(key.detail.as_deref(), Some("OpenSSH public key"));
+
+        let long = ScreenFailure::from(EngineError::GrantTooLong { max_hours: 24 });
+        assert_eq!(long.code, "grantTooLong");
+        assert_eq!(long.limit, Some(24));
+
+        let no_ask = ScreenFailure::from(EngineError::NoHostKeyAsk("test-a".to_owned()));
+        assert_eq!(no_ask.code, "noHostKeyAsk");
+        assert_eq!(no_ask.id.as_deref(), Some("test-a"));
+
+        let refused = ScreenFailure::from(EngineError::NotAllowed {
+            id: "disk".to_owned(),
+        });
+        assert_eq!(refused.code, "notAllowed");
+        assert_eq!(refused.id.as_deref(), Some("disk"));
+        // 元の文は AI に次の一手（ツール名）を案内する。**人の画面へは載せない。**
+        assert_eq!(refused.detail, None);
+
+        let list = ScreenFailure::from(EngineError::Allowlist("x".to_owned()));
+        assert_eq!(list.code, "allowlistUnreadable");
+        assert_eq!(list.detail.as_deref(), Some("x"));
+
+        let checks = ScreenFailure::from(EngineError::Checks("x".to_owned()));
+        assert_eq!(checks.code, "checksUnreadable");
+        assert_eq!(checks.detail.as_deref(), Some("x"));
+
+        let unknown = ScreenFailure::from(EngineError::UnknownCheck {
+            id: "disk".to_owned(),
+            have: vec!["load".to_owned()],
+            path: "/x/checks.toml".to_owned(),
+        });
+        assert_eq!(unknown.code, "unknownCheck");
+        assert_eq!(unknown.id.as_deref(), Some("disk"));
+        assert_eq!(unknown.path.as_deref(), Some("/x/checks.toml"));
+    }
+
+    /// 「サーバーが通さなかった」のうち、返事が無くて打ち切ったものは分けて言う。
+    #[test]
+    fn 返事が無くて打ち切ったときは_秒数を値で渡す() {
+        let silent = ScreenFailure::from(EngineError::Ssh(SshError::Silent { seconds: 120 }));
+
+        assert_eq!(silent.code, "serverSilent");
+        assert_eq!(silent.count, Some(120));
+        assert_eq!(silent.detail, None);
     }
 
     /// 符丁の無い理由も、黙って捨てない。元の文は「詳細」で読めます。

@@ -7,6 +7,9 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import BundleDialog from '$lib/components/BundleDialog.svelte';
+	import FailureNote from '$lib/components/FailureNote.svelte';
+	import type { MessageKey } from '$lib/i18n/messages';
+	import { shownFailure, type ShownFailure } from '$lib/screen-failure';
 	import Toast from '$lib/components/Toast.svelte';
 
 	import {
@@ -34,7 +37,18 @@
 	let selectedId = $state<string | null>(null);
 	let storePath = $state('');
 	let notice = $state<string | null>(null);
-	let failure = $state<string | null>(null);
+	let failure = $state<ShownFailure | null>(null);
+
+	/** 断られた理由を、表示の言語の文と詳細にする（実行体は文ではなく符丁で返します）。 */
+	function describe(error: unknown): ShownFailure {
+		return shownFailure(error, (key, vars) => i18n.t(key, vars));
+	}
+
+	/** 「何をしようとして」を頭に添える。**詳細は落とさない。** */
+	function describeAs(key: MessageKey, error: unknown): ShownFailure {
+		const shown = describe(error);
+		return { text: i18n.t(key, { detail: shown.text }), detail: shown.detail };
+	}
 
 	// **編集を始めたときの姿。**外から書き換わったかを見るのに要る（D59）。
 	// 保存を押した瞬間に、相手の変更が下書きで消えるのを黙って通さないため。
@@ -117,7 +131,7 @@
 			notice = i18n.t('conn.moved');
 		} catch (error: unknown) {
 			// **握り潰さない。**並べ替えたつもりで並んでいない、が一番困ります。
-			failure = String(error);
+			failure = describe(error);
 		} finally {
 			moving = false;
 		}
@@ -275,7 +289,7 @@
 					await invoke('connection_password_save', { id: selectedId, password: '' });
 					hasPassword = false;
 				} catch (error: unknown) {
-					failure = String(error);
+					failure = describe(error);
 				}
 			}
 		}
@@ -323,7 +337,7 @@
 			await invoke('connection_passphrase_save', { id: selectedId, passphrase: '' });
 			await loadHasPassphrase(selectedId);
 		} catch (error: unknown) {
-			failure = String(error);
+			failure = describe(error);
 		}
 	}
 
@@ -345,7 +359,7 @@
 			passwordDraft = '';
 			await loadHasPassword(selectedId);
 		} catch (error: unknown) {
-			failure = String(error);
+			failure = describe(error);
 		}
 	}
 
@@ -354,7 +368,7 @@
 			const picked = await openDialog({ multiple: false, directory: false });
 			if (typeof picked === 'string') draft = { ...draft, key_path: picked };
 		} catch (error: unknown) {
-			failure = String(error);
+			failure = describe(error);
 		}
 	}
 
@@ -363,7 +377,7 @@
 			items = await invoke<Connection[]>('connections_list');
 			conflict = externalConflict(baseline, items);
 		} catch (error: unknown) {
-			failure = i18n.t('err.list', { detail: String(error) });
+			failure = describeAs('err.list', error);
 		}
 	}
 
@@ -423,7 +437,7 @@
 			candidates = await invoke<Candidate[]>('ssh_config_candidates');
 		} catch (error: unknown) {
 			// **握り潰さない。**読めなかったのと 0 件は別です。
-			failure = String(error);
+			failure = describe(error);
 			candidates = null;
 		}
 	}
@@ -462,7 +476,7 @@
 			candidates = (candidates ?? []).filter((held) => held.id !== one.id);
 			await reload();
 		} catch (error: unknown) {
-			failure = String(error);
+			failure = describe(error);
 		}
 	}
 
@@ -480,7 +494,7 @@
 			await reload();
 			baseline = items.find((item) => item.id === draft.id) ?? null;
 		} catch (error: unknown) {
-			failure = i18n.t('err.save', { detail: String(error) });
+			failure = describeAs('err.save', error);
 		}
 	}
 
@@ -493,7 +507,7 @@
 			if (selectedId === id) startNew();
 			await reload();
 		} catch (error: unknown) {
-			failure = i18n.t('err.delete', { detail: String(error) });
+			failure = describeAs('err.delete', error);
 		}
 	}
 
@@ -517,7 +531,7 @@
 		})
 			.then((stop) => stops.push(stop))
 			.catch((error: unknown) => {
-				failure = i18n.t('err.subscribe.list', { detail: String(error) });
+				failure = describeAs('err.subscribe.list', error);
 			});
 
 		return () => stops.forEach((stop) => stop());
@@ -735,7 +749,7 @@
 		<!-- **失敗はここに残す。**直すべきことは消えてはいけません。
 		     済んだことはトーストへ（見切れて気づけない、と実機で言われた）。 -->
 		{#if failure}
-			<p class="failure" role="alert">{failure}</p>
+			<FailureNote {failure} wide />
 		{/if}
 
 		<!-- **外から書き換わったことを、保存の前に知らせる。**
@@ -1734,7 +1748,6 @@
 		padding: 0.5rem 0.35rem;
 	}
 
-	.failure,
 	.conflict,
 	.confirm {
 		margin: 0;
@@ -1744,7 +1757,6 @@
 		line-height: 1.7;
 	}
 
-	.failure,
 	.confirm {
 		background: var(--danger-soft);
 		color: var(--danger);

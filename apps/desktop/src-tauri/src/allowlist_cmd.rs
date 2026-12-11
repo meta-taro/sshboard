@@ -26,6 +26,8 @@ use std::sync::Arc;
 use sshboard_engine::Engine;
 use tauri::State;
 
+use crate::screen_failure::ScreenFailure;
+
 /// 許可された 1 本。
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,7 +56,7 @@ pub struct AllowedList {
     ///
     /// **`None` と「0 本」は別です。**書き間違いを 0 本と出すと、
     /// 人は「書いたのに断られる」所で止まり、**原因が書き間違いだと気づけません。**
-    pub trouble: Option<String>,
+    pub trouble: Option<ScreenFailure>,
 }
 
 /// 両方まとめて。
@@ -89,7 +91,7 @@ pub fn allowlist_overview(engine: State<'_, Arc<Engine>>) -> AllowlistOverview {
         Err(error) => AllowedList {
             path: engine.readonly_path().display().to_string(),
             lines: Vec::new(),
-            trouble: Some(error.to_string()),
+            trouble: Some(ScreenFailure::from(error)),
         },
     };
 
@@ -111,7 +113,7 @@ pub fn allowlist_overview(engine: State<'_, Arc<Engine>>) -> AllowlistOverview {
         Err(error) => AllowedList {
             path: engine.operations_path().display().to_string(),
             lines: Vec::new(),
-            trouble: Some(error.to_string()),
+            trouble: Some(ScreenFailure::from(error)),
         },
     };
 

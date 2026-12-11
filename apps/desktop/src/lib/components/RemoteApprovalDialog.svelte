@@ -32,18 +32,25 @@
 	 * 認証アプリでの名前ごと、別々に並べます。
 	 */
 	import { safeFocus } from '$lib/dialog-focus';
+	import FailureNote from '$lib/components/FailureNote.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import type { ShownFailure } from '$lib/screen-failure';
 
 	interface Props {
 		entries: RemoteEntry[];
 		setup: RemoteSetup | null;
-		failure: string | null;
+		/** 断られた理由。**短い文と、畳んでおく詳細**（文だけでも受けます）。 */
+		failure: ShownFailure | string | null;
 		onBegin: (purpose: RemotePurpose) => void;
 		onConfirm: (code: string) => void;
 		onRemove: (purpose: RemotePurpose) => void;
 		onClose: () => void;
 	}
 	let { entries, setup, failure, onBegin, onConfirm, onRemove, onClose }: Props = $props();
+
+	const failureShown = $derived<ShownFailure | null>(
+		typeof failure === 'string' ? { text: failure, detail: null } : failure
+	);
 
 	const anyPaired = $derived(entries.some((entry) => entry.paired));
 
@@ -146,8 +153,8 @@
 			<p class="note">{i18n.t('remote.pick')}</p>
 		{/if}
 
-		{#if failure}
-			<p class="failure" role="alert">{failure}</p>
+		{#if failureShown}
+			<FailureNote failure={failureShown} />
 		{/if}
 
 		<p class="note">{i18n.t('remote.help')}</p>
@@ -261,12 +268,6 @@
 		font-size: var(--text-control);
 		color: var(--fg-muted);
 		line-height: 1.6;
-	}
-
-	.failure {
-		margin: 0;
-		font-size: var(--text-control);
-		color: var(--danger);
 	}
 
 	.seed {

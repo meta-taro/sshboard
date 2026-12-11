@@ -1477,6 +1477,17 @@ mod tests {
         assert_eq!(missing.message, "/srv/app/gone.conf はありません");
     }
 
+    /// 返事が無くて打ち切った断りも、種類を分けただけで、AI が読む文は前と同じ。
+    #[test]
+    fn the_ai_still_reads_the_same_sentence_when_the_server_goes_silent() {
+        let silent = refuse(EngineError::Ssh(SshError::Silent { seconds: 120 }));
+
+        assert_eq!(
+            silent.message,
+            "コマンドが通りません: 120 秒のあいだ、相手から何も返ってきませんでした。打ち切りました"
+        );
+    }
+
     #[test]
     fn short_output_comes_back_whole() {
         let (text, cut) = capped("uptime".to_string());

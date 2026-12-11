@@ -125,6 +125,21 @@ describe('出先の許可の登録', () => {
 		expect(screen.getByText('6 桁が合いません')).toBeTruthy();
 	});
 
+	test('shows a refusal in the screen language and keeps the raw reason folded away', () => {
+		// Issue #38。帯は短い文と詳細に分かれて届きます。
+		const { container } = render(RemoteApprovalDialog, {
+			props: props({
+				setup: SETUP,
+				failure: { text: i18n.t('fail.secretStore'), detail: 'ストアの言い分' }
+			})
+		});
+
+		const band = container.querySelector('[role="alert"]');
+		expect(band?.querySelector('.sentence')?.textContent).toBe(i18n.t('fail.secretStore'));
+		expect(band?.querySelector('details')?.open).toBe(false);
+		expect(band?.querySelector('details')?.textContent).toContain('ストアの言い分');
+	});
+
 	test('starts with the keyboard on close, not on a button that changes the registration', () => {
 		// **開いた勢いの Enter で、登録を外さない・始めない。**
 		render(RemoteApprovalDialog, { props: props({ entries: entries(true, true) }) });

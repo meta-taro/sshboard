@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import type { ScreenFailure } from '$lib/screen-failure';
+
 	/** 許可された 1 本。Rust 側の `AllowedLine` と対。 */
 	export type AllowedLine = {
 		/** AI が渡せる唯一の値。 */
@@ -21,8 +23,10 @@
 		 *
 		 * **`null` と「0 本」は別です。**書き間違いを 0 本と出すと、
 		 * 人は「書いたのに断られる」所で止まります。
+		 *
+		 * 実行体は符丁で返します（文で届いたものは、そのまま出します）。
 		 */
-		trouble: string | null;
+		trouble: ScreenFailure | string | null;
 	};
 </script>
 
@@ -46,7 +50,9 @@
 	 * 「人が画面で押したから走った」と「AI が頼んだから走った」が混ざります。
 	 * 走らせるのは承認の面（`OperationRequestDialog`）です。
 	 */
+	import FailureNote from '$lib/components/FailureNote.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
+	import { shownFailure } from '$lib/screen-failure';
 
 	let {
 		reading,
@@ -96,7 +102,9 @@
 						**「空」と混ぜません。**書き間違いを 0 本と出すと、
 						人は「書いたのに断られる」所で止まります。
 					-->
-					<p class="trouble">{group.list.trouble}</p>
+					<FailureNote
+						failure={shownFailure(group.list.trouble, (key, vars) => i18n.t(key, vars))}
+					/>
 				{:else if group.list.lines.length === 0}
 					<!-- 「0 本」では足りません。**だから 1 本も走らない**まで書く。 -->
 					<p class="empty">{i18n.t('allow.empty')}</p>
@@ -202,18 +210,6 @@
 		color: var(--fg-muted);
 		overflow-wrap: anywhere;
 		min-width: 0;
-	}
-
-	/* **読めない。**空より目立たせる —— 書いた人が直せる所です。 */
-	.trouble {
-		margin: 0;
-		padding: 0.3rem 0.4rem;
-		font-size: var(--text-sm);
-		color: var(--danger);
-		background: var(--danger-soft);
-		border-radius: var(--r-control);
-		line-height: 1.5;
-		overflow-wrap: anywhere;
 	}
 
 	.empty {

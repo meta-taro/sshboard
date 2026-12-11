@@ -14,7 +14,8 @@
 	import { onMount } from 'svelte';
 
 	import Icon from '$lib/components/Icon.svelte';
-	import { readableFailure } from '$lib/connect-failure';
+	import FailureNote from '$lib/components/FailureNote.svelte';
+	import { shownFailure, type ShownFailure } from '$lib/screen-failure';
 	import PassphraseDialog from '$lib/components/PassphraseDialog.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import type { Connection } from '$lib/connections';
@@ -53,7 +54,12 @@
 	let chosenId = $state('');
 	let passphrase = $state('');
 	let needsPassphrase = $state(false);
-	let failure = $state<string | null>(null);
+	let failure = $state<ShownFailure | null>(null);
+
+	/** 断られた理由を、表示の言語の文と詳細にする（実行体は文ではなく符丁で返します）。 */
+	function describe(error: unknown): ShownFailure {
+		return shownFailure(error, (key, vars) => i18n.t(key, vars));
+	}
 
 	/**
 	 * **相手を選び直したら、前の失敗は消す**（Issue #26 のコメント・2026-09-24）。
@@ -85,7 +91,8 @@
 			registered = await invoke<Connection[]>('connections_list');
 			if (!chosenId && registered.length > 0) chosenId = registered[0].id;
 		} catch (error: unknown) {
-			failure = i18n.t('err.list', { detail: String(error) });
+			const shown = describe(error);
+			failure = { text: i18n.t('err.list', { detail: shown.text }), detail: shown.detail };
 		}
 	}
 
@@ -104,7 +111,7 @@
 			// **黙らない。**預かったつもりで預かっていないのが、いちばん悪い形です。
 			// **構造を持った失敗を潰さない**（Issue #33）。
 			// `[object Object]` だけが帯に出る形を、ここにも残していました。
-			failure = readableFailure(error);
+			failure = describe(error);
 		}
 	}
 
@@ -127,9 +134,10 @@
 				// 画面（`HostKeyDialog`）が出します（Issue #26）。
 			} else if (why?.kind === 'passphraseNeeded') {
 				needsPassphrase = true;
-				failure = i18n.t('files.passphrase.needed');
+				failure = { text: i18n.t('files.passphrase.needed'), detail: null };
 			} else {
-				failure = why?.kind === 'other' ? why.message : String(error);
+				// 符丁があれば表示の言語の文に、無ければ実行体の文をそのまま（`shownFailure` が見分けます）。
+				failure = describe(error);
 			}
 		} finally {
 			session.busy = false;
@@ -215,7 +223,7 @@
 -->
 
 {#if failure}
-	<p class="failure" role="alert">{failure}</p>
+	<FailureNote {failure} wide />
 {/if}
 
 {#if needsPassphrase && chosenId}
@@ -294,12 +302,6 @@
 		flex: none;
 		font-size: var(--text-sm);
 		color: var(--fg-faint);
-	}
-
-	.failure {
-		margin: 0.4rem 0 0;
-		font-size: var(--text-control);
-		color: var(--danger);
 	}
 
 	/*

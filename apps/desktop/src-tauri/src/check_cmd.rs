@@ -10,6 +10,8 @@ use sshboard_engine::{CheckReport, Engine};
 use sshboard_readonly::Check;
 use tauri::{AppHandle, Emitter, State};
 
+use crate::screen_failure::ScreenFailure;
+
 /// 点検 1 つの見出しと手順の名前。
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,8 +32,10 @@ pub struct ChecksOverview {
 }
 
 #[tauri::command]
-pub async fn checks_overview(engine: State<'_, Arc<Engine>>) -> Result<ChecksOverview, String> {
-    let checks = engine.checks().map_err(|error| error.to_string())?;
+pub async fn checks_overview(
+    engine: State<'_, Arc<Engine>>,
+) -> Result<ChecksOverview, ScreenFailure> {
+    let checks = engine.checks().map_err(ScreenFailure::from)?;
     let mut lines = Vec::with_capacity(checks.checks().len());
     for check in checks.checks() {
         lines.push(CheckLine {
@@ -52,11 +56,14 @@ pub async fn checks_overview(engine: State<'_, Arc<Engine>>) -> Result<ChecksOve
 }
 
 #[tauri::command]
-pub async fn check_run(engine: State<'_, Arc<Engine>>, id: String) -> Result<CheckReport, String> {
+pub async fn check_run(
+    engine: State<'_, Arc<Engine>>,
+    id: String,
+) -> Result<CheckReport, ScreenFailure> {
     engine
         .run_check(Actor::Human, &id)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }
 
 /// **AI が出した点検の案**を画面へ渡すイベント（D72 の次の段）。
@@ -85,14 +92,68 @@ pub fn check_proposal(engine: State<'_, Arc<Engine>>) -> Option<Check> {
 ///
 /// **画面が見せていた案を受け取ります。**いま持っている案と違えば保存しません。
 #[tauri::command]
-pub fn check_proposal_save(engine: State<'_, Arc<Engine>>, shown: Check) -> Result<Check, String> {
+pub fn check_proposal_save(
+    engine: State<'_, Arc<Engine>>,
+    shown: Check,
+) -> Result<Check, ScreenFailure> {
+    // **案が無い・差し替わった、は先にここで見る。**エンジンも同じ所で断りますが、
+    // あちらの理由は文で届くので、画面が自分の言語で言えるようにします。
+    if let Some(failure) = stale_proposal(engine.check_proposal().as_ref(), &shown) {
+        return Err(failure);
+    }
     engine
         .save_check_proposal(&shown)
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
+}
+
+/// 画面が見せていた案が、いま待っている案と同じか。**違えば、その理由。**
+fn stale_proposal(waiting: Option<&Check>, shown: &Check) -> Option<ScreenFailure> {
+    match waiting {
+        None => Some(ScreenFailure::check_proposal_gone()),
+        Some(check) if check != shown => Some(ScreenFailure::check_proposal_changed(&check.id)),
+        Some(_) => None,
+    }
 }
 
 /// **人が案を断る。**何も書きません。
 #[tauri::command]
 pub fn check_proposal_dismiss(engine: State<'_, Arc<Engine>>) {
     engine.dismiss_check_proposal();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check(id: &str, description: &str) -> Check {
+        Check {
+            id: id.to_owned(),
+            description: Some(description.to_owned()),
+            steps: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn 待っている案と同じなら_保存へ進める() {
+        let waiting = check("disk", "空きを見る");
+
+        assert_eq!(stale_proposal(Some(&waiting), &waiting.clone()), None);
+    }
+
+    #[test]
+    fn 案がもう無ければ_そう伝える() {
+        let gone = stale_proposal(None, &check("disk", "空きを見る"));
+
+        assert_eq!(gone.map(|failure| failure.code), Some("checkProposalGone"));
+    }
+
+    #[test]
+    fn 画面に出たあとで差し替わっていれば_いまの案の名前を添えて断る() {
+        let waiting = check("disk", "空きと負荷を見る");
+
+        let changed = stale_proposal(Some(&waiting), &check("disk", "空きを見る")).unwrap();
+
+        assert_eq!(changed.code, "checkProposalChanged");
+        assert_eq!(changed.id.as_deref(), Some("disk"));
+    }
 }

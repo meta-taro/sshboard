@@ -101,6 +101,12 @@ pub enum SshError {
     AlreadyExists(String),
     /// ファイルを 1 つ扱う口に、ディレクトリが渡された。**文は `Command` の頃と同じです。**
     IsDirectory(String),
+    /// 相手が黙ったままなので打ち切った。**文は `Command` の頃と同じです。**
+    ///
+    /// 分けたのは、人の画面が自分の言語で「返事が無かった」と言えるようにするためです。
+    Silent {
+        seconds: u64,
+    },
 }
 
 impl std::fmt::Display for SshError {
@@ -134,6 +140,10 @@ impl std::fmt::Display for SshError {
                 f,
                 "コマンドが通りません: {path} はディレクトリです。\
                  sshboard が AI に許すのはファイル 1 つずつです"
+            ),
+            SshError::Silent { seconds } => write!(
+                f,
+                "コマンドが通りません: {seconds} 秒のあいだ、相手から何も返ってきませんでした。打ち切りました"
             ),
             SshError::ServerRefusedWrite {
                 path,
@@ -616,10 +626,9 @@ impl SshSession {
                 Ok(None) => break,
                 Err(_) => {
                     let _ = channel.close().await;
-                    return Err(SshError::Command(format!(
-                        "{} 秒のあいだ、相手から何も返ってきませんでした。打ち切りました",
-                        silent_cap.as_secs()
-                    )));
+                    return Err(SshError::Silent {
+                        seconds: silent_cap.as_secs(),
+                    });
                 }
             };
             match message {

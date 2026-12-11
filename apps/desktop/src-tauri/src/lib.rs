@@ -20,6 +20,7 @@ mod menu;
 mod pending;
 mod remote_cmd;
 mod screen_failure;
+mod screen_failure_app;
 mod session_cmd;
 mod stdio_listen;
 mod stdio_proxy;

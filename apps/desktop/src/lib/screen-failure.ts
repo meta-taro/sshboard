@@ -1,5 +1,7 @@
 /**
- * **ファイルの面と端末の面で、断られた理由を表示の言語の文にする**（Issue #35）。
+ * **断られた理由を、表示の言語の文にする**（Issue #35・#38）。
+ *
+ * ファイルの面と端末の面から始め、接続の管理・提案・点検・出先の許可へ広げました。
  *
  * 実行体（`screen_failure.rs`）は、文ではなく符丁（`code`）と値を返します。
  * 以前は実行体の日本語の文をそのまま赤い帯へ流していたので、英語やドイツ語の画面でも
@@ -10,7 +12,7 @@
  *   **元の文は詳細に残る**ので、何も失われません
  * - 符丁を持たない失敗（文字列・`Error`）は、今までどおりそのまま出します
  */
-import { readableFailure } from '$lib/connect-failure';
+import { asConnectFailure, readableFailure } from '$lib/connect-failure';
 import { FALLBACK, type MessageKey } from '$lib/i18n/messages';
 import { humanSize } from '$lib/session.svelte';
 
@@ -72,6 +74,12 @@ function known(failure: ScreenFailure, key: MessageKey, t: Translate): ShownFail
  * **知らない符丁でも、鍵や `[object Object]` をそのまま出しません。**
  */
 export function shownFailure(error: unknown, t: Translate): ShownFailure {
+	// 繋ぐ口は、問い（ホスト鍵・パスフレーズ）と分けるために別の形で返します。
+	// 「それ以外」の中に符丁が入っているので、そちらを文にします（Issue #38）。
+	const connect = asConnectFailure(error);
+	if (connect?.kind === 'other' && isScreenFailure(connect.failure)) {
+		return shownFailure(connect.failure, t);
+	}
 	if (!isScreenFailure(error)) return { text: readableFailure(error), detail: null };
 
 	const key = keyFor(error);

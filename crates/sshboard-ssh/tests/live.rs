@@ -981,7 +981,8 @@ async fn a_silent_command_is_given_up_on_instead_of_waited_out() {
         "**{waited:?} 待ちました。**上限が効いていません"
     );
     match result {
-        Err(SshError::Command(detail)) => {
+        Err(error @ SshError::Silent { seconds: 2 }) => {
+            let detail = error.to_string();
             assert!(
                 detail.contains("2"),
                 "上限の秒数が文に入っていない: {detail}"

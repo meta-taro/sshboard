@@ -60,6 +60,33 @@ async function raiseBand() {
 	await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('鍵が合いません'));
 }
 
+describe('繋ぎ損ねた理由の言語', () => {
+	test('the band uses the code from the backend, not its Japanese sentence', async () => {
+		// Issue #38。繋ぐ口は「それ以外」の中に符丁を入れて返します。
+		i18n.set('en');
+		invoke.mockImplementation((cmd: string) => {
+			if (cmd === 'connections_list') return Promise.resolve(REGISTERED);
+			if (cmd === 'session_connect') {
+				return Promise.reject({
+					kind: 'other',
+					message: '認証が通りません: x',
+					failure: { code: 'authFailed', detail: 'x' }
+				});
+			}
+			return Promise.resolve(undefined);
+		});
+		render(ConnectPanel, { props: {} });
+		await screen.findByText('Web');
+		await fireEvent.click(screen.getByText('Web'));
+		await fireEvent.click(screen.getByRole('button', { name: i18n.t('files.connect') }));
+
+		await waitFor(() =>
+			expect(screen.getByRole('alert').textContent).toContain(i18n.t('fail.authFailed'))
+		);
+		expect(screen.getByRole('alert').textContent).not.toContain('認証が通りません');
+	});
+});
+
 describe('失敗の帯', () => {
 	test('繋ぎ損ねたら、理由が帯に出る', async () => {
 		await raiseBand();

@@ -18,6 +18,7 @@ use sshboard_credentials::SecretStore;
 use tauri::State;
 
 use crate::connections_cmd::ConnectionsPath;
+use crate::screen_failure::ScreenFailure;
 
 /// OS の資格情報ストアでの区分名。**`sshboard-engine` と揃えること。**
 const KEYRING_SERVICE: &str = "sshboard";
@@ -43,8 +44,8 @@ impl SecretVault for OsVault {
     }
 }
 
-fn load(path: &ConnectionsPath) -> Result<Connections, String> {
-    Connections::load_or_empty(&path.0).map_err(|error| error.to_string())
+fn load(path: &ConnectionsPath) -> Result<Connections, ScreenFailure> {
+    Connections::load_or_empty(&path.0).map_err(ScreenFailure::from)
 }
 
 /// 選んだ接続を、パスフレーズで暗号化して 1 ファイルへ書き出す。
@@ -61,20 +62,21 @@ pub fn bundle_export(
     destination: String,
     path: State<'_, ConnectionsPath>,
     band: State<'_, Band>,
-) -> Result<usize, String> {
+) -> Result<usize, ScreenFailure> {
     // **暗号化を始める前に断る。**長い処理のあとで「短すぎます」は不親切。
-    validate_passphrase(&passphrase).map_err(|error| error.to_string())?;
+    validate_passphrase(&passphrase).map_err(ScreenFailure::from)?;
     if ids.is_empty() {
-        return Err("書き出す接続が選ばれていません".into());
+        return Err(ScreenFailure::bundle_nothing_chosen());
     }
 
     let all = load(&path)?;
     let vault = OsVault::new();
-    let payload = build_payload(&all, &ids, &vault).map_err(|error| error.to_string())?;
-    let blob = encrypt_bundle(&payload, &passphrase).map_err(|error| error.to_string())?;
+    let payload = build_payload(&all, &ids, &vault).map_err(ScreenFailure::from)?;
+    let blob = encrypt_bundle(&payload, &passphrase).map_err(ScreenFailure::from)?;
 
     let destination = PathBuf::from(destination);
-    std::fs::write(&destination, &blob).map_err(|error| format!("書き出せません: {error}"))?;
+    std::fs::write(&destination, &blob)
+        .map_err(|error| ScreenFailure::export_failed(error.to_string()))?;
 
     // **件数だけ。**接続先も、書き出し先のパスも帯へ載せません。
     band.record(
@@ -98,18 +100,17 @@ pub fn bundle_import(
     passphrase: String,
     path: State<'_, ConnectionsPath>,
     band: State<'_, Band>,
-) -> Result<usize, String> {
-    let blob = std::fs::read(&source).map_err(|error| format!("読めません: {error}"))?;
-    let payload = decrypt_bundle(&blob, &passphrase).map_err(|error| error.to_string())?;
+) -> Result<usize, ScreenFailure> {
+    let blob = std::fs::read(&source)
+        .map_err(|error| ScreenFailure::bundle_unreadable(error.to_string()))?;
+    let payload = decrypt_bundle(&blob, &passphrase).map_err(ScreenFailure::from)?;
     let count = payload.connections.connections.len();
 
     let current = load(&path)?;
     let vault = OsVault::new();
-    let merged = apply_payload(payload, current, &vault).map_err(|error| error.to_string())?;
+    let merged = apply_payload(payload, current, &vault).map_err(ScreenFailure::from)?;
 
-    merged
-        .save(&path.0)
-        .map_err(|error| format!("保存できません: {error}"))?;
+    merged.save(&path.0).map_err(ScreenFailure::from)?;
 
     band.record(Actor::Human, format!("接続を {count} 件、取り込みました"));
     Ok(count)

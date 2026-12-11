@@ -242,7 +242,8 @@ describe('繋ぎ損ねた理由', () => {
 		expect(start, 'answerHostKey が見つかりません').toBeGreaterThan(-1);
 		const body = withoutNotes(text.slice(start, text.indexOf('\n\t}', start)));
 		expect(body).not.toContain('String(error)');
-		expect(body).toContain('readableFailure');
+		// 符丁を表示の言語の文にする口を通す（Issue #38）。構造を持った失敗は、その中で読める字になります。
+		expect(body).toContain('showFailure(error)');
 	});
 
 	test('**承認したあとパスフレーズが要るなら、その箱を開く**', () => {
@@ -334,12 +335,13 @@ describe('繋ぐ失敗の見せ方', () => {
 		expect(connecting.length).toBeGreaterThanOrEqual(2);
 
 		const unreadable = connecting
-			.filter(([, source]) => !/readableFailure/.test(source))
+			// `shownFailure` は、符丁を表示の言語の文にし、それ以外は `readableFailure` へ渡します（Issue #38）。
+			.filter(([, source]) => !/readableFailure|shownFailure/.test(source))
 			.map(([path]) => path.slice(path.lastIndexOf('/') + 1));
 
 		expect(
 			unreadable,
-			`session_connect を呼ぶのに readableFailure を使っていない: ${unreadable.join(', ')}`
+			`session_connect を呼ぶのに、失敗を読める字にする口を使っていない: ${unreadable.join(', ')}`
 		).toEqual([]);
 	});
 
@@ -421,7 +423,8 @@ describe('~/.ssh/config からの取り込み', () => {
 	test('does not swallow a read failure', () => {
 		// **読めなかったのと 0 件は別です。**
 		const text = manager();
-		expect(bodyOf(text, 'async function readSshConfig')).toContain('failure = String(error)');
+		// 理由は符丁で届くので、表示の言語の文にしてから帯へ出します（Issue #38）。
+		expect(bodyOf(text, 'async function readSshConfig')).toContain('failure = describe(error)');
 	});
 
 	test('does not quietly overwrite a connection that is already registered', () => {

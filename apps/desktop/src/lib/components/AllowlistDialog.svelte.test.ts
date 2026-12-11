@@ -86,6 +86,20 @@ describe('AI が走らせられること', () => {
 		expect(screen.queryByText(i18n.t('allow.empty'))).toBeNull();
 	});
 
+	test('explains a broken file in the screen language when the reason comes as a code', () => {
+		// Issue #38。実行体は符丁で返します。元の文は「詳細」に残ります。
+		const broken: AllowedList = {
+			path: '/somewhere/operations.toml',
+			lines: [],
+			trouble: { code: 'allowlistUnreadable', detail: 'id が重なっています' }
+		};
+		show(broken);
+
+		expect(screen.getByText(i18n.t('fail.allowlistUnreadable'))).toBeTruthy();
+		expect(screen.getByText('id が重なっています')).toBeTruthy();
+		expect(screen.queryByText(i18n.t('allow.empty'))).toBeNull();
+	});
+
 	test('shows the ceiling, so a runaway is visibly bounded', () => {
 		show();
 		expect(screen.getByText(i18n.t('allow.ceiling', { count: '20' }))).toBeTruthy();

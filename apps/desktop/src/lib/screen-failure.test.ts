@@ -12,7 +12,11 @@ import { LOCALES } from '$lib/i18n/locales';
 import { CATALOGS, FALLBACK } from '$lib/i18n/messages';
 
 // 実行体が返す符丁は、実行体のソースから拾います（**手で写した一覧は、片方だけ増える**）。
-import rustSource from '../../src-tauri/src/screen_failure.rs?raw';
+// 符丁を作る所は 2 枚に分かれています（エンジンの断り・このアプリの中で起きる断り）。
+import engineSide from '../../src-tauri/src/screen_failure.rs?raw';
+import appSide from '../../src-tauri/src/screen_failure_app.rs?raw';
+
+const rustSource = `${engineSide}\n${appSide}`;
 
 import { isScreenFailure, shownFailure, type ScreenFailure, type Translate } from './screen-failure';
 
@@ -31,13 +35,14 @@ const en = translator('en');
 const ja = translator('ja');
 
 /**
- * 実行体に書かれた符丁。`Self::of("…")` / `with_detail("…")` / `at("…")` と、
- * 握っている側ごとに分けた 2 つ（`"consoleHeldBy…"`）。
+ * 実行体に書かれた符丁。`Self::of("…")` / `with_detail("…")` / `at("…")` / `about("…")` と、
+ * 握っている側ごとに分けた 2 つ（`"consoleHeldBy…"`）、手元の失敗の言い換え（`local_as("…")`）。
  */
 function codesInRust(): string[] {
-	const made = [...rustSource.matchAll(/Self::(?:of|with_detail|at)\(\s*"([A-Za-z]+)"/g)];
+	const made = [...rustSource.matchAll(/Self::(?:of|with_detail|at|about)\(\s*"([A-Za-z]+)"/g)];
 	const heldBy = [...rustSource.matchAll(/^\s*"(consoleHeldBy[A-Za-z]+)"$/gm)];
-	return [...new Set([...made, ...heldBy].map((hit) => hit[1]))].sort();
+	const retold = [...rustSource.matchAll(/local_as\(\s*"([A-Za-z]+)"/g)];
+	return [...new Set([...made, ...heldBy, ...retold].map((hit) => hit[1]))].sort();
 }
 
 /** 値をひととおり入れた失敗。**どの符丁でも、差し込みが埋まるように。** */
@@ -68,6 +73,29 @@ describe('実行体が返す符丁', () => {
 		expect(codes).toContain('consoleHeldByPerson');
 		expect(codes).toContain('noSuchPath');
 		expect(codes).toContain('other');
+	});
+
+	test('finds the codes for connections, proposals, checks and away approval too', () => {
+		// Issue #38。**2 枚目のソースと、新しい作り方（`about`・`local_as`）も拾えていること。**
+		const codes = codesInRust();
+
+		expect(codes.length).toBeGreaterThanOrEqual(60);
+		for (const code of [
+			'duplicateId',
+			'connectionsIo',
+			'secretStore',
+			'bundleWrongPassphrase',
+			'sshConfigMissing',
+			'remoteCodeMismatch',
+			'grantTooLong',
+			'checkProposalChanged',
+			'operationExists',
+			'unknownCheck',
+			'serverSilent',
+			'localUnwritable'
+		]) {
+			expect(codes, code).toContain(code);
+		}
 	});
 
 	test('has a sentence for every code, in every language', () => {
@@ -174,6 +202,63 @@ describe('文の組み方', () => {
 
 		expect(shown.text).not.toContain('サーバーの言い分');
 		expect(shown.detail).toBe('サーバーの言い分');
+	});
+});
+
+describe('接続の管理・提案・出先の許可', () => {
+	test('a refused save reads as a sentence in the screen language, not in Japanese', () => {
+		// Issue #38 の例。英語の画面で、同じ識別子が 2 つあると日本語の文が出ていました。
+		const shown = shownFailure(failureOf('duplicateId', { id: 'test-a' }), en);
+
+		expect(shown.text).toContain('test-a');
+		expect(shown.text).not.toMatch(/[\u3040-\u30ff\u4e00-\u9fff]/);
+	});
+
+	test('a wrong six-digit code tells the person what to type', () => {
+		const shown = shownFailure(failureOf('remoteCodeMismatch'), en);
+
+		expect(shown.text).toContain('6');
+		expect(shown.detail).toBeNull();
+	});
+
+	test('keeps what the credential store said as details', () => {
+		const shown = shownFailure(failureOf('secretStore', { detail: 'ストアの言い分' }), en);
+
+		expect(shown.text).not.toContain('ストアの言い分');
+		expect(shown.detail).toBe('ストアの言い分');
+	});
+
+	test('says how long a grant may last and how long the server stayed silent', () => {
+		expect(shownFailure(failureOf('grantTooLong', { limit: 24 }), en).text).toContain('24');
+		expect(shownFailure(failureOf('serverSilent', { count: 120 }), en).text).toContain('120');
+	});
+
+	test('names the operation that is already registered and the file a person would open', () => {
+		const failure = failureOf('operationExists', { id: 'restart-app', path: '/x/operations.toml' });
+		const shown = shownFailure(failure, en).text;
+
+		expect(shown).toContain('restart-app');
+		expect(shown).toContain('/x/operations.toml');
+	});
+
+	test('a failed connect carries a code, and the band uses it instead of the Japanese sentence', () => {
+		// 繋ぐ口は、問い（ホスト鍵・パスフレーズ）と区別するために別の形で返します。
+		// 「それ以外」の中に符丁が入っています。
+		const refused = {
+			kind: 'other',
+			message: '認証が通りません: x',
+			failure: failureOf('authFailed', { detail: 'x' })
+		};
+		const shown = shownFailure(refused, en);
+
+		expect(shown.text).toBe(en('fail.authFailed'));
+		expect(shown.detail).toBe('x');
+	});
+
+	test('a failed connect from an older backend still shows its sentence', () => {
+		const shown = shownFailure({ kind: 'other', message: '鍵が合いません' }, en);
+
+		expect(shown).toEqual({ text: '鍵が合いません', detail: null });
 	});
 });
 

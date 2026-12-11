@@ -14,8 +14,10 @@
 	import { invoke } from '@tauri-apps/api/core';
 	import { onMount } from 'svelte';
 
+	import FailureNote from '$lib/components/FailureNote.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { reportText, type ReportFacts } from '$lib/report';
+	import { shownFailure, type ShownFailure } from '$lib/screen-failure';
 	import { updater } from '$lib/update/updater.svelte';
 
 	interface Props {
@@ -69,11 +71,11 @@
 			setTimeout(() => (copied = false), 2000);
 		} catch (error: unknown) {
 			// **写せないことを黙らない。**押したのに何も起きない、を作らない。
-			failure = String(error);
+			failure = shownFailure(error, (key, vars) => i18n.t(key, vars));
 		}
 	}
 
-	let failure = $state<string | null>(null);
+	let failure = $state<ShownFailure | null>(null);
 
 	function onKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') onClose();
@@ -104,7 +106,7 @@
 		<p class="note">{i18n.t('about.alpha')}</p>
 
 		{#if failure}
-			<p class="failure" role="alert">{failure}</p>
+			<FailureNote {failure} />
 		{/if}
 
 		<div class="actions">
@@ -172,12 +174,6 @@
 	}
 
 	/* **写せなかった理由を出す。**押したのに何も起きない、を作らない。 */
-	.failure {
-		margin: 0 0 0.6rem;
-		font-size: var(--text-sm);
-		color: var(--danger);
-		overflow-wrap: anywhere;
-	}
 
 	.note {
 		margin: 0.7rem 0 0;

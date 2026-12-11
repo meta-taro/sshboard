@@ -11,6 +11,8 @@ use sshboard_band::Actor;
 use sshboard_engine::{Engine, GrantFacts, GrantScope};
 use tauri::State;
 
+use crate::screen_failure::ScreenFailure;
+
 /// 1 時間の秒数。**画面からは時間の単位で受けます**（分や秒の細かい期限は要らない）。
 const SECONDS_PER_HOUR: u64 = 60 * 60;
 
@@ -41,12 +43,15 @@ impl From<GrantFacts> for GrantView {
 }
 
 /// 画面の言い方を、実行体の範囲へ。**知らない言い方は断ります**（推し量って広い方へ倒さない）。
-fn scope_from(scope: &str, connection: Option<String>) -> Result<GrantScope, String> {
+fn scope_from(scope: &str, connection: Option<String>) -> Result<GrantScope, ScreenFailure> {
     match (scope, connection) {
         ("new", _) => Ok(GrantScope::NewConnections),
         ("connection", Some(id)) if !id.trim().is_empty() => Ok(GrantScope::Connection(id)),
-        ("connection", _) => Err("どの接続への許可か、接続を選んでください".to_owned()),
-        (other, _) => Err(format!("許可の範囲 `{other}` は知りません")),
+        ("connection", _) => Err(ScreenFailure::grant_needs_connection()),
+        // 画面が出す言い方は 2 つだけです。ここへ来るのは画面の作りの誤りです。
+        (other, _) => Err(ScreenFailure::unmapped(format!(
+            "許可の範囲 `{other}` は知りません"
+        ))),
     }
 }
 
@@ -57,16 +62,16 @@ pub async fn console_grant(
     connection: Option<String>,
     hours: u64,
     engine: State<'_, Arc<Engine>>,
-) -> Result<Option<GrantView>, String> {
+) -> Result<Option<GrantView>, ScreenFailure> {
     let scope = scope_from(&scope, connection)?;
     if hours == 0 {
-        return Err("期限は 1 時間以上にしてください".to_owned());
+        return Err(ScreenFailure::grant_too_short());
     }
     let for_how_long = std::time::Duration::from_secs(hours.saturating_mul(SECONDS_PER_HOUR));
     engine
         .console_grant(Actor::Human, scope, for_how_long)
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(ScreenFailure::from)?;
     Ok(engine.console_grant_facts().await.map(GrantView::from))
 }
 

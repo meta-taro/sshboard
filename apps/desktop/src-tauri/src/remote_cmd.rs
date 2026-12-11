@@ -25,6 +25,8 @@ use sshboard_credentials::{OneTimeKey, SecretError, SecretStore, Verdict};
 use sshboard_engine::{Engine, RemotePurpose};
 use tauri::State;
 
+use crate::screen_failure::ScreenFailure;
+
 /// OS の資格情報ストアでの区分（ほかの口と同じ）。
 const KEYRING_SERVICE: &str = "sshboard";
 
@@ -145,11 +147,11 @@ pub fn confirms(key: &OneTimeKey, typed: &str, unix_secs: u64) -> bool {
     matches!(key.check(typed, unix_secs, None), Verdict::Accepted { .. })
 }
 
-fn now_secs() -> Result<u64, String> {
+fn now_secs() -> Result<u64, ScreenFailure> {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|since| since.as_secs())
-        .map_err(|error| error.to_string())
+        .map_err(|error| ScreenFailure::unmapped(error.to_string()))
 }
 
 /// 保存してある種を読む（起動時）。**無いのは普通**（まだ登録していない）。
@@ -197,10 +199,13 @@ pub async fn remote_status(engine: State<'_, Arc<Engine>>) -> Result<Vec<RemoteE
 pub fn remote_begin(
     purpose: Purpose,
     pending: State<'_, PendingRemoteKey>,
-) -> Result<RemoteSetup, String> {
+) -> Result<RemoteSetup, ScreenFailure> {
     let key = OneTimeKey::generate();
     let setup = setup_for(purpose, &key);
-    *pending.0.lock().map_err(|error| error.to_string())? = Some((purpose, key));
+    *pending
+        .0
+        .lock()
+        .map_err(|error| ScreenFailure::unmapped(error.to_string()))? = Some((purpose, key));
     REGISTERING.store(true, Ordering::SeqCst);
     Ok(setup)
 }
@@ -211,19 +216,19 @@ pub async fn remote_confirm(
     code: String,
     pending: State<'_, PendingRemoteKey>,
     engine: State<'_, Arc<Engine>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     let (purpose, key) = pending
         .0
         .lock()
-        .map_err(|error| error.to_string())?
+        .map_err(|error| ScreenFailure::unmapped(error.to_string()))?
         .clone()
-        .ok_or("登録を始めていません。もう一度［出先の許可］を開いてください")?;
+        .ok_or_else(ScreenFailure::remote_not_started)?;
     if !confirms(&key, &code, now_secs()?) {
-        return Err("6 桁が合いません。認証アプリに出ている、いまの数字を打ってください".into());
+        return Err(ScreenFailure::remote_code_mismatch());
     }
     SecretStore::new(KEYRING_SERVICE)
         .put(purpose.key_reference(), &key.to_text())
-        .map_err(|error| error.to_string())?;
+        .map_err(ScreenFailure::from)?;
     engine
         .set_remote_key_for(purpose.for_engine(), Some(key))
         .await;
@@ -240,10 +245,13 @@ pub fn remote_cancel(pending: State<'_, PendingRemoteKey>) {
 /// その用途の登録を外す。**出先からは、その用途ではもう通らなくなります。**
 /// もう片方の用途には触りません。
 #[tauri::command]
-pub async fn remote_remove(purpose: Purpose, engine: State<'_, Arc<Engine>>) -> Result<(), String> {
+pub async fn remote_remove(
+    purpose: Purpose,
+    engine: State<'_, Arc<Engine>>,
+) -> Result<(), ScreenFailure> {
     match SecretStore::new(KEYRING_SERVICE).delete(purpose.key_reference()) {
         Ok(()) | Err(SecretError::NotFound { .. }) => {}
-        Err(error) => return Err(error.to_string()),
+        Err(error) => return Err(ScreenFailure::from(error)),
     }
     engine.set_remote_key_for(purpose.for_engine(), None).await;
     Ok(())

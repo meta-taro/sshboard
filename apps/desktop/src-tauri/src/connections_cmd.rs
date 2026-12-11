@@ -15,14 +15,24 @@ use sshboard_connections::{ConnectionEntry, Connections, ConnectionsWatch};
 use sshboard_credentials::SecretStore;
 use tauri::State;
 
+use crate::screen_failure::ScreenFailure;
+
 /// 接続一覧の置き場所。起動時に決めて持っておく。
 pub struct ConnectionsPath(pub PathBuf);
 
 /// OS の資格情報ストアでの区分名。**`sshboard-engine` と揃えること。**
 const KEYRING_SERVICE: &str = "sshboard";
 
-fn load(path: &ConnectionsPath) -> Result<Connections, String> {
-    Connections::load_or_empty(&path.0).map_err(|error| error.to_string())
+/// **断った理由は、文ではなく符丁で返します**（画面が表示の言語の文にする）。
+fn load(path: &ConnectionsPath) -> Result<Connections, ScreenFailure> {
+    Connections::load_or_empty(&path.0).map_err(ScreenFailure::from)
+}
+
+/// 一覧に無い識別子を指された。
+fn unknown(id: &str) -> ScreenFailure {
+    ScreenFailure::from(sshboard_engine::EngineError::UnknownConnection(
+        id.to_owned(),
+    ))
 }
 
 /// 人が触ったことも帯へ出す（PRD §4-2「面が違っても記録は 1 本」）。
@@ -33,7 +43,9 @@ fn record(band: &Band, text: String) {
 }
 
 #[tauri::command]
-pub fn connections_list(path: State<'_, ConnectionsPath>) -> Result<Vec<ConnectionEntry>, String> {
+pub fn connections_list(
+    path: State<'_, ConnectionsPath>,
+) -> Result<Vec<ConnectionEntry>, ScreenFailure> {
     Ok(load(&path)?.connections)
 }
 
@@ -44,7 +56,7 @@ pub fn connection_save(
     path: State<'_, ConnectionsPath>,
     band: State<'_, Band>,
     watch: State<'_, Arc<ConnectionsWatch>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     let mut connections = load(&path)?;
 
     let existed = connections
@@ -78,9 +90,7 @@ pub fn connection_save(
         connections: next,
     };
 
-    connections
-        .save(&path.0)
-        .map_err(|error| error.to_string())?;
+    connections.save(&path.0).map_err(ScreenFailure::from)?;
 
     record(
         &band,
@@ -111,7 +121,7 @@ pub fn connection_move(
     path: State<'_, ConnectionsPath>,
     band: State<'_, Band>,
     watch: State<'_, Arc<ConnectionsWatch>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     let connections = load(&path)?;
 
     let Some(moved) = connections.reordered(&id, to) else {
@@ -119,7 +129,7 @@ pub fn connection_move(
         return Ok(());
     };
 
-    moved.save(&path.0).map_err(|error| error.to_string())?;
+    moved.save(&path.0).map_err(ScreenFailure::from)?;
 
     record(&band, format!("並べ替えた接続: {id} → {to}"));
     watch.notify();
@@ -132,7 +142,7 @@ pub fn connection_delete(
     path: State<'_, ConnectionsPath>,
     band: State<'_, Band>,
     watch: State<'_, Arc<ConnectionsWatch>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     let connections = load(&path)?;
 
     let next: Vec<ConnectionEntry> = connections
@@ -146,7 +156,7 @@ pub fn connection_delete(
         connections: next,
     }
     .save(&path.0)
-    .map_err(|error| error.to_string())?;
+    .map_err(ScreenFailure::from)?;
 
     record(&band, format!("消した接続: {id}"));
     watch.notify();
@@ -240,13 +250,13 @@ pub fn connection_password_save(
     path: State<'_, ConnectionsPath>,
     band: State<'_, Band>,
     watch: State<'_, Arc<ConnectionsWatch>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     let store = SecretStore::new(KEYRING_SERVICE);
     let reference = format!("password:{id}");
 
     let mut connections = load(&path)?;
     if !connections.connections.iter().any(|held| held.id == id) {
-        return Err(format!("そんな接続はありません: {id}"));
+        return Err(unknown(&id));
     }
 
     if password.is_empty() {
@@ -256,7 +266,7 @@ pub fn connection_password_save(
     } else {
         store
             .put(&reference, &password)
-            .map_err(|error| format!("OS の資格情報ストアへ預けられません: {error}"))?;
+            .map_err(ScreenFailure::from)?;
     }
 
     let next: Vec<ConnectionEntry> = connections
@@ -270,9 +280,7 @@ pub fn connection_password_save(
         })
         .collect();
     connections.connections = next;
-    connections
-        .save(&path.0)
-        .map_err(|error| error.to_string())?;
+    connections.save(&path.0).map_err(ScreenFailure::from)?;
 
     // **識別子だけを載せる。**パスワードも接続先も帯へ出しません（PRD §8）。
     record(
@@ -313,13 +321,13 @@ pub fn connection_passphrase_save(
     path: State<'_, ConnectionsPath>,
     band: State<'_, Band>,
     watch: State<'_, Arc<ConnectionsWatch>>,
-) -> Result<(), String> {
+) -> Result<(), ScreenFailure> {
     let store = SecretStore::new(KEYRING_SERVICE);
     let reference = format!("passphrase:{id}");
 
     let mut connections = load(&path)?;
     if !connections.connections.iter().any(|held| held.id == id) {
-        return Err(format!("そんな接続はありません: {id}"));
+        return Err(unknown(&id));
     }
 
     if passphrase.is_empty() {
@@ -329,7 +337,7 @@ pub fn connection_passphrase_save(
     } else {
         store
             .put(&reference, &passphrase)
-            .map_err(|error| format!("OS の資格情報ストアへ預けられません: {error}"))?;
+            .map_err(ScreenFailure::from)?;
     }
 
     let next: Vec<ConnectionEntry> = connections
@@ -343,9 +351,7 @@ pub fn connection_passphrase_save(
         })
         .collect();
     connections.connections = next;
-    connections
-        .save(&path.0)
-        .map_err(|error| error.to_string())?;
+    connections.save(&path.0).map_err(ScreenFailure::from)?;
 
     // **識別子だけを載せる。**パスフレーズも接続先も帯へ出しません（PRD §8）。
     record(
@@ -368,7 +374,7 @@ pub fn connection_passphrase_save(
 pub fn connection_has_passphrase(
     id: String,
     path: State<'_, ConnectionsPath>,
-) -> Result<bool, String> {
+) -> Result<bool, ScreenFailure> {
     Ok(load(&path)?
         .connections
         .iter()
@@ -380,7 +386,7 @@ pub fn connection_has_passphrase(
 pub fn connection_has_password(
     id: String,
     path: State<'_, ConnectionsPath>,
-) -> Result<bool, String> {
+) -> Result<bool, ScreenFailure> {
     Ok(load(&path)?
         .connections
         .iter()
@@ -414,10 +420,10 @@ pub struct SshConfigCandidate {
 ///
 /// **そのままでは登録しません。**返すのは候補で、選ぶのは人です。
 #[tauri::command]
-pub fn ssh_config_candidates() -> Result<Vec<SshConfigCandidate>, String> {
+pub fn ssh_config_candidates() -> Result<Vec<SshConfigCandidate>, ScreenFailure> {
     // **家の場所は既に引く所が在る**ので、依存を増やしません（`session_cmd`）。
     let Some(home) = crate::session_cmd::home_dir() else {
-        return Err("手元の家の場所が分かりません".to_string());
+        return Err(ScreenFailure::no_home());
     };
     let path = home.join(".ssh").join("config");
 
@@ -434,5 +440,5 @@ pub fn ssh_config_candidates() -> Result<Vec<SshConfigCandidate>, String> {
                 })
                 .collect()
         })
-        .map_err(|error| error.to_string())
+        .map_err(ScreenFailure::from)
 }

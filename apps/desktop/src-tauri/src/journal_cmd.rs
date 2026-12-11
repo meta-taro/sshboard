@@ -13,6 +13,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use sshboard_band::{Journal, JournalEntry, RecvError, Subscriber};
 use tauri::State;
 
+use crate::screen_failure::ScreenFailure;
+
 /// どれだけ残すか。**2 週間あれば「先週 AI は何をしたか」に答えられます。**
 /// それより長く残すと、手元に接続の識別子とサーバー側のパスが溜まり続けます。
 pub const KEEP_DAYS: u64 = 14;
@@ -80,16 +82,23 @@ pub struct JournalOverview {
 }
 
 #[tauri::command]
-pub fn journal_days(journal: State<'_, Journal>) -> Result<JournalOverview, String> {
+pub fn journal_days(journal: State<'_, Journal>) -> Result<JournalOverview, ScreenFailure> {
     Ok(JournalOverview {
         dir: journal.dir().display().to_string(),
-        days: journal.days().map_err(|error| error.to_string())?,
+        days: journal
+            .days()
+            .map_err(|error| ScreenFailure::journal_unreadable(error.to_string()))?,
         keep_days: KEEP_DAYS,
     })
 }
 
 /// その日の控え。**日付の形でないものは断ります**（別のファイルを開かせない）。
 #[tauri::command]
-pub fn journal_read(journal: State<'_, Journal>, day: String) -> Result<Vec<JournalEntry>, String> {
-    journal.read_day(&day).map_err(|error| error.to_string())
+pub fn journal_read(
+    journal: State<'_, Journal>,
+    day: String,
+) -> Result<Vec<JournalEntry>, ScreenFailure> {
+    journal
+        .read_day(&day)
+        .map_err(|error| ScreenFailure::journal_unreadable(error.to_string()))
 }

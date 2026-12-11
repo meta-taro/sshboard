@@ -83,7 +83,7 @@
 	import { vaultLock } from '$lib/vault/vault-lock.svelte';
 	import { canFollow, isView, VIEWS, type View, viewAfterAnswered} from '$lib/view-request'
 	import { AgentCursor, type AgentAct } from '$lib/agent-cursor';
-	import { asConnectFailure, readableFailure } from '$lib/connect-failure';
+	import { asConnectFailure } from '$lib/connect-failure';
 	import { attachClipboard, browserClipboard, detectPlatform } from '$lib/terminal-clipboard';
 	import { isFindShortcut, type TerminalSearch } from '$lib/terminal-search';
 	import '@xterm/xterm/css/xterm.css';
@@ -124,7 +124,7 @@
 	let remoteOpen = $state(false);
 	let remoteEntries = $state<RemoteEntry[]>([]);
 	let remoteSetup = $state<RemoteSetup | null>(null);
-	let remoteFailure = $state<string | null>(null);
+	let remoteFailure = $state<ShownFailure | null>(null);
 	let standingList = $state<Standing[]>([]);
 	/**
 	 * **端末の期限付きの許可**（2026-11-16）。出ている間は見出しの帯に出し続けます ——
@@ -250,7 +250,7 @@
 			attention = how;
 		} catch (error: unknown) {
 			// **握り潰さない。**押したのに変わっていない、を作らない。
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -266,7 +266,7 @@
 			await invoke<number>('band_export', { destination, text: payload.text });
 		} catch (error: unknown) {
 			// **握り潰さない。**書けなかったのに書けたように見せない。
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -275,12 +275,12 @@
 		// 開けたままにしません（面が出ていなくても閉じます）。
 		if (!redaction.on) {
 			void vaultLock.now().catch((error: unknown) => {
-				failure = String(error);
+				showFailure(error);
 			});
 		}
 		void redaction.set(!redaction.on).catch((error: unknown) => {
 			// **握り潰さない。**押したのに伏せられていない、が一番危ない。
-			failure = String(error);
+			showFailure(error);
 		});
 	}
 
@@ -295,7 +295,7 @@
 			await invoke('vault_screen', { shown: true });
 			humanShows('passwords');
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -307,7 +307,7 @@
 		passwordsWereShown = shown;
 		if (shown) return;
 		invoke('vault_screen', { shown: false }).catch((error: unknown) => {
-			failure = String(error);
+			showFailure(error);
 		});
 	});
 
@@ -366,7 +366,7 @@
 				await invoke('session_connect', { id, passphrase: null });
 			} catch (error: unknown) {
 				// **1 本落ちても残りは試す。**そのうえで理由は出します。
-				failure = String(error);
+				showFailure(error);
 			}
 		}
 		await session.refresh();
@@ -401,7 +401,7 @@
 			allowlistOpen = true;
 		} catch (error: unknown) {
 			// **握り潰さない。**開かない理由が分からないと、人は製品の外で直します。
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -517,7 +517,7 @@
 			operationProposal = null;
 		} catch (error: unknown) {
 			// **握り潰さない。**押したのに入っていない、を作らない。
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -525,7 +525,7 @@
 		try {
 			await invoke('operation_dismiss');
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 		operationProposal = null;
 	}
@@ -542,7 +542,7 @@
 		try {
 			await invoke('operation_answer_standing', { secret: secret ?? null });
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -551,7 +551,7 @@
 			standingList = await invoke<Standing[]>('standing_list');
 			standingOpen = true;
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -562,7 +562,7 @@
 			remoteEntries = await invoke<RemoteEntry[]>('remote_status');
 			remoteOpen = true;
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -571,7 +571,7 @@
 		try {
 			remoteSetup = await invoke<RemoteSetup>('remote_begin', { purpose });
 		} catch (error: unknown) {
-			remoteFailure = String(error);
+			remoteFailure = describeFailure(error);
 		}
 	}
 
@@ -582,7 +582,7 @@
 			remoteSetup = null;
 			remoteEntries = await invoke<RemoteEntry[]>('remote_status');
 		} catch (error: unknown) {
-			remoteFailure = String(error);
+			remoteFailure = describeFailure(error);
 		}
 	}
 
@@ -592,7 +592,7 @@
 			await invoke('remote_remove', { purpose });
 			remoteEntries = await invoke<RemoteEntry[]>('remote_status');
 		} catch (error: unknown) {
-			remoteFailure = String(error);
+			remoteFailure = describeFailure(error);
 		}
 	}
 
@@ -607,7 +607,7 @@
 		try {
 			checksOverview = await invoke<ChecksOverview>('checks_overview');
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -623,7 +623,7 @@
 				};
 			}
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		} finally {
 			checkRunning = null;
 		}
@@ -637,7 +637,7 @@
 			checkProposal = null;
 		} catch (error: unknown) {
 			// **握り潰さない。**押したのに入っていない、を作らない。
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -645,7 +645,7 @@
 		try {
 			await invoke('check_proposal_dismiss');
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 		checkProposal = null;
 	}
@@ -654,7 +654,7 @@
 		try {
 			consoleGrant = await invoke<ConsoleGrant | null>('console_grant_state');
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -672,7 +672,7 @@
 			});
 			grantOpen = false;
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -681,7 +681,7 @@
 			await invoke('console_grant_revoke');
 			consoleGrant = null;
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -697,7 +697,7 @@
 			await invoke('standing_revoke', { operation: held.operation, connection: held.connection });
 			standingList = await invoke<Standing[]>('standing_list');
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -708,7 +708,7 @@
 			await invoke('operation_answer', { allow, secret: secret ?? null });
 		} catch (error: unknown) {
 			// **失敗の文言に入れたものは載りません**（engine 側は識別子しか返しません）。
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -757,7 +757,7 @@
 				// 実行体が問いを立て直しています。**橋が画面へ運びます。**
 				// ここで帯を出すと、**問いと帯が二重に出ます。**
 			} else {
-				failure = readableFailure(error);
+				showFailure(error);
 			}
 		} finally {
 			hostKeyBusy = false;
@@ -782,7 +782,7 @@
 					await invoke('connection_passphrase_save', { id, passphrase });
 				} catch (error: unknown) {
 					// **黙らない。**預かったつもりで預かっていないのが、いちばん悪い形です。
-					failure = String(error);
+					showFailure(error);
 				}
 			}
 			// **人の経路をそのまま通す。**AI 側へ秘密を渡す道は作りません（D14）。
@@ -798,7 +798,7 @@
 			// （ホスト鍵・パスフレーズ・その他）。`String(error)` だと
 			// **`[object Object]` になり、人にも私たちにも何も伝わりません。**
 			// ホスト鍵の経路（`answerHostKey`）だけが直っていて、ここは残っていました。
-			failure = readableFailure(error);
+			showFailure(error);
 		} finally {
 			passphraseBusy = false;
 		}
@@ -832,7 +832,7 @@
 			const next = viewAfterAnswered('console', allow);
 			if (next) humanShows(next);
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 	const iHold = $derived(holder === 'human');
@@ -909,7 +909,7 @@
 	);
 	const clipboard = browserClipboard((error: unknown) => {
 		// 押したのに何も起きない、を作らない。**断られたら画面に出す。**
-		failure = String(error);
+		showFailure(error);
 	});
 	/** 端末を作り直すときに外すもの。**溜めっぱなしにすると監視が二重に走る。** */
 	let detachOutput: Array<() => void> = [];
@@ -999,7 +999,7 @@
 		try {
 			diag = await invoke<DiagEvent[]>('diagnostics_recent', { limit: 200 });
 		} catch (error: unknown) {
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -1034,7 +1034,7 @@
 			setTimeout(() => (mcpCopied = false), 2000);
 		} catch (error: unknown) {
 			// 写せないことを黙らない。**押したのに何も起きない**が一番困る。
-			failure = String(error);
+			showFailure(error);
 		}
 	}
 
@@ -1077,7 +1077,7 @@
 			// **見るだけの面でも、なぞればコピーできます。**ログを拾うのはここ。
 			// 貼り付けは付けません（`disableStdin` の面から文字が出ると嘘になる）。
 			outputSearch = attachSearch(terminal, (error: unknown) => {
-				failure = String(error);
+				showFailure(error);
 			});
 			detachOutput.push(
 				attachClipboard(terminal, clipboard, platform, {
@@ -1230,7 +1230,7 @@
 			void applyEdit(intent, target as unknown as EditableField, clipboard).catch(
 				(error: unknown) => {
 					// **握り潰さない。**押したのに何も起きない、を作らない。
-					failure = String(error);
+					showFailure(error);
 				}
 			);
 			return;
@@ -1392,7 +1392,7 @@
 			await invoke('stream_follow', { path, lines: null });
 			streaming = true;
 		} catch (error: unknown) {
-			failure = i18n.t('err.stream.start', { detail: String(error) });
+			failure = i18n.t('err.stream.start', { detail: describeFailure(error).text });
 		}
 	}
 
@@ -1401,7 +1401,7 @@
 			await invoke('stop_stream');
 			streaming = false;
 		} catch (error: unknown) {
-			failure = i18n.t('err.stream.stop', { detail: String(error) });
+			failure = i18n.t('err.stream.stop', { detail: describeFailure(error).text });
 		}
 	}
 
@@ -1418,7 +1418,7 @@
 	 */
 	function ackRendered(seq: number) {
 		invoke('band_ack', { seq }).catch((error: unknown) => {
-			failure = i18n.t('err.ack', { detail: String(error) });
+			failure = i18n.t('err.ack', { detail: describeFailure(error).text });
 		});
 	}
 
@@ -1639,7 +1639,7 @@
 				.then((outcome) => invoke('agent_act_done', { id, outcome }))
 				.catch((error: unknown) => {
 					// **黙らない。**答えが返らないと、呼んだ席は時間切れまで待ちます。
-					failure = String(error);
+					showFailure(error);
 				});
 		})
 			.then((stop) => stops.push(stop))
@@ -1725,7 +1725,7 @@
 		})
 			.then((stop) => stops.push(stop))
 			.catch((error: unknown) => {
-				failure = i18n.t('err.subscribe.stream', { detail: String(error) });
+				failure = i18n.t('err.subscribe.stream', { detail: describeFailure(error).text });
 			});
 
 		listen<BandLine>('band://line', async (event) => {
@@ -1735,7 +1735,7 @@
 		})
 			.then((stop) => stops.push(stop))
 			.catch((error: unknown) => {
-				failure = i18n.t('err.subscribe', { detail: String(error) });
+				failure = i18n.t('err.subscribe', { detail: describeFailure(error).text });
 			});
 
 		// OS のメニュー（表示 > 文字を大きく）から。**大きさを持っているのは画面側。**
@@ -1745,7 +1745,7 @@
 		})
 			.then((stop) => stops.push(stop))
 			.catch((error: unknown) => {
-				failure = i18n.t('err.subscribe', { detail: String(error) });
+				failure = i18n.t('err.subscribe', { detail: describeFailure(error).text });
 			});
 
 		listen<McpAccess>('mcp://ready', (event) => {
@@ -1771,7 +1771,7 @@
 				if (access) mcp = access;
 			})
 			.catch((error: unknown) => {
-				failure = i18n.t('err.mcp', { detail: String(error) });
+				failure = i18n.t('err.mcp', { detail: describeFailure(error).text });
 			});
 
 		return () => {
