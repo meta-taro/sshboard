@@ -152,6 +152,12 @@ other SFTP client and terminal. **Only the agent's side is fenced.**
 Pick one file on the server side to rename it (in the same directory), change its permissions
 (octal, e.g. `0750`), or delete it — deleting asks once more, because the server has no trash.
 The agent cannot change permissions, even inside its write directories.
+Uploads and downloads queue up below the file list, one at a time per connection, with
+progress. Cancel one or all of them; a cancelled transfer leaves nothing half-written at the
+destination or on your machine. Overwriting a file someone else owns writes it in place, so
+its owner, group and mode stay as they were (that one cannot be cancelled once it starts).
+When something fails, the reason is shown in the language of your screen; the original text
+is kept under "Details".
 
 ### What the agent may call (Phase 1 — reading)
 

@@ -46,6 +46,10 @@
           <li>A shared terminal with a lock and a stop button; files in two panes with a write fence per connection</li>
           <li>Health checks a person writes and either side runs, with the previous value beside the new one</li>
           <li>The agent is woken when the person answers a question on screen (Claude Code channels)</li>
+          <li>The agent may rename or delete one file at a time inside its write fence; writes are re-checked so a path swapped for a link after the check is refused</li>
+          <li>Approving from away with a 6-digit code, with a separate code for each purpose</li>
+          <li>A Passwords tab for your own logins, kept in the OS credential store; the agent can use one without reading it</li>
+          <li>File transfers queue up with progress and can be cancelled; errors on screen are in your language</li>
           <li>Auto-update; macOS for Apple Silicon and Intel; Windows x64 and ARM64; eleven languages</li>
         </ul>
         </div>
@@ -64,7 +68,6 @@
           <li>Linux builds</li>
           <li>Confirming ssh-agent on Windows (named pipe / Pageant)</li>
           <li>Code signing, once its absence actually hurts someone — say so in an issue</li>
-          <li>Deleting and renaming files inside the write fence (asked for; held for the next phase on purpose)</li>
         </ul>
         </div>
 
@@ -97,6 +100,10 @@
           <li>錠と停止ボタン付きの共有端末。接続ごとに書き込みの囲いを持つ 2 ペインのファイル画面</li>
           <li>人が書く点検表を、人も AI も回せる（前回の値を隣に並べる）</li>
           <li>人が画面で答えたら、待っている AI を起こす（Claude Code の channels）</li>
+          <li>エージェントは、書き込みの囲いの中でファイルを 1 つずつ改名・削除できる。確かめたあとでリンクへ差し替えられた宛先には書かない</li>
+          <li>出先から 6 桁で許可する。用途ごとに別の 6 桁</li>
+          <li>自分のログインをしまう「パスワード」のタブ（OS の資格情報ストアに保存）。エージェントは中身を読まずに使える</li>
+          <li>ファイルの転送は、進み具合つきの列に並び、取り消せる。画面のエラーは表示の言語で出る</li>
           <li>自動更新。macOS は Apple シリコンと Intel、Windows は x64 と ARM64。11 言語</li>
         </ul>
         </div>
@@ -115,7 +122,6 @@
           <li>Linux 版</li>
           <li>Windows の ssh-agent（名前付きパイプ・Pageant）の確認</li>
           <li>コード署名 —— 無いことで実際に困った人が出たら。Issue で言ってください</li>
-          <li>書き込みの囲いの中での削除・名前変更（要望あり。次の段に、意図して置いています）</li>
         </ul>
         </div>
 
