@@ -12,7 +12,8 @@
 //!
 //! **仮の名前を使えない宛先は、その場で書きます** —— リンク（辿った先へ書く。リンクを
 //! 普通のファイルに置き換えない）・装置や FIFO・ディレクトリに書けないが在るファイルには
-//! 書ける所。その場で書くと、開いた時点で元の中身が空になるので、**途中でやめると
+//! 書ける所。そして**入れ替えると持ち主やグループが変わってしまうファイル**
+//! （ほかの利用者が持ち主のもの・グループを合わせられないもの）。その場で書くと、開いた時点で元の中身が空になるので、**途中でやめると
 //! 壊れたファイルが残ります。**そのため、この道だけは書き始めたら取り消しを聞かず、
 //! 最後まで書きます。
 //!
@@ -128,10 +129,65 @@ enum PumpError {
 
 /// 宛先の名前に在るもの（**辿らずに**見たもの）から決めた、書き方。
 enum Plan {
-    /// 仮の名前へ書いてから移す。在るファイルの権限は引き継ぐ。
-    Staged { mode: Option<u32> },
+    /// 仮の名前へ書いてから移す。`existing` は、宛先に在る普通のファイル（無ければ `None`）。
+    Staged { existing: Option<Identity> },
     /// その場で書く（リンク・装置など）。
     InPlace,
+}
+
+/// ファイルの持ち主・グループ・権限。サーバーが返さなかった欄は `None`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Identity {
+    uid: Option<u32>,
+    gid: Option<u32>,
+    mode: Option<u32>,
+}
+
+impl Identity {
+    fn of(meta: &FileAttributes) -> Self {
+        Self {
+            uid: meta.uid,
+            gid: meta.gid,
+            mode: meta.permissions,
+        }
+    }
+}
+
+/// 在るファイルを、仮のファイルで入れ替えてよいか。
+#[derive(Debug, PartialEq, Eq)]
+enum Replace {
+    /// 持ち主もグループも同じ。そのまま入れ替えてよい。
+    AsIs,
+    /// 持ち主は同じだが、グループが違う。**仮のファイルのグループを合わせてから**入れ替える。
+    WithGroup { uid: u32, gid: u32 },
+    /// 入れ替えると持ち主が変わる（か、分からない）。**その場で書く。**
+    InPlace,
+}
+
+/// 在るファイルと、いま作った仮のファイルを比べて決める。
+///
+/// 入れ替えは「新しいファイルを作って名前を付け替える」ことなので、持ち主は
+/// 繋いでいる利用者に、グループはその利用者（かディレクトリ）の既定に変わります。
+/// サービスの利用者が持ち主で、グループで書ける設定ファイルを人が上書きすると、
+/// サービスの側から読めなく・書けなくなることがあります。**黙って変えません。**
+///
+/// 繋いでいる利用者が誰かは、SFTP では聞けません。**いま作った仮のファイルの持ち主**が
+/// それです。分からない欄が在れば、変えない側（その場で書く）へ倒します。
+fn replacement_for(existing: Identity, staged: Identity) -> Replace {
+    let (Some(owner), Some(me)) = (existing.uid, staged.uid) else {
+        return Replace::InPlace;
+    };
+    if owner != me {
+        return Replace::InPlace;
+    }
+    match (existing.gid, staged.gid) {
+        (Some(wanted), Some(given)) if wanted == given => Replace::AsIs,
+        (Some(wanted), _) => Replace::WithGroup {
+            uid: me,
+            gid: wanted,
+        },
+        (None, _) => Replace::InPlace,
+    }
 }
 
 /// 上げる 1 件：どこへ・どこから・どれだけ・誰が見張るか。
@@ -171,7 +227,7 @@ impl SshSession {
             watch,
         };
         let moved = match plan_for(&sftp, path).await? {
-            Plan::Staged { mode } => upload_staged(&sftp, upload, mode).await,
+            Plan::Staged { existing } => upload_staged(&sftp, upload, existing).await,
             Plan::InPlace => upload_in_place(&sftp, upload).await,
         }?;
         if moved == Moved::Cancelled {
@@ -237,11 +293,11 @@ async fn plan_for(sftp: &SftpSession, path: &str) -> Result<Plan, SshError> {
         Ok(meta) if meta.is_symlink() => Ok(Plan::InPlace),
         Ok(meta) if meta.is_dir() => Err(SshError::IsDirectory(path.to_owned())),
         Ok(meta) if meta.is_regular() => Ok(Plan::Staged {
-            mode: meta.permissions,
+            existing: Some(Identity::of(&meta)),
         }),
         Ok(_) => Ok(Plan::InPlace),
         Err(error) => match sftp_failure(path, error) {
-            SshError::NoSuchPath(_) => Ok(Plan::Staged { mode: None }),
+            SshError::NoSuchPath(_) => Ok(Plan::Staged { existing: None }),
             // 見られない理由は、書いてみたときの断りのほうが詳しい。
             _ => Ok(Plan::InPlace),
         },
@@ -251,7 +307,7 @@ async fn plan_for(sftp: &SftpSession, path: &str) -> Result<Plan, SshError> {
 async fn upload_staged<R>(
     sftp: &SftpSession,
     upload: Upload<'_, R>,
-    mode: Option<u32>,
+    existing: Option<Identity>,
 ) -> Result<Moved, MoveError>
 where
     R: AsyncRead + Unpin + Send,
@@ -262,13 +318,22 @@ where
     let file = match sftp.open_with_flags(temp.as_str(), flags).await {
         Ok(file) => file,
         // ディレクトリには作れないが、在るファイルには書ける（設定ファイルによくある形）。
-        Err(error) if is_denied(&error) && mode.is_some() => {
+        Err(error) if is_denied(&error) && existing.is_some() => {
             return upload_in_place(sftp, upload).await;
         }
         Err(error) => return Err(write_failure(sftp, path, error).await.into()),
     };
 
-    let filled = fill_and_place(sftp, file, &temp, upload, mode).await;
+    // 在るファイルを入れ替えるなら、**持ち主とグループが変わらないときだけ。**
+    if let Some(existing) = existing {
+        if !dressed_like(&file, existing).await {
+            drop(file);
+            let _ = sftp.remove_file(temp.as_str()).await;
+            return upload_in_place(sftp, upload).await;
+        }
+    }
+
+    let filled = fill_and_place(sftp, file, &temp, upload).await;
     if !matches!(filled, Ok(Moved::All(_))) {
         // 取り消し・失敗。**仮のファイルを残さない。**消せなくても、返すのは元の結果です。
         let _ = sftp.remove_file(temp.as_str()).await;
@@ -276,12 +341,52 @@ where
     filled
 }
 
+/// 仮のファイルを、在るファイルと同じ持ち主・グループ・権限にする。
+///
+/// **できなかったら `false`**（呼ぶ側は、その場で書く道へ回ります）。
+/// サーバーが「変えた」と答えても信じず、変えたあとの属性を読み直して確かめます。
+async fn dressed_like(file: &File, existing: Identity) -> bool {
+    let Ok(staged) = file.metadata().await else {
+        return false;
+    };
+    let regroup = match replacement_for(existing, Identity::of(&staged)) {
+        Replace::InPlace => return false,
+        Replace::AsIs => None,
+        Replace::WithGroup { uid, gid } => Some((uid, gid)),
+    };
+    if let Some((uid, gid)) = regroup {
+        // 持ち主とグループは 1 組で送る決まりなので、持ち主（変えない）も添えます。
+        let mut attrs = FileAttributes::empty();
+        attrs.uid = Some(uid);
+        attrs.gid = Some(gid);
+        if file.set_metadata(attrs).await.is_err() {
+            return false;
+        }
+    }
+    // グループを変えると落ちる権限のビットが在るので、権限はそのあとに付けます。
+    if let Some(mode) = existing.mode {
+        let mut attrs = FileAttributes::empty();
+        attrs.permissions = Some(mode & MODE_BITS);
+        if file.set_metadata(attrs).await.is_err() {
+            return false;
+        }
+    }
+    let Ok(now) = file.metadata().await else {
+        return false;
+    };
+    let same_mode = match (existing.mode, now.permissions) {
+        (Some(wanted), Some(given)) => wanted & MODE_BITS == given & MODE_BITS,
+        (None, _) => true,
+        (Some(_), None) => false,
+    };
+    now.uid == existing.uid && now.gid == existing.gid && same_mode
+}
+
 async fn fill_and_place<R>(
     sftp: &SftpSession,
     mut file: File,
     temp: &str,
     upload: Upload<'_, R>,
-    mode: Option<u32>,
 ) -> Result<Moved, MoveError>
 where
     R: AsyncRead + Unpin + Send,
@@ -292,13 +397,6 @@ where
         total,
         watch,
     } = upload;
-    if let Some(mode) = mode {
-        let mut attrs = FileAttributes::empty();
-        attrs.permissions = Some(mode & MODE_BITS);
-        file.set_metadata(attrs)
-            .await
-            .map_err(|error| SshError::Command(format!("{path}: {error}")))?;
-    }
     let moved = match pump(source, &mut file, Some(total), watch, true).await {
         Ok(Moved::Cancelled) => return Ok(Moved::Cancelled),
         Ok(moved) => moved,
@@ -382,6 +480,57 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
+
+    fn who(uid: Option<u32>, gid: Option<u32>) -> Identity {
+        Identity {
+            uid,
+            gid,
+            mode: Some(0o664),
+        }
+    }
+
+    #[test]
+    fn my_own_file_in_my_own_group_is_swapped_as_it_is() {
+        let verdict = replacement_for(who(Some(1000), Some(1000)), who(Some(1000), Some(1000)));
+
+        assert_eq!(verdict, Replace::AsIs);
+    }
+
+    #[test]
+    fn a_file_owned_by_someone_else_is_never_swapped() {
+        // 入れ替えると、持ち主が繋いでいる利用者に変わる。
+        let verdict = replacement_for(who(Some(48), Some(1002)), who(Some(1000), Some(1000)));
+
+        assert_eq!(verdict, Replace::InPlace);
+        // グループが同じでも、持ち主が違えば同じこと。
+        let same_group = replacement_for(who(Some(48), Some(1000)), who(Some(1000), Some(1000)));
+        assert_eq!(same_group, Replace::InPlace);
+    }
+
+    #[test]
+    fn my_own_file_in_another_group_is_swapped_only_after_matching_the_group() {
+        let verdict = replacement_for(who(Some(1000), Some(1002)), who(Some(1000), Some(1000)));
+
+        assert_eq!(
+            verdict,
+            Replace::WithGroup {
+                uid: 1000,
+                gid: 1002
+            }
+        );
+    }
+
+    #[test]
+    fn an_owner_the_server_did_not_tell_is_treated_as_someone_else() {
+        // 分からないときは、変えない側へ倒す。
+        for (existing, staged) in [
+            (who(None, Some(1000)), who(Some(1000), Some(1000))),
+            (who(Some(1000), Some(1000)), who(None, Some(1000))),
+            (who(Some(1000), None), who(Some(1000), Some(1000))),
+        ] {
+            assert_eq!(replacement_for(existing, staged), Replace::InPlace);
+        }
+    }
 
     fn watch_recording() -> (TransferWatch, CancelFlag, Arc<Mutex<Vec<u64>>>) {
         let seen = Arc::new(Mutex::new(Vec::new()));

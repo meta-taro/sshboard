@@ -71,6 +71,16 @@ RUN mkdir -p /home/probe/app/logs \
     && printf 'Aug 27 10:00:00 app started\nAug 27 10:00:01 listening\n' > /home/probe/app/logs/app.log \
     && chown -R probe:probe /home/probe/app
 
+# 4. ほかの利用者が持ち主で、グループで書けるファイル（サービスの設定によくある形）。
+#    人が画面から上書きしたとき、**持ち主とグループが変わらない**ことを試すため。
+#    `probe` は `shared` グループの一員として書けますが、持ち主ではありません。
+RUN groupadd shared \
+    && usermod -aG shared probe \
+    && usermod -aG shared pw \
+    && install -d -m 775 -o pw -g shared /srv/shared \
+    && printf 'owned by the service user\n' > /srv/shared/service.conf \
+    && chown pw:shared /srv/shared/service.conf && chmod 664 /srv/shared/service.conf
+
 COPY grow.sh /usr/local/bin/grow.sh
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/grow.sh /usr/local/bin/entrypoint.sh

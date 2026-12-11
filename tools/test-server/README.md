@@ -24,6 +24,7 @@ AlmaLinux 9 は RHEL 9 系なので、**同じ踏み方をします。**
 | `/var/log/maillog` が root しか読めない | **実機で踏んだ**（Issue 002）。D20 の `setfacl` をここで試す |
 | `/var/log/japanese-euc.log` が **EUC-JP** | ログが UTF-8 とは限らない。`xterm.js` も `read_file` も UTF-8 前提 |
 | `/home/probe/app/logs/app.log` が**増え続ける** | `tail -f` を流す（Issue 005）。色付きの行も混ぜてある |
+| `/srv/shared/service.conf` の持ち主が別の利用者で、グループで書ける | 人が画面から上書きしても、**持ち主とグループが変わらない**ことを試す |
 | 利用者が読めるアプリのログがある | **実務ではここが読めれば足りる場合がある** |
 
 ## 鍵について

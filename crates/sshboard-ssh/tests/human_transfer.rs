@@ -330,6 +330,168 @@ async fn an_upload_onto_a_link_writes_through_it_as_before() {
     no_leftovers(&session).await;
 }
 
+/// ほかの利用者が持ち主で、グループで書けるファイル（テスト用サーバーが用意している）。
+const SHARED: &str = "/srv/shared/service.conf";
+
+/// 持ち主・グループ・権限。
+async fn identity(session: &SshSession, path: &str) -> (Option<u32>, Option<u32>, Option<String>) {
+    let facts = session.stat(Actor::Human, path).await.expect("見られない");
+    (facts.uid, facts.gid, facts.permissions)
+}
+
+/// 古いテスト用サーバーには、この置き場が無い（`up.sh` で建て直すと出来る）。
+async fn shared_fixture_is_there(session: &SshSession) -> bool {
+    let there = session.stat(Actor::Human, SHARED).await.is_ok();
+    if !there {
+        println!(
+            "{SHARED} が在りません。sh tools/test-server/up.sh で建て直してください（飛ばします）"
+        );
+    }
+    there
+}
+
+#[tokio::test]
+async fn overwriting_a_file_owned_by_someone_else_keeps_its_owner_group_and_mode() {
+    // サービスの利用者が持ち主で、グループで書ける設定ファイル。入れ替えると持ち主が
+    // 繋いでいる利用者に変わり、サービスが読めなく（書けなく）なることがある。
+    if !server_is_up().await {
+        return;
+    }
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let session = session().await;
+    if !shared_fixture_is_there(&session).await {
+        return;
+    }
+    let before = identity(&session, SHARED).await;
+    let me = identity(&session, DIR).await;
+    assert_ne!(
+        before.0, me.0,
+        "置き場の持ち主が、繋いでいる利用者と同じになっている"
+    );
+    let content = format!("rewritten at {}\n", fresh("stamp"));
+    let (watch, _cancel, _seen) = recording();
+
+    let moved = session
+        .upload_from(
+            SHARED,
+            &mut content.as_bytes(),
+            content.len() as u64,
+            &watch,
+        )
+        .await
+        .expect("上げられない");
+
+    assert_eq!(moved, Moved::All(content.len() as u64));
+    let back = session
+        .read_file(Actor::Human, SHARED)
+        .await
+        .expect("読み戻せない");
+    assert_eq!(back, content.as_bytes());
+    assert_eq!(
+        identity(&session, SHARED).await,
+        before,
+        "持ち主・グループ・権限が変わっている"
+    );
+    assert_eq!(before.2.as_deref(), Some("0664"));
+}
+
+#[tokio::test]
+async fn a_file_owned_by_someone_else_is_written_to_the_end_even_if_cancelled() {
+    // その場で書く道。途中でやめると壊れたファイルが残るので、最後まで書く。
+    if !server_is_up().await {
+        return;
+    }
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let session = session().await;
+    if !shared_fixture_is_there(&session).await {
+        return;
+    }
+    let before = identity(&session, SHARED).await;
+    let bytes = payload(BIG);
+    let watch = cancelling_after_first_chunk();
+
+    let moved = session
+        .upload_from(SHARED, &mut bytes.as_slice(), BIG as u64, &watch)
+        .await
+        .expect("上げられない");
+
+    assert_eq!(moved, Moved::All(BIG as u64));
+    let back = session
+        .read_file(Actor::Human, SHARED)
+        .await
+        .expect("読み戻せない");
+    assert!(back == bytes, "途中までしか書けていない");
+    assert_eq!(identity(&session, SHARED).await, before);
+}
+
+#[tokio::test]
+async fn overwriting_my_own_file_keeps_a_group_that_is_not_my_default_one() {
+    // 持ち主は自分だが、グループを共有のものに変えてあるファイル。
+    // 仮の名前から入れ替えても、グループが自分の既定のものへ戻らないこと。
+    if !server_is_up().await {
+        return;
+    }
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let session = session().await;
+    if !shared_fixture_is_there(&session).await {
+        return;
+    }
+    let path = fresh("grouped");
+    session
+        .upload(Actor::Human, &path, b"the old content")
+        .await
+        .expect("元のファイルを置けない");
+    let regrouped = session
+        .exec(
+            Actor::Human,
+            &format!(
+                "chgrp shared {0} && chmod 664 {0}",
+                sshboard_ssh::quote(&path)
+            ),
+        )
+        .await
+        .expect("グループを変えられない");
+    assert!(regrouped.succeeded(), "{}", regrouped.err);
+    let before = identity(&session, &path).await;
+    let mine = identity(&session, DIR).await;
+    assert_ne!(before.1, mine.1, "グループが変わっていない（試験の前提）");
+
+    // 取り消しても、元の中身のまま（仮の名前の道を通っている証拠）。
+    let cancelled = session
+        .upload_from(
+            &path,
+            &mut payload(BIG).as_slice(),
+            BIG as u64,
+            &cancelling_after_first_chunk(),
+        )
+        .await
+        .expect("取り消しは失敗ではない");
+    assert_eq!(cancelled, Moved::Cancelled);
+    let kept = session
+        .read_file(Actor::Human, &path)
+        .await
+        .expect("読めない");
+    assert_eq!(kept, b"the old content");
+
+    let (watch, _cancel, _seen) = recording();
+    session
+        .upload_from(&path, &mut b"new content".as_slice(), 11, &watch)
+        .await
+        .expect("上げられない");
+
+    let back = session
+        .read_file(Actor::Human, &path)
+        .await
+        .expect("読めない");
+    assert_eq!(back, b"new content");
+    assert_eq!(
+        identity(&session, &path).await,
+        before,
+        "持ち主・グループ・権限が変わっている"
+    );
+    no_leftovers(&session).await;
+}
+
 #[tokio::test]
 async fn a_download_arrives_byte_for_byte_and_knows_the_total() {
     if !server_is_up().await {
