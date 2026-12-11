@@ -62,6 +62,21 @@ export const ko: Catalog = {
 	'transfer.up': '올리기',
 	'transfer.down': '내리기',
 
+	// 人の画面の転送の列（並び・進み具合・取り消し）。
+	'queue.label': '전송 대기열',
+	'queue.left': '{count}개 남음',
+	'queue.cancel': '취소',
+	'queue.cancel.one': '{name} 취소',
+	'queue.cancelAll': '모두 취소',
+	'queue.clear': '끝난 항목 지우기',
+	'queue.progress': '{done} / {total}',
+	'queue.state.waiting': '대기 중',
+	'queue.state.running': '전송 중',
+	'queue.state.cancelling': '취소하는 중…',
+	'queue.state.done': '완료',
+	'queue.state.failed': '실패',
+	'queue.state.cancelled': '취소됨',
+
 	// **立ち上げ直したあと、開いていた接続へ繋ぎ直すかを聞く**（UI 案・5 枚目）。
 	// **勝手には繋ぎません** —— 人が見ていない所で SSH が開くのを作らない（禁止事項 3）。
 	'reopen.title': '다시 연결할까요?',
@@ -299,9 +314,7 @@ export const ko: Catalog = {
 	"files.drop": "여기에 끌어다 놓거나 골라 주세요.",
 	"files.remove": "목록에서 빼기",
 	"files.upload": "{count}개 올리기",
-	"files.uploaded": "{count}개 · {size} 올렸습니다.",
 	"files.download": "{count}개 내려받기",
-	"files.downloaded": "{count}개 · {size} 내려받았습니다.",
 	"files.overwrite": "이 컴퓨터에 있는 같은 이름을 덮어씁니다",
 	"files.remote": "서버 쪽 경로",
 	"files.up": "한 단계 위로",
@@ -704,6 +717,21 @@ export const zhCN: Catalog = {
 	'transfer.up': '上传',
 	'transfer.down': '下载',
 
+	// 人の画面の転送の列（並び・進み具合・取り消し）。
+	'queue.label': '传输队列',
+	'queue.left': '剩余 {count} 个',
+	'queue.cancel': '取消',
+	'queue.cancel.one': '取消 {name}',
+	'queue.cancelAll': '全部取消',
+	'queue.clear': '清除已结束的项',
+	'queue.progress': '{done} / {total}',
+	'queue.state.waiting': '等待中',
+	'queue.state.running': '传输中',
+	'queue.state.cancelling': '正在取消…',
+	'queue.state.done': '已完成',
+	'queue.state.failed': '失败',
+	'queue.state.cancelled': '已取消',
+
 	// **立ち上げ直したあと、開いていた接続へ繋ぎ直すかを聞く**（UI 案・5 枚目）。
 	// **勝手には繋ぎません** —— 人が見ていない所で SSH が開くのを作らない（禁止事項 3）。
 	'reopen.title': '要重新连接吗？',
@@ -941,9 +969,7 @@ export const zhCN: Catalog = {
 	"files.drop": "拖到这里，或选择文件。",
 	"files.remove": "从列表移除",
 	"files.upload": "上传 {count} 个",
-	"files.uploaded": "已上传 {count} 个，共 {size}。",
 	"files.download": "下载 {count} 个",
-	"files.downloaded": "已下载 {count} 个，共 {size}。",
 	"files.overwrite": "覆盖本机上同名的文件",
 	"files.remote": "服务器上的路径",
 	"files.up": "上一级",
@@ -1346,6 +1372,21 @@ export const zhTW: Catalog = {
 	'transfer.up': '上傳',
 	'transfer.down': '下載',
 
+	// 人の画面の転送の列（並び・進み具合・取り消し）。
+	'queue.label': '傳輸佇列',
+	'queue.left': '剩餘 {count} 個',
+	'queue.cancel': '取消',
+	'queue.cancel.one': '取消 {name}',
+	'queue.cancelAll': '全部取消',
+	'queue.clear': '清除已結束的項目',
+	'queue.progress': '{done} / {total}',
+	'queue.state.waiting': '等待中',
+	'queue.state.running': '傳輸中',
+	'queue.state.cancelling': '正在取消…',
+	'queue.state.done': '已完成',
+	'queue.state.failed': '失敗',
+	'queue.state.cancelled': '已取消',
+
 	// **立ち上げ直したあと、開いていた接続へ繋ぎ直すかを聞く**（UI 案・5 枚目）。
 	// **勝手には繋ぎません** —— 人が見ていない所で SSH が開くのを作らない（禁止事項 3）。
 	'reopen.title': '要重新連線嗎？',
@@ -1583,9 +1624,7 @@ export const zhTW: Catalog = {
 	"files.drop": "拖到這裡，或選擇檔案。",
 	"files.remove": "從清單移除",
 	"files.upload": "上傳 {count} 個",
-	"files.uploaded": "已上傳 {count} 個，共 {size}。",
 	"files.download": "下載 {count} 個",
-	"files.downloaded": "已下載 {count} 個，共 {size}。",
 	"files.overwrite": "覆蓋本機上同名的檔案",
 	"files.remote": "伺服器上的路徑",
 	"files.up": "上一層",

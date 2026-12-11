@@ -62,6 +62,21 @@ export const ptBR: Catalog = {
 	'transfer.up': 'Enviar',
 	'transfer.down': 'Baixar',
 
+	// 人の画面の転送の列（並び・進み具合・取り消し）。
+	'queue.label': 'Fila de transferências',
+	'queue.left': 'Faltam {count}',
+	'queue.cancel': 'Cancelar',
+	'queue.cancel.one': 'Cancelar {name}',
+	'queue.cancelAll': 'Cancelar tudo',
+	'queue.clear': 'Limpar concluídos',
+	'queue.progress': '{done} de {total}',
+	'queue.state.waiting': 'Aguardando',
+	'queue.state.running': 'Transferindo',
+	'queue.state.cancelling': 'Cancelando…',
+	'queue.state.done': 'Concluído',
+	'queue.state.failed': 'Falhou',
+	'queue.state.cancelled': 'Cancelado',
+
 	// **立ち上げ直したあと、開いていた接続へ繋ぎ直すかを聞く**（UI 案・5 枚目）。
 	// **勝手には繋ぎません** —— 人が見ていない所で SSH が開くのを作らない（禁止事項 3）。
 	'reopen.title': 'Reconectar?',
@@ -299,9 +314,7 @@ export const ptBR: Catalog = {
 	"files.drop": "Solte arquivos aqui, ou escolha-os.",
 	"files.remove": "Tirar da lista",
 	"files.upload": "Enviar {count}",
-	"files.uploaded": "Enviados {count} arquivo(s), {size}.",
 	"files.download": "Baixar {count}",
-	"files.downloaded": "Baixados {count} arquivo(s), {size}.",
 	"files.overwrite": "Substituir os arquivos que já estão nesta máquina",
 	"files.remote": "Caminho no servidor",
 	"files.up": "Um nível acima",
@@ -704,6 +717,21 @@ export const ru: Catalog = {
 	'transfer.up': 'Загрузка на сервер',
 	'transfer.down': 'Загрузка с сервера',
 
+	// 人の画面の転送の列（並び・進み具合・取り消し）。
+	'queue.label': 'Очередь передачи',
+	'queue.left': 'Осталось: {count}',
+	'queue.cancel': 'Отменить',
+	'queue.cancel.one': 'Отменить {name}',
+	'queue.cancelAll': 'Отменить все',
+	'queue.clear': 'Убрать завершённые',
+	'queue.progress': '{done} из {total}',
+	'queue.state.waiting': 'Ожидает',
+	'queue.state.running': 'Передаётся',
+	'queue.state.cancelling': 'Отменяется…',
+	'queue.state.done': 'Готово',
+	'queue.state.failed': 'Ошибка',
+	'queue.state.cancelled': 'Отменено',
+
 	// **立ち上げ直したあと、開いていた接続へ繋ぎ直すかを聞く**（UI 案・5 枚目）。
 	// **勝手には繋ぎません** —— 人が見ていない所で SSH が開くのを作らない（禁止事項 3）。
 	'reopen.title': 'Переподключиться?',
@@ -941,9 +969,7 @@ export const ru: Catalog = {
 	"files.drop": "Перетащите файлы сюда или выберите их.",
 	"files.remove": "Убрать из списка",
 	"files.upload": "Загрузить {count}",
-	"files.uploaded": "Загружено {count} файл(ов), {size}.",
 	"files.download": "Скачать {count}",
-	"files.downloaded": "Скачано {count} файл(ов), {size}.",
 	"files.overwrite": "Перезаписать файлы, которые уже есть на этом компьютере",
 	"files.remote": "Путь на сервере",
 	"files.up": "На уровень выше",
@@ -1346,6 +1372,21 @@ export const it: Catalog = {
 	'transfer.up': 'Invio',
 	'transfer.down': 'Scaricamento',
 
+	// 人の画面の転送の列（並び・進み具合・取り消し）。
+	'queue.label': 'Coda di trasferimento',
+	'queue.left': '{count} rimanenti',
+	'queue.cancel': 'Annulla',
+	'queue.cancel.one': 'Annulla {name}',
+	'queue.cancelAll': 'Annulla tutto',
+	'queue.clear': 'Rimuovi i completati',
+	'queue.progress': '{done} di {total}',
+	'queue.state.waiting': 'In attesa',
+	'queue.state.running': 'Trasferimento in corso',
+	'queue.state.cancelling': 'Annullamento…',
+	'queue.state.done': 'Completato',
+	'queue.state.failed': 'Non riuscito',
+	'queue.state.cancelled': 'Annullato',
+
 	// **立ち上げ直したあと、開いていた接続へ繋ぎ直すかを聞く**（UI 案・5 枚目）。
 	// **勝手には繋ぎません** —— 人が見ていない所で SSH が開くのを作らない（禁止事項 3）。
 	'reopen.title': 'Riconnettere?',
@@ -1583,9 +1624,7 @@ export const it: Catalog = {
 	"files.drop": "Trascina i file qui, oppure scegli.",
 	"files.remove": "Togli dall'elenco",
 	"files.upload": "Carica {count}",
-	"files.uploaded": "Caricati {count} file, {size}.",
 	"files.download": "Scarica {count}",
-	"files.downloaded": "Scaricati {count} file, {size}.",
 	"files.overwrite": "Sovrascrivi i file già presenti su questo computer",
 	"files.remote": "Percorso sul server",
 	"files.up": "Un livello sopra",

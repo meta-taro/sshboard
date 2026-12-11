@@ -26,6 +26,8 @@ mod stdio_listen;
 mod stdio_proxy;
 mod stdio_stand_in;
 mod stream_host;
+mod transfer_cmd;
+mod transfer_queue;
 mod vault_cmd;
 mod version;
 
@@ -154,8 +156,12 @@ pub fn run() {
             session_cmd::remote_file_remove,
             session_cmd::remote_file_mode,
             session_cmd::remote_file_chmod,
-            session_cmd::remote_upload,
-            session_cmd::remote_download,
+            transfer_cmd::remote_upload,
+            transfer_cmd::remote_download,
+            transfer_cmd::transfer_queue_list,
+            transfer_cmd::transfer_cancel,
+            transfer_cmd::transfer_cancel_all,
+            transfer_cmd::transfer_clear_finished,
             session_cmd::local_list_dir,
             session_cmd::console_open,
             session_cmd::console_type,
@@ -274,6 +280,8 @@ pub fn run() {
                 sshboard_diag::Diagnostics::new(),
             ));
             app.manage(Arc::clone(&engine));
+            // 人の画面の転送の列。接続ごとに 1 件ずつ動かします。
+            app.manage(transfer_cmd::TransferQueue::new(Arc::clone(&engine)));
             // **出先の許可の種**（2026-12-04）。登録してあれば、起動したときから使えます。
             // 用途ごとに別の種です（走らせる許可・新しい操作の登録）。
             app.manage(remote_cmd::PendingRemoteKey::default());

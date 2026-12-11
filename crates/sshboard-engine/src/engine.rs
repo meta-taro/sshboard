@@ -42,6 +42,7 @@ pub use saved_login::{
 mod asking;
 /// 端末を番号で指す口（握りを取り返す・窓の大きさ）。
 mod by_id;
+mod human_transfer;
 mod remote;
 mod saved_login;
 mod saved_login_guard;

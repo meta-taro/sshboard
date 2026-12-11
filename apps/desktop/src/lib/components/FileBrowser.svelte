@@ -15,6 +15,8 @@
 	import Toast from './Toast.svelte';
 	import FailureNote from './FailureNote.svelte';
 	import RemoteFileActions from './RemoteFileActions.svelte';
+	import TransferQueue from './TransferQueue.svelte';
+	import { isLastOfBatch, type QueueItem } from '$lib/transfer-queue';
 	import type { Connection } from '$lib/connections';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import { isComposingKey } from '$lib/ime';
@@ -400,37 +402,30 @@
 	}
 
 	/**
-	 * 選んだものを手元へ落とす。**いま左に見えているディレクトリへ入ります。**
+	 * 選んだものを、落とす列に並べる。**いま左に見えているディレクトリへ入ります。**
 	 *
-	 * 同じ名前が手元にあるときは、上書きを選んでいない限り Rust 側が断ります。
+	 * 並べたらすぐ返ります（進み具合と取り消しは、下の列に出ます）。
+	 * 同じ名前が手元にあるときは、上書きを選んでいない限り、並べる前に Rust 側が断ります。
 	 */
 	async function download() {
 		const connection = listedOn;
 		if (pickedRemote.length === 0 || !connected || connection === null) return;
 		failure = null;
 		notice = null;
-		loading = true;
 		try {
-			const done = await invoke<Array<{ name: string; bytes: number }>>('remote_download', {
+			await invoke('remote_download', {
 				connection,
 				names: pickedRemote,
 				remoteDir: remotePath,
 				localDir: localPath,
 				overwrite
 			});
-			const total = done.reduce((sum, one) => sum + one.bytes, 0);
-			notice = i18n.t('files.downloaded', {
-				count: String(done.length),
-				size: humanSize(total)
-			});
 			pickedRemote = [];
-			await loadLocal(localPath);
 		} catch (error: unknown) {
 			fail(error);
 		} finally {
 			// **上書きの許しは 1 回きり。**押しっぱなしにさせない（§13）。
 			overwrite = false;
-			loading = false;
 		}
 	}
 
@@ -466,30 +461,38 @@
 		staged = staged.filter((held) => held !== path);
 	}
 
+	/** 上げ待ちを、上げる列に並べる。**並べたらすぐ返ります。** */
 	async function upload() {
 		const connection = listedOn;
 		if (staged.length === 0 || !connected || connection === null) return;
 		failure = null;
 		notice = null;
-		loading = true;
 		try {
-			const done = await invoke<Array<{ name: string; bytes: number }>>('remote_upload', {
+			await invoke('remote_upload', {
 				connection,
 				localPaths: staged,
 				remoteDir: remotePath
 			});
-			const total = done.reduce((sum, one) => sum + one.bytes, 0);
-			notice = i18n.t('files.uploaded', {
-				count: String(done.length),
-				size: humanSize(total)
-			});
 			staged = [];
-			await refresh();
 		} catch (error: unknown) {
 			fail(error);
-		} finally {
-			loading = false;
 		}
+	}
+
+	/**
+	 * 列の 1 件が終わったとき。**動いたものが見えるように、一覧を読み直します。**
+	 *
+	 * 上げた分は、いま出ている一覧の場所へ入ったものだけ。その場所へ上げる分が
+	 * **全部終わってから 1 回**読み直します（1 件ごとだと、選びかけのものがそのたびに外れる）。
+	 */
+	function onTransferSettled(item: QueueItem, all: readonly QueueItem[]) {
+		if (item.state !== 'done') return;
+		if (item.direction === 'down') {
+			void loadLocal(localPath);
+			return;
+		}
+		const shownHere = item.connection === listedOn && item.remoteDir === remotePath;
+		if (shownHere && isLastOfBatch(item, all)) void refresh();
 	}
 
 	/** 名前を変えた・消したあと。**選びを外す**（同じ名前を次の操作へ持ち越さない）。 */
@@ -1081,6 +1084,9 @@
 			</div>
 		</div>
 	</div>
+
+	<!-- **転送の列。**上げる・落とすを押したものがここに並びます（何も無ければ場所を取りません）。 -->
+	<TransferQueue onsettled={onTransferSettled} />
 </section>
 
 {#if notice}

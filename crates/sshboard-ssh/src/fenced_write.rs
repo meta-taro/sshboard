@@ -28,7 +28,7 @@ use crate::session::{
 use crate::write_scope::{Refusal, WriteScope};
 
 /// 権限のうち、写すのはここまで（種別のビットは写さない）。
-const MODE_BITS: u32 = 0o7777;
+pub(crate) const MODE_BITS: u32 = 0o7777;
 
 /// 宛先の名前に、いま何が在るか。
 enum Existing {
@@ -150,7 +150,7 @@ async fn existing_at(sftp: &SftpSession, path: &str) -> Result<Existing, SshErro
 ///
 /// 素の改名は、OpenSSH では在る名前を潰さずに失敗します。在るのが普通のファイルなら
 /// 入れ替えへ回り、リンクなら断ります（確かめたあとに差し込まれたもの）。
-async fn place(sftp: &SftpSession, temp: &str, path: &str) -> Result<(), SshError> {
+pub(crate) async fn place(sftp: &SftpSession, temp: &str, path: &str) -> Result<(), SshError> {
     let Err(refused) = sftp.rename(temp, path).await else {
         return Ok(());
     };
@@ -219,7 +219,7 @@ async fn write_in_place(
     Ok(bytes.len() as u64)
 }
 
-fn is_denied(error: &russh_sftp::client::error::Error) -> bool {
+pub(crate) fn is_denied(error: &russh_sftp::client::error::Error) -> bool {
     matches!(
         error,
         russh_sftp::client::error::Error::Status(status)
@@ -231,7 +231,7 @@ fn is_denied(error: &russh_sftp::client::error::Error) -> bool {
 ///
 /// **守りは「無いときだけ作る」のほうです。**名前が当てられても、在る名前は開きません。
 /// 散らすのは、ぶつからないためです。
-fn sibling_name(path: &str, tag: &str) -> String {
+pub(crate) fn sibling_name(path: &str, tag: &str) -> String {
     use std::hash::{BuildHasher, Hasher};
 
     static SERIAL: AtomicU64 = AtomicU64::new(0);

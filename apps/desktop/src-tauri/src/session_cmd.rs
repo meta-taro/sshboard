@@ -9,9 +9,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use sshboard_band::Actor;
 use sshboard_diag::Event;
-use sshboard_engine::{
-    Engine, OnConflict, Opened, OperationAsk as EngineOperationAsk, OperationProposal,
-};
+use sshboard_engine::{Engine, Opened, OperationAsk as EngineOperationAsk, OperationProposal};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::screen_failure::ScreenFailure;
@@ -350,136 +348,12 @@ pub async fn remote_file_chmod(
         .map_err(ScreenFailure::from)
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Uploaded {
-    pub name: String,
-    pub remote: String,
-    pub bytes: u64,
-}
-
-/// 手元のファイルを上げる。**1 件ずつ帯に出ます。**
-#[tauri::command]
-pub async fn remote_upload(
-    connection: String,
-    local_paths: Vec<String>,
-    remote_dir: String,
-    engine: State<'_, Arc<Engine>>,
-) -> Result<Vec<Uploaded>, ScreenFailure> {
-    let mut done = Vec::with_capacity(local_paths.len());
-    for local in local_paths {
-        let path = PathBuf::from(&local);
-        let name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .ok_or_else(|| ScreenFailure::no_file_name(&local))?;
-        let remote = join_remote(&remote_dir, &name);
-
-        // **1 件失敗したら、そこで止める。**残りを黙って続けると、
-        // どこまで上がったのかが分からなくなる。
-        let bytes = engine
-            .on(
-                &connection,
-                engine.upload_file(Actor::Human, &path, &remote),
-            )
-            .await
-            .map_err(|error| {
-                ScreenFailure::from(error)
-                    .reading_local(path.to_string_lossy())
-                    .for_item(&name)
-            })?;
-        done.push(Uploaded {
-            name,
-            remote,
-            bytes,
-        });
-    }
-    Ok(done)
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Downloaded {
-    pub name: String,
-    pub local: String,
-    pub bytes: u64,
-}
-
-/// サーバーのファイルを手元へ落とす。**1 件ずつ帯に出ます。**
-///
-/// `overwrite` が真になるのは、**人が画面で「上書きする」を選んだとき**だけです。
-/// 既定では、同じ名前が手元にあれば断ります（product-baseline §13）。
-#[tauri::command]
-pub async fn remote_download(
-    connection: String,
-    names: Vec<String>,
-    remote_dir: String,
-    local_dir: String,
-    overwrite: bool,
-    engine: State<'_, Arc<Engine>>,
-) -> Result<Vec<Downloaded>, ScreenFailure> {
-    let local_dir = PathBuf::from(&local_dir);
-    if !local_dir.is_dir() {
-        return Err(ScreenFailure::local_dir_missing(
-            local_dir.to_string_lossy(),
-        ));
-    }
-    let on_conflict = if overwrite {
-        OnConflict::Overwrite
-    } else {
-        OnConflict::Refuse
-    };
-
-    let mut done = Vec::with_capacity(names.len());
-    for requested in &names {
-        let name = safe_local_name(requested)?;
-        let local = local_dir.join(name);
-
-        // **名前の検査だけに頼らない。**Windows の `C:x`（ドライブ相対）のように、
-        // 区切り文字が無いのに階層が変わる書き方がある。
-        // 実際に繋いだ結果が、人が選んだディレクトリの直下かどうかで見る。
-        if local.parent() != Some(local_dir.as_path()) {
-            return Err(ScreenFailure::unsafe_name(name));
-        }
-        // **同じ名前が手元に在れば、サーバーへ行く前に断る。**エンジンも同じ所で断りますが、
-        // あちらの理由は文で届くので、画面が自分の言語で言えるように先に見ます。
-        if !overwrite && local.exists() {
-            return Err(ScreenFailure::local_exists(name));
-        }
-
-        // **1 件失敗したら、そこで止める**（上げる側と同じ）。
-        // 残りを黙って続けると、どこまで落ちたのかが分からなくなる。
-        let bytes = engine
-            .on(
-                &connection,
-                engine.download_file(
-                    Actor::Human,
-                    &join_remote(&remote_dir, name),
-                    &local,
-                    on_conflict,
-                ),
-            )
-            .await
-            .map_err(|error| {
-                ScreenFailure::from(error)
-                    .writing_local(local.to_string_lossy())
-                    .for_item(name)
-            })?;
-        done.push(Downloaded {
-            name: name.to_owned(),
-            local: local.to_string_lossy().into_owned(),
-            bytes,
-        });
-    }
-    Ok(done)
-}
-
 /// サーバーから来た名前を、**落とし先の 1 階層分の名前として**受け取る。
 ///
 /// **一覧を返すのはサーバー**です。`../` を含む名前を返されたまま繋ぐと、
 /// **繋いだ相手が手元の好きな場所へ書ける**ことになります。
 /// ここは「1 語であること」だけを通します（許可リストの考え方・D3 と同じ）。
-fn safe_local_name(name: &str) -> Result<&str, ScreenFailure> {
+pub(crate) fn safe_local_name(name: &str) -> Result<&str, ScreenFailure> {
     let ok = !name.trim().is_empty()
         && name != "."
         && name != ".."
@@ -669,7 +543,7 @@ pub fn attention_set(app: AppHandle, how: String) -> Result<(), ScreenFailure> {
 }
 
 /// リモートのディレクトリとファイル名を繋ぐ。**`//` を作らない。**
-fn join_remote(dir: &str, name: &str) -> String {
+pub(crate) fn join_remote(dir: &str, name: &str) -> String {
     let dir = dir.trim_end_matches('/');
     format!("{dir}/{name}")
 }

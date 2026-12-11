@@ -64,6 +64,21 @@ const en = {
 	'transfer.up': 'Upload',
 	'transfer.down': 'Download',
 
+	// 人の画面の転送の列（並び・進み具合・取り消し）。
+	'queue.label': 'Transfer queue',
+	'queue.left': '{count} to go',
+	'queue.cancel': 'Cancel',
+	'queue.cancel.one': 'Cancel {name}',
+	'queue.cancelAll': 'Cancel all',
+	'queue.clear': 'Clear finished',
+	'queue.progress': '{done} of {total}',
+	'queue.state.waiting': 'Waiting',
+	'queue.state.running': 'Transferring',
+	'queue.state.cancelling': 'Cancelling…',
+	'queue.state.done': 'Done',
+	'queue.state.failed': 'Failed',
+	'queue.state.cancelled': 'Cancelled',
+
 	// **立ち上げ直したあと、開いていた接続へ繋ぎ直すかを聞く**（UI 案・5 枚目）。
 	// **勝手には繋ぎません** —— 人が見ていない所で SSH が開くのを作らない（禁止事項 3）。
 	'reopen.title': 'Reconnect?',
@@ -335,9 +350,7 @@ const en = {
 	"files.drop": "Drop files here, or choose them.",
 	"files.remove": "Remove from the list",
 	"files.upload": "Upload {count}",
-	"files.uploaded": "Uploaded {count} file(s), {size}.",
 	"files.download": "Download {count}",
-	"files.downloaded": "Downloaded {count} file(s), {size}.",
 	"files.overwrite": "Overwrite files already on this machine",
 	"files.remote": "Path on the server",
 	"files.up": "Up one level",
@@ -747,6 +760,21 @@ const ja: Catalog = {
 	'transfer.up': '上げる',
 	'transfer.down': '落とす',
 
+	// 人の画面の転送の列（並び・進み具合・取り消し）。
+	'queue.label': '転送の列',
+	'queue.left': '残り {count} 件',
+	'queue.cancel': '取り消す',
+	'queue.cancel.one': '{name} を取り消す',
+	'queue.cancelAll': '全部取り消す',
+	'queue.clear': '終わった行を片付ける',
+	'queue.progress': '{done} / {total}',
+	'queue.state.waiting': '待ち',
+	'queue.state.running': '転送中',
+	'queue.state.cancelling': '取り消しています…',
+	'queue.state.done': '済み',
+	'queue.state.failed': '失敗',
+	'queue.state.cancelled': '取り消し',
+
 	// **立ち上げ直したあと、開いていた接続へ繋ぎ直すかを聞く**（UI 案・5 枚目）。
 	// **勝手には繋ぎません** —— 人が見ていない所で SSH が開くのを作らない（禁止事項 3）。
 	'reopen.title': '繋ぎ直しますか？',
@@ -1018,9 +1046,7 @@ const ja: Catalog = {
 	"files.drop": "ここへ放り込むか、選んでください。",
 	"files.remove": "一覧から外す",
 	"files.upload": "{count} 件を上げる",
-	"files.uploaded": "{count} 件・{size} を上げました。",
 	"files.download": "{count} 件を落とす",
-	"files.downloaded": "{count} 件・{size} を落としました。",
 	"files.overwrite": "手元にある同じ名前を上書きする",
 	"files.remote": "サーバー側のパス",
 	"files.up": "1 つ上へ",

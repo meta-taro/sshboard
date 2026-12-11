@@ -674,7 +674,7 @@ impl SshSession {
     }
 
     /// 帯へ載せ、画面が受け取るまで待つ（D16）。
-    async fn show(&self, actor: Actor, text: &str) -> Result<(), SshError> {
+    pub(crate) async fn show(&self, actor: Actor, text: &str) -> Result<(), SshError> {
         let delivery = self.band.record(actor, text);
         match delivery.wait_acked(Duration::from_secs(2)).await {
             sshboard_band::DeliveryOutcome::Delivered => Ok(()),
@@ -1052,7 +1052,7 @@ pub struct FileFacts {
 
 impl SshSession {
     /// 同じセッションの上に `sftp` を開く。**2 本目の接続を張りません。**
-    async fn sftp(&self) -> Result<russh_sftp::client::SftpSession, SshError> {
+    pub(crate) async fn sftp(&self) -> Result<russh_sftp::client::SftpSession, SshError> {
         let channel = self
             .handle
             .channel_open_session()
