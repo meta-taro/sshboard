@@ -173,7 +173,7 @@ impl std::error::Error for SshError {}
 /// SFTP の断りを、**「無い」「読めない」「それ以外」に分ける**（2026-11-13）。
 ///
 /// 文字で見分けず、サーバーが返した番号で見分けます（文言はサーバーごとに違う）。
-fn sftp_failure(path: &str, error: russh_sftp::client::error::Error) -> SshError {
+pub(crate) fn sftp_failure(path: &str, error: russh_sftp::client::error::Error) -> SshError {
     use russh_sftp::protocol::StatusCode;
     match &error {
         russh_sftp::client::error::Error::Status(status) => match status.status_code {
@@ -189,7 +189,7 @@ fn sftp_failure(path: &str, error: russh_sftp::client::error::Error) -> SshError
 ///
 /// - `refuse_link`: 宛先そのものがリンクなら断る（先が無いリンクも。辿ると外に物ができる）
 /// - 許可ディレクトリも解いてから比べる（人が指した場所がリンクのことがある）
-async fn real_verdict(
+pub(crate) async fn real_verdict(
     sftp: &russh_sftp::client::SftpSession,
     scope: &WriteScope,
     path: &str,
@@ -270,7 +270,7 @@ async fn refuse_directory(
 /// 書けなかった理由を、**OS の拒否かそれ以外か**で分ける（2026-11-16）。
 ///
 /// OS の拒否なら、親の持ち主と権限を読みに行って添えます（読めなくても断り方は変えない）。
-async fn write_failure(
+pub(crate) async fn write_failure(
     sftp: &russh_sftp::client::SftpSession,
     path: &str,
     error: russh_sftp::client::error::Error,
@@ -302,6 +302,24 @@ async fn write_failure(
         parent_facts,
     }
 }
+
+/// AI の書き込みの区切り（**テスト用の継ぎ目**が受け取る）。
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WriteStep {
+    /// 囲いとリンクを確かめ終えた。**まだサーバーの物には触っていない。**
+    Checked,
+    /// 仮の名前へ書き終え、もう一度確かめた。**このあと本来の名前へ移す。**
+    Staged,
+}
+
+/// [`SshSession::on_write_step`] に置くもの。
+#[doc(hidden)]
+pub type WriteStepHook = Arc<
+    dyn Fn(WriteStep) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>
+        + Send
+        + Sync,
+>;
 
 /// 認証のやり方。**パスワード認証を用意しません**（履歴と記憶に残る経路を作らない）。
 pub enum Auth {
@@ -374,6 +392,8 @@ pub struct SshSession {
     /// `connections.toml` で足した・外した場所が、繋ぎ直さずに効くように。
     /// 写しのままにすると、**外したはずの場所に AI が書けたまま**になります。
     write_scope: RwLock<WriteScope>,
+    /// AI の書き込みの区切りで呼ぶもの（**テスト用の継ぎ目**。普段は空）。
+    write_step_hook: Mutex<Option<WriteStepHook>>,
 }
 
 impl SshSession {
@@ -511,6 +531,7 @@ impl SshSession {
             band,
             host_key,
             write_scope: RwLock::new(target.write_scope.clone()),
+            write_step_hook: Mutex::new(None),
         })
     }
 
@@ -1178,6 +1199,31 @@ impl SshSession {
         real_verdict(sftp, &self.write_scope(), path, !as_dir, as_dir).await
     }
 
+    /// AI の書き込みの区切りで、継ぎ目に置かれたものを呼ぶ。**人の書き込みでは呼びません。**
+    pub(crate) async fn reached(&self, actor: Actor, step: WriteStep) {
+        if actor == Actor::Human {
+            return;
+        }
+        let hook = self
+            .write_step_hook
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some(hook) = hook {
+            hook(step).await;
+        }
+    }
+
+    /// **テスト用の継ぎ目。**確かめてから書くまでのあいだに、サーバーの上で物が
+    /// 入れ替わる場面を再現するために在ります。製品の中からは呼びません。
+    #[doc(hidden)]
+    pub fn on_write_step(&self, hook: WriteStepHook) {
+        *self
+            .write_step_hook
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(hook);
+    }
+
     /// AI が操作へ渡すパス（`{file}`）を、**リンクを解いたあとの場所で**見る。
     ///
     /// 綴りが書き込み先の下でも、リンクなら、走るのは囲いの外に在る別の物です。
@@ -1196,6 +1242,8 @@ impl SshSession {
 
         let sftp = self.sftp().await?;
         self.allow_real_write(&sftp, actor, path, true).await?;
+        self.reached(actor, WriteStep::Checked).await;
+        let mut made: Vec<String> = Vec::new();
         for dir in ancestors(path) {
             if self.allow_write(actor, &dir, true).is_err() {
                 // 囲いの外の階層。**作らないが、断りもしない**（既に在るはずのもの）。
@@ -1212,8 +1260,22 @@ impl SshSession {
                     if let Err(error) = sftp.create_dir(&dir).await {
                         return Err(write_failure(&sftp, &dir, error).await);
                     }
+                    made.push(dir);
                 }
             }
+        }
+        if made.is_empty() {
+            return Ok(());
+        }
+        // 確かめてから作るまでのあいだに、途中の階層がリンクへ差し替わることがある。
+        // **作った物がどこにできたかを見直し、外なら、いま作った分だけ片付けて断ります**
+        // （空のディレクトリなので、消して失うものは無い）。
+        if let Err(refusal) = self.allow_real_write(&sftp, actor, path, true).await {
+            for dir in made.iter().rev() {
+                // 片付けられなくても、返すのは元の断り（空のディレクトリが残るだけ）。
+                let _ = sftp.remove_dir(dir.as_str()).await;
+            }
+            return Err(refusal);
         }
         Ok(())
     }
@@ -1231,6 +1293,11 @@ impl SshSession {
 
         let sftp = self.sftp().await?;
         self.allow_real_write(&sftp, actor, path, false).await?;
+        self.reached(actor, WriteStep::Checked).await;
+        if actor != Actor::Human {
+            // AI は、宛先の名前を開かずに置く（確かめたあとに差し込まれたリンクを辿らない）。
+            return self.upload_fenced(&sftp, path, bytes).await;
+        }
         let mut file = match sftp.create(path).await {
             Ok(file) => file,
             Err(error) => return Err(write_failure(&sftp, path, error).await),
@@ -1256,6 +1323,7 @@ impl SshSession {
         let sftp = self.sftp().await?;
         self.allow_real_write(&sftp, actor, from, false).await?;
         self.allow_real_write(&sftp, actor, to, false).await?;
+        self.reached(actor, WriteStep::Checked).await;
         refuse_directory(&sftp, from).await?;
         if sftp.symlink_metadata(to).await.is_ok() {
             return Err(SshError::AlreadyExists(to.to_owned()));
@@ -1275,6 +1343,7 @@ impl SshSession {
 
         let sftp = self.sftp().await?;
         self.allow_real_write(&sftp, actor, path, false).await?;
+        self.reached(actor, WriteStep::Checked).await;
         refuse_directory(&sftp, path).await?;
         match sftp.remove_file(path).await {
             Ok(()) => Ok(()),
@@ -1437,7 +1506,7 @@ fn shell_quote(value: &str) -> String {
 
 /// `/a/b/c` を `["/", "/a", "/a/b", "/a/b/c"]` へ。**浅い順。**
 /// 1 つ上の階層。**`/` の親は `/`。**
-fn parent_of(path: &str) -> String {
+pub(crate) fn parent_of(path: &str) -> String {
     let trimmed = path.trim_end_matches('/');
     match trimmed.rfind('/') {
         Some(0) | None => "/".to_string(),

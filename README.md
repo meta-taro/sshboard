@@ -688,7 +688,9 @@ guaranteed here is that the update came from us.
 - **The agent may write only under directories a person listed for that connection.**
   **The list is empty by default — not one byte.** The check is made on where a path
   really lands: the agent cannot write, rename or delete through a symbolic link that
-  leads out of those directories, and it cannot write onto a symbolic link at all
+  leads out of those directories, and it cannot write onto a symbolic link at all.
+  What is done about a name being swapped on the server right after that check, and the
+  narrow windows that remain, are listed in [`docs/decisions.md`](docs/decisions.md)
 - **The agent cannot upload your local secrets.** `upload_file` refuses anything under
   `~/.ssh` or sshboard's own settings directory, and any file that reads like a private key.
   You can still upload those yourself from the file browser
