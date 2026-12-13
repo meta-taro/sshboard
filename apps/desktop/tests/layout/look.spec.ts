@@ -39,3 +39,34 @@ for (const locale of ['ja', 'en'] as const) {
 		}
 	}
 }
+
+/**
+ * **字の高さが低い書体でも、釦が押せる大きさを保つこと。**
+ *
+ * 高さを書かずに「字の高さ＋余白」で決まる釦は、書体が変わると高さも変わります。
+ * Linux の標準の書体（DejaVu Sans）は行が 1px 低く、ファイルの面の
+ * 「別の接続を開く」が 23px になりました（押せる大きさは 24px から）。
+ *
+ * どの OS の試験でも拾えるように、**行の高さを詰めて**そういう書体を真似ます。
+ */
+const SHORT_LINE_CSS = ':root { line-height: 1.1; }';
+
+for (const locale of ['ja', 'en'] as const) {
+	for (const scene of SCENES) {
+		test(`${locale} · ${scene} · keeps every button big enough with a shorter line`, async ({
+			page
+		}) => {
+			await stage(page, scene, { locale, theme: 'light', width: 1100, height: 700 });
+			await page.addStyleTag({ content: SHORT_LINE_CSS });
+			const small: string[] = [];
+			for (const [n, view] of VIEWS[locale].entries()) {
+				await page.locator('nav.tabs button').nth(n).click();
+				await page.waitForTimeout(150);
+				for (const finding of await lookFindings(page)) {
+					if (finding.startsWith('釦が小さすぎる')) small.push(`[${view}] ${finding}`);
+				}
+			}
+			expect(small, small.join('\n')).toEqual([]);
+		});
+	}
+}

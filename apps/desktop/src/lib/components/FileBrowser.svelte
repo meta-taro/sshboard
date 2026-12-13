@@ -1269,6 +1269,11 @@
 		color: var(--fg-muted);
 		/* **2 行に折らない**（英語では `Open another connection` で折れていました）。 */
 		white-space: nowrap;
+		/*
+		 * **押せる大きさ（WCAG 2.2 の 24px）を、字の高さに任せない。**高さを書かないと
+		 * 「字の高さ＋余白」になり、行の低い書体（Linux の DejaVu Sans）では 23px でした。
+		 */
+		min-height: 24px;
 	}
 
 

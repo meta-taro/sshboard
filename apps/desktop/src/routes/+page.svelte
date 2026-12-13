@@ -78,6 +78,7 @@
 	} from '$lib/stream-backlog';
 	import { applyEdit, editIntent, isEditingField, type EditableField } from '$lib/edit-keys';
 	import { appIntent } from '$lib/app-keys';
+	import { fitHeader } from '$lib/header-fit';
 	import { redaction } from '$lib/redaction/redaction.svelte';
 	import PasswordsPanel from '$lib/components/PasswordsPanel.svelte';
 	import { vaultLock } from '$lib/vault/vault-lock.svelte';
@@ -1818,8 +1819,11 @@
 
 		帯そのものを掴んで動かせるようにし（`data-tauri-drag-region`）、
 		中のボタン類は各自が押せるままにします。
+
+		**並び（詰める・詰めない）は、測って選びます**（`header-fit.ts`）。
+		書体は OS が決めるので、幅の決め打ちだけでは、字の幅が広い OS で札が 2 段目へ落ちます。
 	-->
-	<header data-tauri-drag-region>
+	<header data-tauri-drag-region use:fitHeader>
 		<!--
 			**製品名だけ。**説明文は外しました。
 
@@ -4102,46 +4106,68 @@
 	 * 英語 1425px・ドイツ語 1477px・スペイン語 1484px（日本語は 1291px）。
 	 * そのあいだの幅（英語の 1300px など）では MCP の釦だけが 2 段目の左端へ落ちていました。
 	 * **いちばん長い言語が詰めずに 1 段へ入る幅まで、詰めた並びを使います。**
-	 * 境目を変えるときは `tests/layout/header.spec.ts` の幅も一緒に直すこと。
+	 *
+	 * **その境目は macOS と Windows の書体で測った値です。**書体は OS が決めるので
+	 * （Linux の DejaVu Sans は字の幅が 1 割ほど広い）、境目だけでは 1501px でも札が落ちました。
+	 * いまは**実際に並べて測り**、入らなければ広い窓でも詰めます。選ぶのは `header-fit.ts` で、
+	 * 選んだ並びが `data-fit` に入ります（1500px 以下では、入るとしても `wide` にはしません）。
+	 * 境目を変えるときは `header-fit.ts` と `tests/layout/header.spec.ts` の幅も一緒に直すこと。
+	 *
+	 * `data-fit` は部品の外（`header-fit.ts`）から付けるので `:global` で受けます。
+	 * **`wide` 以外は詰める**と書いてあるのは、付く前の一瞬も詰めた並びにしておくためです。
 	 */
-	@media (max-width: 1500px) {
-		header {
-			gap: 0.5rem;
-			/* 右は窓の操作の分を空けたまま（詰めると × の下へ札が潜る）。 */
-			padding: 0 var(--window-controls-w) 0 0.6rem;
-		}
+	header:global(:not([data-fit='wide'])) {
+		gap: 0.5rem;
+		/* 右は窓の操作の分を空けたまま（詰めると × の下へ札が潜る）。 */
+		padding: 0 var(--window-controls-w) 0 0.6rem;
+	}
 
-		/* 錠剤の中の余白も少し詰める（高さと字は変えない）。1100px で計測して 1 段に入る値。
-		   9px ではドイツ語が 1240px で 7px 足りず 3 段になったので、8px にしました（Issue #37）。 */
-		.tabs button {
-			padding: 0 8px;
-		}
+	/* 錠剤の中の余白も少し詰める（高さと字は変えない）。1100px で計測して 1 段に入る値。
+	   9px ではドイツ語が 1240px で 7px 足りず 3 段になったので、8px にしました（Issue #37）。 */
+	header:global(:not([data-fit='wide'])) .tabs button {
+		padding: 0 8px;
+	}
 
-		/* 長い文言（英語）は短い言い方に切り替える。製品名とタブは切らない。 */
-		.mask-toggle .label-long,
-		.stop-ai .label-long {
-			display: none;
-		}
+	/* 長い文言（英語）は短い言い方に切り替える。製品名とタブは切らない。 */
+	header:global(:not([data-fit='wide'])) .mask-toggle .label-long,
+	header:global(:not([data-fit='wide'])) .stop-ai .label-long {
+		display: none;
+	}
 
-		.mask-toggle .label-short,
-		.stop-ai .label-short {
-			display: inline;
-		}
+	header:global(:not([data-fit='wide'])) .mask-toggle .label-short,
+	header:global(:not([data-fit='wide'])) .stop-ai .label-short {
+		display: inline;
+	}
 
-		/* **MCP の釦は印だけ**（文言は title に残る）。実機（WebKit・1100px）では
-		   Chrome より文字が広く、この釦で窓の操作が 2 段目に落ちました。 */
-		.mcp {
-			padding: 0 10px;
-		}
+	/* **MCP の釦は印だけ**（文言は title に残る）。実機（WebKit・1100px）では
+	   Chrome より文字が広く、この釦で窓の操作が 2 段目に落ちました。 */
+	header:global(:not([data-fit='wide'])) .mcp {
+		padding: 0 10px;
+	}
 
-		.mcp .mcp-text {
-			display: none;
-		}
+	header:global(:not([data-fit='wide'])) .mcp .mcp-text {
+		display: none;
+	}
 
-		/* **印だけにはしない。**0.1.27 で印だけにしたら、Windows で「MCP が無い」と読まれた。 */
-		.mcp .mcp-short {
-			display: inline;
-		}
+	/* **印だけにはしない。**0.1.27 で印だけにしたら、Windows で「MCP が無い」と読まれた。 */
+	header:global(:not([data-fit='wide'])) .mcp .mcp-short {
+		display: inline;
+	}
+
+	/*
+	 * **詰めても入らないときは、タブの印を外す。**印は飾りで、何のタブかは文言が言っています。
+	 * 製品名・タブの文言・MCP の字は削りません。字の幅が広い書体で、
+	 * 1240px のドイツ語・フランス語・スペイン語・ロシア語がここに当たります。
+	 * 外しても 1 段に入らない幅と、1240px より狭い窓（折り返してよい幅）では外しません
+	 * （`header-fit.ts` が `compact` にする）。詰めた並びで入る書体では、ここには来ません。
+	 */
+	header:global([data-fit='tight']) .tabs button :global(svg) {
+		display: none;
+	}
+
+	/* 印が無くなった分、錠剤の中の余白ももう 2px ずつ詰める（高さと字は変えない）。 */
+	header:global([data-fit='tight']) .tabs button {
+		padding: 0 6px;
 	}
 	/* 出力の面の道の欄。**白い線の枠が残っていました**（写真で判明）。他の入力と同じ輪に。 */
 	.stream-head .path:focus {

@@ -378,11 +378,14 @@ describe('狭い窓でも、閉じる釦と MCP の釦は消えない（Windows 
 	test('never lets the MCP button become a bare icon', () => {
 		// 文言を隠すなら、**短い言い方を出す。**印だけでは何の釦か分かりません。
 		expect(source).toContain('class="mcp-short"');
-		// 詰めた並びの境目は 1500px（英語などが 1240px を超えても 1 段に入らなかったため）。
-		const at = source.indexOf('@media (max-width: 1500px)');
-		expect(at, '詰めた並びの規則が無い').toBeGreaterThan(-1);
-		const narrow = source.slice(at);
-		expect(narrow).toMatch(/\.mcp \.mcp-short \{\s*display: inline;/);
+		// 詰めた並びは、幅の決め打ちではなく測って選ぶ（`header-fit.ts`）。
+		// 字の幅が広い書体では、境目の 1500px より広い窓でも詰めないと 1 段に入らなかったため。
+		expect(source).toContain('<header data-tauri-drag-region use:fitHeader>');
+		// **詰めない並び（`wide`）以外の全部で、短い言い方を出す。**
+		// 並びを足した日に、そこだけ印だけの釦になるのを防ぐ。
+		expect(source).toMatch(
+			/header:global\(:not\(\[data-fit='wide'\]\)\) \.mcp \.mcp-short \{\s*display: inline;/
+		);
 	});
 });
 

@@ -141,41 +141,107 @@ const ROW_ITEMS = [
 	'.window-controls'
 ] as const;
 
+interface RowBox {
+	selector: string;
+	top: number;
+	bottom: number;
+	left: number;
+	width: number;
+}
+
+async function rowBoxes(page: Page): Promise<RowBox[]> {
+	return page.evaluate((selectors) => {
+		return selectors.map((selector) => {
+			const el = document.querySelector(`header ${selector}`);
+			const r = el?.getBoundingClientRect();
+			return {
+				selector,
+				top: r?.top ?? -1,
+				bottom: r?.bottom ?? -1,
+				left: r?.left ?? -1,
+				width: r?.width ?? 0
+			};
+		});
+	}, ROW_ITEMS);
+}
+
+function expectOneRow(boxes: RowBox[]): void {
+	for (const box of boxes) {
+		expect(box.width, `${box.selector} が描かれていない`).toBeGreaterThan(0);
+	}
+
+	// **同じ段 ＝ 縦の範囲が全員で重なる。**高さの違う札（36px と 52px）が混ざるので、
+	// 上端の一致ではなく「どの札の上端も、いちばん高い下端より上」で測ります。
+	const highestBottom = Math.min(...boxes.map((b) => b.bottom));
+	const dropped = boxes.filter((b) => b.top >= highestBottom).map((b) => b.selector);
+	expect(dropped, '2 段目へ落ちた札がある').toEqual([]);
+
+	// 左から右へ、決めた順に並んでいること（折り返すと左端へ戻る）。
+	const lefts = boxes.map((b) => Math.round(b.left));
+	expect(lefts, '札の並びが左から右になっていない').toEqual([...lefts].sort((a, b) => a - b));
+}
+
 for (const locale of ALL_LOCALES) {
 	for (const width of ONE_ROW_WIDTHS) {
 		test(`${locale} · ${width}px keeps every header item on one row`, async ({ page }) => {
 			await open(page, locale, width);
 			await expect(page.locator('html')).toHaveAttribute('lang', locale);
+			expectOneRow(await rowBoxes(page));
+		});
+	}
+}
 
-			const boxes = await page.evaluate((selectors) => {
-				return selectors.map((selector) => {
-					const el = document.querySelector(`header ${selector}`);
-					const r = el?.getBoundingClientRect();
-					return {
-						selector,
-						top: r?.top ?? -1,
-						bottom: r?.bottom ?? -1,
-						left: r?.left ?? -1,
-						width: r?.width ?? 0
-					};
-				});
-			}, ROW_ITEMS);
+/**
+ * **字の幅が広い書体でも、ヘッダーが 1 段に収まること。**
+ *
+ * `system-ui` が何になるかは OS が決めます。Linux では DejaVu Sans になることが多く、
+ * macOS や Windows の標準の書体より 1 割ほど幅が広い。幅を決め打ちした境目だけで
+ * 詰めていたので、Linux では 1240px と 1501px の独・仏・西・露が 2 段になりました。
+ *
+ * どの OS の試験でも同じ崩れを拾えるように、**字の間を 1px 広げて**幅の広い書体を真似ます
+ * （13px の字で 1 割弱。DejaVu Sans との差に近い）。描いたあとで広げるので、
+ * **あとから幅が変わっても並びを選び直すこと**も一緒に測っています。
+ * 収めるために削ってよいのは飾りだけ —— 製品名・タブの文言・MCP の字は残ること。
+ */
+const WIDER_FONT_CSS = 'header, header * { letter-spacing: 1px; }';
 
-			for (const box of boxes) {
-				expect(box.width, `${box.selector} が描かれていない`).toBeGreaterThan(0);
-			}
+/**
+ * 並びの選び直しは、幅が変わった次の描画の手前で走る。
+ * 変わったのを知る描画・選び直す描画・その結果が出る描画で、3 回待つ。
+ */
+const FRAMES_TO_SETTLE = 3;
 
-			// **同じ段 ＝ 縦の範囲が全員で重なる。**高さの違う札（36px と 52px）が混ざるので、
-			// 上端の一致ではなく「どの札の上端も、いちばん高い下端より上」で測ります。
-			const highestBottom = Math.min(...boxes.map((b) => b.bottom));
-			const dropped = boxes.filter((b) => b.top >= highestBottom).map((b) => b.selector);
-			expect(dropped, '2 段目へ落ちた札がある').toEqual([]);
+async function settle(page: Page): Promise<void> {
+	await page.evaluate(async (frames) => {
+		for (let n = 0; n < frames; n += 1) {
+			await new Promise<void>((done) => requestAnimationFrame(() => done()));
+		}
+	}, FRAMES_TO_SETTLE);
+}
 
-			// 左から右へ、決めた順に並んでいること（折り返すと左端へ戻る）。
-			const lefts = boxes.map((b) => Math.round(b.left));
-			expect(lefts, '札の並びが左から右になっていない').toEqual(
-				[...lefts].sort((a, b) => a - b)
+for (const locale of ALL_LOCALES) {
+	for (const width of ONE_ROW_WIDTHS) {
+		test(`${locale} · ${width}px stays on one row with a wider font`, async ({ page }) => {
+			await open(page, locale, width);
+			await expect(page.locator('html')).toHaveAttribute('lang', locale);
+			await page.addStyleTag({ content: WIDER_FONT_CSS });
+			await settle(page);
+
+			expectOneRow(await rowBoxes(page));
+
+			await expect(page.locator('button.mcp')).toContainText('MCP', { useInnerText: true });
+			const cut = await page.evaluate(() =>
+				[...document.querySelectorAll('header .brand, header .tabs button')]
+					.filter((el) => el.scrollWidth > el.clientWidth + 1)
+					.map((el) => (el.textContent ?? '').trim())
 			);
+			expect(cut, '製品名かタブの文言が切れている').toEqual([]);
+			const blank = await page.evaluate(() =>
+				[...document.querySelectorAll<HTMLElement>('header .tabs button')].filter(
+					(el) => el.innerText.trim() === ''
+				).length
+			);
+			expect(blank, 'タブの文言が消えている').toBe(0);
 		});
 	}
 }
