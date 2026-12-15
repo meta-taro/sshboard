@@ -65,3 +65,7 @@ echo "**CHANGELOG.md に $VERSION の見出しを足してください。**"
 echo "足さないと cargo test -p sshboard-mcp が落ちます（about_sshboard が"
 echo "その版について何も答えられなくなるため）。"
 
+echo ""
+echo "**README（英・日）と配布ページ（site/）が $VERSION に追いついているかを確かめてください:**"
+echo "  node tools/check-release-docs.mjs"
+echo "外れていると release.yml が束ねる前に止まります（版は出ません）。"

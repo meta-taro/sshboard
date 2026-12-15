@@ -19,6 +19,7 @@ on:
     paths:
       - 'site/**'
       - '.github/workflows/pages.yml'
+      - 'tools/check-release-docs*'
       # **本数を謳っているので、増減したらここも走らせて突き合わせる**
       - 'crates/sshboard-mcp/src/**'
   # タグを打った後に手で出せるようにしておく（成果物の名前が変わったときの確認用）
@@ -71,6 +72,11 @@ jobs:
       # **どの配布物がどの OS・CPU 向けかの見分け**（表紙と過去の版で共有）。x64 と ARM64 を取り違えない。
       - name: 配布物の見分けの試験
         run: node --test tools/site-releases.test.mjs
+
+      # 版を出す前の「README と配布ページが追いついているか」の検査そのものの試験。
+      # 検査を走らせるのは release.yml（束ねる前）です。
+      - name: 版と文書の検査の試験
+        run: node --test tools/check-release-docs.test.mjs
 
       # **置く物を確かめる。**参照だけ足して壊れている状態を作らない（baseline §23）
       - name: 中身があるか

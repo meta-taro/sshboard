@@ -27,8 +27,27 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # **README と配布ページが、出す版に追いついているか**（2026-12-15）。
+  #
+  # 版数・ダウンロードの行き先・OS ごとの入れ方・機能の説明・画面の写真を、
+  # 「覚えていたら見る」にしないための関所です。**外れていたら束ねず、版は出ません。**
+  # 何を見るか・直さないときの書き方は `tools/check-release-docs.mjs` の頭にあります。
+  docs:
+    name: README と配布ページが版に追いついているか
+    runs-on: ubuntu-latest
+    steps:
+      # 前の版のタグからの差を見るので、履歴とタグを全部取ります。
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 20
+      - run: node tools/check-release-docs.mjs
+
   bundle:
     name: bundle (${{ matrix.os }})
+    needs: docs
     runs-on: ${{ matrix.os }}
     # **Linux の束が落ちても、Windows と macOS の版は出す。**
     #
