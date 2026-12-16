@@ -69,7 +69,7 @@ while [ "$i" -lt 20 ]; do
     cat "$log"
     exit 1
   fi
-  reply="$(requests | timeout 15 "$app" --mcp-stdio-proxy 2>&1 || true)"
+  reply="$(requests | timeout 60 "$app" --mcp-stdio-proxy 2>&1 || true)"
   case "$reply" in
     *'"id":2'*"$want"*)
       echo "立ち上がり、MCP の中継が about_sshboard に ${want} で答えました（${i} 回目）"

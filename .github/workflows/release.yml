@@ -281,6 +281,22 @@ jobs:
           ls ${{ matrix.bundle_dir }}/appimage/*.AppImage ${{ matrix.bundle_dir }}/appimage/*.AppImage.sig
           ls ${{ matrix.bundle_dir }}/deb/*.deb
 
+      # **配る AppImage そのものが、立ち上がって MCP の中継が答えるか。**
+      #
+      # `ci.yml` は建てた実行ファイルで同じことを見ています。ここは**束ねたあとの物**です ——
+      # 束ねる所で部品が欠けると、CI は緑のまま、配る物だけが立ち上がりません。
+      # FUSE の無い機械でも走るよう、AppImage は展開して走らせます（道具の中で指定済み）。
+      - name: 配る AppImage が立ち上がり、MCP の中継が答えるか
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -eu
+          sudo apt-get install -y xvfb xauth
+          appimage="$(ls ${{ matrix.bundle_dir }}/appimage/*.AppImage | head -1)"
+          chmod +x "$appimage"
+          version="$(sed -n 's/^  "version": "\([0-9.]*\)".*/\1/p' apps/desktop/src-tauri/tauri.conf.json)"
+          sh tools/smoke-linux-app.sh "$appimage" "$version"
+
       - name: 成果物を残す
         uses: actions/upload-artifact@v4
         with:
