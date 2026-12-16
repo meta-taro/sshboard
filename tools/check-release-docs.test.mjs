@@ -123,3 +123,12 @@ test('every image the READMEs and the site show must exist', () => {
 	assert.equal(errors.length, 1);
 	assert.match(errors[0], /site\/shots\/en\/b\.png/);
 });
+
+test('an image the site copies in when it is published counts as there if its source is', () => {
+	// site/icon.png は git に無く、配布ページを出すときにアプリのアイコンから写す（pages.yml）。
+	// 手元に写しが残っていると通り、まっさらな checkout では落ちていた（v0.1.78 を止めた）。
+	const files = { 'site/index.html': '<img src="./icon.png">' };
+	const exists = (p) => p === 'apps/desktop/src-tauri/icons/icon.png';
+	assert.deepEqual(checkImagesExist({ files, exists }), []);
+	assert.equal(checkImagesExist({ files, exists: () => false }).length, 1, '写す元も無ければ落とす');
+});

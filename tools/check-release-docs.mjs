@@ -122,6 +122,12 @@ export function checkDocsFollowed({ entry, changed }) {
 	return errors;
 }
 
+/**
+ * git に置かず、配布ページを出すときに写す画像と、その写し元（`pages.yml` と同じ並び）。
+ * 写しは手元にだけ残るので、写しではなく写し元が在るかで見る。
+ */
+const COPIED_IN = { 'site/icon.png': 'apps/desktop/src-tauri/icons/icon.png' };
+
 /** README と配布ページが出している画像が在ること。site/ の中の相対の道は site/ から辿る。 */
 export function checkImagesExist({ files, exists }) {
 	const errors = [];
@@ -131,7 +137,8 @@ export function checkImagesExist({ files, exists }) {
 			const src = m[1] ?? m[2];
 			if (/^(https?:|data:)/.test(src)) continue;
 			const path = posix.normalize(posix.join(posix.dirname(file), src));
-			if (!exists(path)) errors.push(`${file}：画像 ${path} がありません`);
+			const there = COPIED_IN[path] ? exists(COPIED_IN[path]) : exists(path);
+			if (!there) errors.push(`${file}：画像 ${path} がありません`);
 		}
 	}
 	return errors;
