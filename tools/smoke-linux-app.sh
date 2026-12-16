@@ -21,9 +21,14 @@ want="${2:?期待する版を渡してください}"
 
 work="$(mktemp -d)"
 log="$work/app.log"
+# 片付けで試験の結果を変えない。WebKitGTK が起こす文書の口（xdg-document-portal）は
+# XDG_RUNTIME_DIR/doc を FUSE で掴むので、外してから消す。外せなくても結果は変えない。
 cleanup() {
+  status=$?
   [ -n "${pid:-}" ] && kill "$pid" 2>/dev/null || true
-  rm -rf "$work"
+  fusermount -u "$work/run/doc" 2>/dev/null || true
+  rm -rf "$work" 2>/dev/null || true
+  exit "$status"
 }
 trap cleanup EXIT
 
