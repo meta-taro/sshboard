@@ -89,6 +89,33 @@ jobs:
           SSHBOARD_TEST_AGENT_PUBKEY="$key.pub" cargo test -p sshboard-ssh --test agent_auth -- --nocapture
           ssh-agent -k > /dev/null
 
+      # **テスト用サーバーを建てて、実機を要する試験を本当に走らせる。**
+      #
+      # 転送の取り消し・ほかの利用者のファイルを上書きしても持ち主が変わらないこと などは、
+      # サーバーが無ければ自分で飛ぶ形で書いてあり、**上の test では毎回飛んでいました。**
+      # Linux のランナーには Docker があるので、手元と同じ `tools/test-server/up.sh` で建てます
+      # （鍵は up.sh がその場で作る使い捨て）。Windows / macOS のランナーでは Linux の
+      # コンテナが動かないので、ここは Linux だけです。
+      - name: test (テスト用サーバーを建てて・Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -eu
+          sh tools/test-server/up.sh
+          i=0
+          until ssh-keyscan -p 2222 127.0.0.1 > /dev/null 2>&1; do
+            i=$((i + 1)); [ "$i" -lt 30 ] || { echo "::error::テスト用サーバーが立ちません"; exit 1; }
+            sleep 1
+          done
+          eval "$(ssh-agent -s)" > /dev/null
+          ssh-add -q tools/test-server/.key
+          set -o pipefail
+          cargo test -p sshboard-ssh -p sshboard-engine -p sshboard-mcp -- --nocapture 2>&1 \
+            | tee "$RUNNER_TEMP/live.log"
+          # **建てたのに飛ばした試験があれば落とす。**飛ばしたまま緑だと、走ったと誤読します。
+          if grep -nE 'テスト用サーバーが建っていません|up.sh で建て直して' "$RUNNER_TEMP/live.log"; then
+            echo "::error::サーバーを建てたのに、飛ばした試験があります"; exit 1
+          fi
+
       # 資格情報は OS のストアを実際に触る。
       # ここで走らせないと、keyring が mock に落ちていても検出できない（dbboard ADR-0033）。
       - name: test (資格情報・Windows / macOS)
