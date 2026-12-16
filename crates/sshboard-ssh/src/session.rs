@@ -1258,6 +1258,12 @@ impl SshSession {
                 }
                 Err(_) => {
                     if let Err(error) = sftp.create_dir(&dir).await {
+                        // 見てから作るまでのあいだに、ほかの誰かが作ることがある（SFTP は
+                        // `Failure` としか返さない）。**在ってほしい場所が在れば成功**。
+                        // 自分が作ったものではないので、`made` には入れない（片付けで消さない）。
+                        if matches!(sftp.metadata(&dir).await, Ok(meta) if meta.is_dir()) {
+                            continue;
+                        }
                         return Err(write_failure(&sftp, &dir, error).await);
                     }
                     made.push(dir);

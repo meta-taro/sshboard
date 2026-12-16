@@ -626,3 +626,39 @@ async fn waiting_on_a_cancel_flag_wakes_when_it_is_cancelled() {
         .expect("取り消したのに起きない")
         .expect("パニック");
 }
+
+/// **同じ新しい場所を、何人かが同時に作っても、誰も失敗しない**（2026-12-16）。
+///
+/// 作る前に「無い」と見て、作るまでのあいだに別の誰かが作ると、
+/// SFTP は `Failure` としか返しません。CI でまっさらなサーバーを建てたとき、
+/// 同時に走る試験 3 本がこれで落ちました。**在ってほしい場所が在れば、それは成功です。**
+#[tokio::test]
+async fn making_the_same_new_directory_at_once_succeeds_for_everyone() {
+    if !server_is_up().await {
+        return;
+    }
+    let base = fresh("together");
+    let leaf = format!("{base}/a/b");
+    let (one, two, three, four) = (
+        session().await,
+        session().await,
+        session().await,
+        session().await,
+    );
+
+    let results = tokio::join!(
+        one.ensure_dir(Actor::Human, &leaf),
+        two.ensure_dir(Actor::Human, &leaf),
+        three.ensure_dir(Actor::Human, &leaf),
+        four.ensure_dir(Actor::Human, &leaf),
+    );
+
+    for (n, result) in [results.0, results.1, results.2, results.3]
+        .into_iter()
+        .enumerate()
+    {
+        if let Err(error) = result {
+            panic!("{n} 本目が、ほかの誰かが作った場所で失敗しました: {error}");
+        }
+    }
+}
