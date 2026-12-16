@@ -54,6 +54,41 @@ jobs:
       - name: test
         run: cargo test -p sshboard-band -p sshboard-mcp -p sshboard-stream -p sshboard-ssh -p sshboard-connections -p sshboard-diag -p sshboard-engine -p sshboard-readonly -p sshboard-bundle
 
+      # **ssh-agent に預けた鍵で、本当に入れるか**（`tests/agent_auth.rs`）。
+      #
+      # Windows の agent の道（名前付きパイプ）は、人の実機でしか通ったことが分かりませんでした。
+      # ここで agent を起こし、**その場で作って捨てる鍵**を 1 本預け、試験の中に建てた
+      # SSH サーバーへ `Auth::Agent` で繋ぎます。鍵はこのステップの一時領域にだけ在り、秘密ではありません。
+      #
+      # Windows の ssh-agent はサービスで、ランナーでは止まっています（素の Windows 11 と同じ）。
+      # `ssh-add` は**Windows の OpenSSH のもの**を使う（Git Bash のものはパイプへ繋ぎません）。
+      - name: test (ssh-agent・Windows は名前付きパイプ)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Set-Service ssh-agent -StartupType Manual
+          Start-Service ssh-agent
+          $ssh = Join-Path $env:WINDIR 'System32\OpenSSH'
+          $key = Join-Path $env:RUNNER_TEMP 'agent-probe'
+          & "$ssh\ssh-keygen.exe" -q -t ed25519 -C probe -N '' -f $key
+          if (-not (Test-Path "$key.pub")) { throw "鍵を作れませんでした" }
+          & "$ssh\ssh-add.exe" $key
+          if ($LASTEXITCODE -ne 0) { throw "ssh-add に失敗しました" }
+          $env:SSHBOARD_TEST_AGENT_PUBKEY = "$key.pub"
+          cargo test -p sshboard-ssh --test agent_auth -- --nocapture
+          if ($LASTEXITCODE -ne 0) { throw "agent の試験が落ちました" }
+
+      - name: test (ssh-agent・macOS / Linux)
+        if: runner.os != 'Windows'
+        run: |
+          set -eu
+          key="$RUNNER_TEMP/agent-probe"
+          ssh-keygen -q -t ed25519 -C probe -N "" -f "$key"
+          eval "$(ssh-agent -s)" > /dev/null
+          ssh-add -q "$key"
+          SSHBOARD_TEST_AGENT_PUBKEY="$key.pub" cargo test -p sshboard-ssh --test agent_auth -- --nocapture
+          ssh-agent -k > /dev/null
+
       # 資格情報は OS のストアを実際に触る。
       # ここで走らせないと、keyring が mock に落ちていても検出できない（dbboard ADR-0033）。
       - name: test (資格情報・Windows / macOS)
