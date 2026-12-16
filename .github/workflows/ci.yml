@@ -238,6 +238,19 @@ jobs:
       - name: test
         run: cargo test -p sshboard-desktop
 
+      # **Linux で、アプリが立ち上がり、AI のクライアントが繋ぐ口（`--mcp-stdio-proxy`）が答えるか。**
+      #
+      # Linux 版は配ってはいるが、立ち上がることを人の実機でしか確かめていませんでした。
+      # 画面の無い X の上で起こし、about_sshboard が今の版で答えるところまで見ます。
+      # 配る AppImage そのものは `release.yml` が同じ道具で確かめます。
+      - name: Linux で立ち上がり、MCP の中継が答えるか
+        if: runner.os == 'Linux'
+        run: |
+          set -eu
+          cargo build -p sshboard-desktop
+          version="$(sed -n 's/^  "version": "\([0-9.]*\)".*/\1/p' apps/desktop/src-tauri/tauri.conf.json)"
+          sh tools/smoke-linux-app.sh target/debug/sshboard "$version"
+
       # **Linux のクリップボードは、書いた側が中身を出し続ける。**
       # だから Linux だけ、書いた口をアプリが終わるまで持ち続ける別の道を通ります。
       # その道を、画面の無い X を立てて本物のクリップボードで確かめます
