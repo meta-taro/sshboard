@@ -609,7 +609,14 @@ pnpm --filter desktop tauri dev
 cargo test --workspace         # Rust
 pnpm --filter desktop test     # frontend
 pnpm --filter desktop check    # type check
+pnpm --filter desktop test:layout   # the screen in real Chromium and WebKit
 ```
+
+The screen tests include accessibility. Every view (light and dark, English and
+Japanese) and the distribution page are checked against WCAG 2.2 A and AA with
+axe-core: contrast, names for screen readers, and keyboard access to scrolling
+lists. Every dialog is opened from the menu to check that the keyboard focus goes
+inside, Tab stays inside, and Escape closes it.
 
 ### Local test server
 

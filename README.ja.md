@@ -586,7 +586,13 @@ pnpm --filter desktop tauri dev
 cargo test --workspace         # Rust
 pnpm --filter desktop test     # フロント
 pnpm --filter desktop check    # 型検査
+pnpm --filter desktop test:layout   # 画面を本物の Chromium と WebKit で
 ```
+
+画面の試験には、アクセシビリティも入っています。すべての面（明暗・日英）と配布ページを、
+axe-core で WCAG 2.2 の A と AA に照らします（文字と背景のコントラスト、読み上げ用の名前、
+スクロールする一覧へのキーボードでの出入り）。メニューから開く窓はすべて開き、
+焦点が中に入るか、Tab で外へ抜けないか、Esc で閉じるかを確かめます。
 
 ### 手元のテスト用サーバー
 
