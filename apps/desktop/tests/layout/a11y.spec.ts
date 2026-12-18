@@ -47,6 +47,9 @@ for (const locale of ['ja', 'en'] as const) {
 	for (const theme of ['light', 'dark']) {
 		for (const scene of SCENES) {
 			test(`a11y · ${locale} · ${theme} · ${scene}`, async ({ page }) => {
+				// **動きを減らす設定で測る。**色の移り変わりの途中を拾うと、
+				// 本当の色ではない組み（例 1.29:1）で落ちる（Linux の webkit で実際に落ちた）。
+				await page.emulateMedia({ reducedMotion: 'reduce' });
 				await stage(page, scene, { locale, theme, width: 1100, height: 700 });
 				const tabs = page.locator('nav.tabs button');
 				const problems: string[] = [];
@@ -61,6 +64,38 @@ for (const locale of ['ja', 'en'] as const) {
 		}
 	}
 }
+
+/**
+ * **「動きを減らす」設定では、どの面にも動きが残らない**（2026-12-18）。
+ *
+ * 移り変わりの長さは `--fast` / `--slow` で書き、設定のときは 0 になる作りです。
+ * 長さを直に書いた所は、その仕組みから漏れます。
+ */
+test('nothing moves on any view when the system asks for reduced motion', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await stage(page, 'busy', { locale: 'en', theme: 'light', width: 1100, height: 700 });
+	const tabs = page.locator('nav.tabs button');
+	const moving = new Set<string>();
+	for (let n = 0; n < (await tabs.count()); n += 1) {
+		await tabs.nth(n).click();
+		await page.waitForTimeout(150);
+		const view = (await tabs.nth(n).innerText()).trim();
+		const found = await page.evaluate(() => {
+			const seconds = (value: string) =>
+				Math.max(...value.split(',').map((part) => parseFloat(part) * (part.trim().endsWith('ms') ? 0.001 : 1)));
+			return [...document.querySelectorAll<HTMLElement>('*')]
+				.filter((el) => {
+					const style = getComputedStyle(el);
+					const transition = style.transitionProperty !== 'none' && seconds(style.transitionDuration) > 0;
+					const animation = style.animationName !== 'none' && seconds(style.animationDuration) > 0;
+					return transition || animation;
+				})
+				.map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`);
+		});
+		for (const where of found) moving.add(`[${view}] ${where}`);
+	}
+	expect([...moving], [...moving].join('\n')).toEqual([]);
+});
 
 // 配布ページは playwright.config.ts の 2 つ目の口（vite で site/ を配る）から開く。
 const SITE = 'http://127.0.0.1:14201';

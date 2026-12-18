@@ -1634,7 +1634,7 @@
 		color: var(--fg);
 		cursor: pointer;
 		flex: none;
-		transition: background 220ms var(--ease);
+		transition: background var(--fast) var(--ease); /* 動きを減らす設定で 0 になる */
 		height: var(--control-h);
 		box-shadow: inset 0 0 0 1px var(--hairline-strong);
 		white-space: nowrap;

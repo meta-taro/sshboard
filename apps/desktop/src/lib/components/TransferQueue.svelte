@@ -359,7 +359,7 @@
 		cursor: pointer;
 		flex: none;
 		white-space: nowrap;
-		transition: background 220ms var(--ease);
+		transition: background var(--fast) var(--ease); /* 動きを減らす設定で 0 になる */
 	}
 
 	button:hover:not(:disabled) {
