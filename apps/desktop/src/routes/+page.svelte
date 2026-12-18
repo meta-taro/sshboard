@@ -67,6 +67,7 @@
 	import { textSize } from '$lib/text-size/text-size.svelte';
 	import { theme, type ThemeMode } from '$lib/theme/theme.svelte';
 	import { attachFit, attachSearch, createTerminal, writeChunk } from '$lib/terminal.svelte';
+	import { terminalReader } from '$lib/terminal-reader.svelte';
 	import { paneLayout, type ConsolePane } from '$lib/console-panes';
 	import {
 		BEFORE_CONNECTING,
@@ -1941,6 +1942,28 @@
 									onclick={() => void setAttention(how as AttentionHow)}
 								>
 									{i18n.t(`attention.${how}`)}
+								</button>
+							{/each}
+						</div>
+					</div>
+
+					<!--
+						**端末の読み上げ**（2026-12-18・アクセシビリティ）。xterm は字を canvas に描くので、
+						入れないと読み上げソフトに何も渡らない。出力の多いときに重くなるので、既定は切。
+					-->
+					<div class="view-row" title={i18n.t('reader.what')}>
+						<span class="view-label">{i18n.t('reader.label')}</span>
+						<div class="view-controls">
+							{#each [true, false] as on (on)}
+								<button
+									type="button"
+									data-reader={on ? 'on' : 'off'}
+									class:active={terminalReader.on === on}
+									aria-pressed={terminalReader.on === on}
+									aria-label={`${i18n.t('reader.label')}: ${i18n.t(on ? 'reader.on' : 'reader.off')}`}
+									onclick={() => terminalReader.set(on)}
+								>
+									{i18n.t(on ? 'reader.on' : 'reader.off')}
 								</button>
 							{/each}
 						</div>

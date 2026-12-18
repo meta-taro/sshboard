@@ -8,6 +8,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { Terminal } from '@xterm/xterm';
 
+import { terminalReader } from './terminal-reader.svelte';
 import { createSearch, type TerminalSearch } from './terminal-search';
 import { terminalTheme } from './terminal-theme';
 
@@ -37,6 +38,8 @@ export function createTerminal(host: HTMLElement, fontSize = 12, typable = false
 		theme: terminalTheme()
 	});
 	terminal.open(host);
+	// **読み上げの入り切りについていく**（既定は切・メニューで入れる）。
+	terminalReader.follow(terminal);
 	return terminal;
 }
 

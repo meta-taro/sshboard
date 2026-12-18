@@ -618,6 +618,10 @@ axe-core: contrast, names for screen readers, and keyboard access to scrolling
 lists. Every dialog is opened from the menu to check that the keyboard focus goes
 inside, Tab stays inside, and Escape closes it.
 
+The terminal draws its text on a canvas, so a screen reader (VoiceOver, NVDA) cannot
+read it until you turn on **Read the terminal aloud** in the menu. It is off by default
+because it slows the terminal down when a lot of output arrives.
+
 ### Local test server
 
 **It does not touch your servers at all.** It creates a throwaway key and brings up one
