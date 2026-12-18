@@ -31,7 +31,7 @@
 	 * 別の操作を登録できてしまいます。人がどちらの数字を読むかを選べるように、
 	 * 認証アプリでの名前ごと、別々に並べます。
 	 */
-	import { safeFocus } from '$lib/dialog-focus';
+	import { keepFocusInside, safeFocus } from '$lib/dialog-focus';
 	import FailureNote from '$lib/components/FailureNote.svelte';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import type { ShownFailure } from '$lib/screen-failure';
@@ -77,7 +77,7 @@
 		if (event.target === event.currentTarget) onClose();
 	}}
 >
-	<div class="dialog" role="dialog" aria-modal="true" aria-label={i18n.t('remote.title')}>
+	<div class="dialog" use:keepFocusInside role="dialog" aria-modal="true" aria-label={i18n.t('remote.title')}>
 		<header class="head">
 			<h2>{i18n.t('remote.title')}</h2>
 		</header>

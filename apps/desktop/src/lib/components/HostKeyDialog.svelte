@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { keepFocusInside } from '$lib/dialog-focus';
 	/**
 	 * **ホスト鍵を、人が承認する所**（Issue #26）。
 	 *
@@ -57,7 +58,7 @@
 </script>
 
 <div class="backdrop" role="presentation">
-	<div class="dialog consent" role="alertdialog" aria-modal="true" aria-label={i18n.t('hostkey.title')}>
+	<div class="dialog consent" use:keepFocusInside role="alertdialog" aria-modal="true" aria-label={i18n.t('hostkey.title')}>
 		<header>
 			<h2><Icon name={mismatch ? 'warning' : 'lock'} size={18} /> {mismatch ? i18n.t('hostkey.title.mismatch') : i18n.t('hostkey.title')}</h2>
 		</header>

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { keepFocusInside } from '$lib/dialog-focus';
 	/** AI が出した提案。**実行の要求ではありません。** */
 	export type OperationProposal = {
 		id: string;
@@ -50,7 +51,7 @@
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		class="sheet"
-		role="dialog"
+		use:keepFocusInside={{ take: false }} role="dialog"
 		aria-modal="true"
 		tabindex="-1"
 		aria-label={i18n.t('propose.title')}

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { keepFocusInside } from '$lib/dialog-focus';
 	/** 実行体の `LoginUseAsk` と対。**パスワードも、その長さも入っていません。** */
 	export type SavedLoginAsk = {
 		/**
@@ -105,7 +106,7 @@
 <div class="backdrop" role="presentation">
 	<div
 		class="dialog consent"
-		role="alertdialog"
+		use:keepFocusInside role="alertdialog"
 		aria-modal="true"
 		aria-label={i18n.t('savedLogin.title')}
 	>

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { keepFocusInside } from '$lib/dialog-focus';
 	/** 実行体の `Verdict` と対。 */
 	export type CheckVerdict =
 		| { kind: 'good' }
@@ -65,7 +66,7 @@
 		if (event.target === event.currentTarget) onClose();
 	}}
 >
-	<div class="dialog" role="dialog" aria-modal="true" aria-label={i18n.t('check.title')}>
+	<div class="dialog" use:keepFocusInside role="dialog" aria-modal="true" aria-label={i18n.t('check.title')}>
 		<header class="head">
 			<h2>{i18n.t('check.title')}</h2>
 		</header>

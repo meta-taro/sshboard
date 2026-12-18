@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { keepFocusInside } from '$lib/dialog-focus';
 	/**
 	 * **過去の帯**（Phase 2「監査ログの永続化」・2026-11-25）。
 	 *
@@ -58,7 +59,7 @@
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		class="sheet"
-		role="dialog"
+		use:keepFocusInside role="dialog"
 		aria-modal="true"
 		tabindex="-1"
 		aria-label={i18n.t('journal.title')}

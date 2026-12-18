@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { keepFocusInside } from '$lib/dialog-focus';
 	/**
 	 * 鍵のパスフレーズを、繋ぐときに正面から聞く（Issue #7 の提案 2）。
 	 *
@@ -77,7 +78,7 @@
 	**閉じる道は［やめる］と Escape だけ。**
 -->
 <div class="backdrop" role="presentation">
-	<div class="dialog" role="dialog" aria-modal="true" aria-label={i18n.t('files.passphrase.title')}>
+	<div class="dialog" use:keepFocusInside role="dialog" aria-modal="true" aria-label={i18n.t('files.passphrase.title')}>
 		<header>
 			<h2><Icon name="key" size={15} /> {i18n.t('files.passphrase.title')}</h2>
 		</header>

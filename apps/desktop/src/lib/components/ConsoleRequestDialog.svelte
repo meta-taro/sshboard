@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { keepFocusInside } from '$lib/dialog-focus';
 	/**
 	 * **AI が端末を使いたいと言っている**（D42）。正面から聞きます。
 	 *
@@ -53,7 +54,7 @@
 <div class="backdrop" role="presentation">
 	<div
 		class="dialog consent"
-		role="alertdialog"
+		use:keepFocusInside role="alertdialog"
 		aria-modal="true"
 		aria-label={i18n.t('console.request.title')}
 	>

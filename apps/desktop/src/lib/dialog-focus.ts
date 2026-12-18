@@ -21,3 +21,70 @@ export function safeFocus(node: HTMLElement): { destroy: () => void } {
 		}
 	};
 }
+
+/** Tab で辿れる物。jsdom でも測れるように、見た目ではなく属性で選ぶ。 */
+const FOCUSABLE =
+	'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]';
+
+function focusables(root: HTMLElement): HTMLElement[] {
+	return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+		(el) =>
+			el.tabIndex >= 0 &&
+			!el.closest('[hidden], [inert]') &&
+			// 描いていない物（display: none）は Tab で辿れない。jsdom には無いので、その場合は見えている扱い。
+			(typeof el.checkVisibility !== 'function' || el.checkVisibility())
+	);
+}
+
+/**
+ * **窓の中に焦点を閉じ込める**（2026-12-18・アクセシビリティ）。
+ *
+ * - 開いたとき、焦点が外に在れば窓の最初の押せる物へ。**中に在れば触らない**
+ *   （`safeFocus` が「やらない」側へ置いたのを上書きしない）
+ * - Tab / Shift+Tab は、端で反対の端へ回す（裏の画面へ抜けない）
+ * - 閉じたら、開く前に居た所へ返す
+ *
+ * **`take: false`** は AI の案の箱。人が端末で打っている最中に出るので、
+ * 開いたときに焦点を取りません（取ると、打っていたキーが箱に入る）。
+ * 人が自分で箱へ入ったあとは、同じく中で回します。
+ *
+ * 使い方は、窓の要素に `use:keepFocusInside` を付けるだけ。
+ */
+export function keepFocusInside(
+	node: HTMLElement,
+	options: { take?: boolean } = {}
+): { destroy: () => void } {
+	const take = options.take ?? true;
+	const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+	if (take && !node.contains(document.activeElement)) {
+		const first = focusables(node)[0];
+		if (first) {
+			first.focus();
+		} else {
+			// 押せる物が無い窓でも、読み上げが窓を読めるように窓そのものへ。
+			node.tabIndex = -1;
+			node.focus();
+		}
+	}
+
+	function onKeydown(event: KeyboardEvent): void {
+		if (event.key !== 'Tab') return;
+		const list = focusables(node);
+		if (list.length === 0) return;
+		// **行き先はいつもこちらで決める。**WebKit（macOS）は既定で Tab がリンクに止まらず、
+		// 端がリンクの窓では「最後の物」に届く前に裏へ抜けていました。
+		event.preventDefault();
+		const at = list.indexOf(document.activeElement as HTMLElement);
+		const step = event.shiftKey ? -1 : 1;
+		const from = at === -1 ? (event.shiftKey ? 0 : -1) : at;
+		list[(from + step + list.length) % list.length].focus();
+	}
+	node.addEventListener('keydown', onKeydown);
+
+	return {
+		destroy() {
+			node.removeEventListener('keydown', onKeydown);
+			if (take && before !== null && before.isConnected) before.focus();
+		}
+	};
+}

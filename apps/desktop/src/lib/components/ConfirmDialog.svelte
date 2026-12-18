@@ -14,7 +14,7 @@
 	 * **開いたら、焦点は［いいえ］に置きます**（開いた勢いの Enter で、やったことにしない）。
 	 * 閉じたら、開く前に居た所へ焦点を返します（`safeFocus`）。
 	 */
-	import { safeFocus } from '$lib/dialog-focus';
+	import { keepFocusInside, safeFocus } from '$lib/dialog-focus';
 
 	let {
 		title,
@@ -48,7 +48,7 @@
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		class="sheet"
-		role="dialog"
+		use:keepFocusInside role="dialog"
 		aria-modal="true"
 		tabindex="-1"
 		aria-label={title}

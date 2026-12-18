@@ -13,7 +13,7 @@
 	 * 1 件ずつ外せるようにします。外すと、次からまた尋ねます。
 	 * アプリを終えるか［AI を止める］を押すと、全部外れます（保存しません）。
 	 */
-	import { safeFocus } from '$lib/dialog-focus';
+	import { keepFocusInside, safeFocus } from '$lib/dialog-focus';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	interface Props {
@@ -37,7 +37,7 @@
 		if (event.target === event.currentTarget) onClose();
 	}}
 >
-	<div class="dialog" role="dialog" aria-modal="true" aria-label={i18n.t('standing.title')}>
+	<div class="dialog" use:keepFocusInside role="dialog" aria-modal="true" aria-label={i18n.t('standing.title')}>
 		<header class="head">
 			<h2>{i18n.t('standing.title')}</h2>
 		</header>

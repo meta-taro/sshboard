@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { keepFocusInside } from '$lib/dialog-focus';
 	/**
 	 * **キー操作の一覧**（UI 案・2026-10-21 のヘルプ）。
 	 *
@@ -53,7 +54,7 @@
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		class="sheet"
-		role="dialog"
+		use:keepFocusInside role="dialog"
 		aria-modal="true"
 		tabindex="-1"
 		aria-label={i18n.t('help.keys')}

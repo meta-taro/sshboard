@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { keepFocusInside } from '$lib/dialog-focus';
 	/**
 	 * 「sshboard について」。
 	 *
@@ -91,7 +92,7 @@
 		if (event.target === event.currentTarget) onClose();
 	}}
 >
-	<div class="dialog" role="dialog" aria-modal="true" aria-label={i18n.t('about.title')}>
+	<div class="dialog" use:keepFocusInside role="dialog" aria-modal="true" aria-label={i18n.t('about.title')}>
 		<header class="head">
 			<h2>{i18n.t('about.title')}</h2>
 		</header>

@@ -21,7 +21,7 @@
 	 * - 期限は 1・3・24 時間。**24 時間より長くは出せません**（実行体も断ります）
 	 * - 人が打っている端末は取りません。アプリを終えるか［AI を止める］で外れます
 	 */
-	import { safeFocus } from '$lib/dialog-focus';
+	import { keepFocusInside, safeFocus } from '$lib/dialog-focus';
 	import { i18n } from '$lib/i18n/i18n.svelte';
 
 	interface Props {
@@ -63,7 +63,7 @@
 		if (event.target === event.currentTarget) onClose();
 	}}
 >
-	<div class="dialog" role="dialog" aria-modal="true" aria-label={i18n.t('grant.title')}>
+	<div class="dialog" use:keepFocusInside role="dialog" aria-modal="true" aria-label={i18n.t('grant.title')}>
 		<header class="head">
 			<h2>{i18n.t('grant.title')}</h2>
 		</header>

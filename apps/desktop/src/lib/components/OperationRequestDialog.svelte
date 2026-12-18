@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { keepFocusInside } from '$lib/dialog-focus';
 	/**
 	 * **AI が状態を変える操作を走らせたい**（D45 / D47 / Issue #17）。
 	 *
@@ -122,7 +123,7 @@
 <div class="backdrop" role="presentation">
 	<div
 		class="dialog consent"
-		role="alertdialog"
+		use:keepFocusInside role="alertdialog"
 		aria-modal="true"
 		aria-label={i18n.t('operation.request.title')}
 	>

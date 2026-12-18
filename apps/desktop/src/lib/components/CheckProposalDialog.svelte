@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { keepFocusInside } from '$lib/dialog-focus';
 	/** 実行体の `Step`（基準は平たく並ぶ）。 */
 	export type ProposedStep = {
 		readonly: string;
@@ -53,7 +54,7 @@
 	-->
 	<div
 		class="dialog"
-		role="dialog"
+		use:keepFocusInside={{ take: false }} role="dialog"
 		aria-modal="true"
 		tabindex="-1"
 		aria-label={i18n.t('checkProposal.title')}

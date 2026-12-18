@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { keepFocusInside } from '$lib/dialog-focus';
 	/**
 	 * 接続情報の書き出し／取り込み（D18）。
 	 *
@@ -127,7 +128,7 @@
 >
 	<div
 		class="dialog"
-		role="dialog"
+		use:keepFocusInside role="dialog"
 		aria-modal="true"
 		aria-label={mode === 'export' ? i18n.t('bundle.export.title') : i18n.t('bundle.import.title')}
 	>
