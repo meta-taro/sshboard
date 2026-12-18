@@ -400,7 +400,8 @@
 		border: 0;
 		border-radius: var(--r-pill);
 		background: var(--accent-soft);
-		color: var(--accent);
+		/* 薄い青の地に素の青は 4.18:1（axe）。文字色を少し混ぜて 4.5:1 を超える。 */
+		color: color-mix(in srgb, var(--accent) 75%, var(--fg));
 		box-shadow: inset 0 0 0 1px var(--accent);
 		font: inherit;
 		font-size: var(--text-control);

@@ -14,6 +14,7 @@ import { defineConfig, devices } from '@playwright/test';
  * 測るのは窓の枠（ヘッダー）なので、それで構いません。
  */
 const PORT = 14200;
+const SITE_PORT = 14201;
 
 export default defineConfig({
 	testDir: 'tests/layout',
@@ -27,10 +28,19 @@ export default defineConfig({
 		{ name: 'chromium', use: { ...devices['Desktop Chrome'] } },
 		{ name: 'webkit', use: { ...devices['Desktop Safari'] } }
 	],
-	webServer: {
-		command: `pnpm exec vite dev --port ${PORT} --strictPort`,
-		url: `http://127.0.0.1:${PORT}`,
-		reuseExistingServer: !process.env.CI,
-		timeout: 120_000
-	}
+	webServer: [
+		{
+			command: `pnpm exec vite dev --port ${PORT} --strictPort`,
+			url: `http://127.0.0.1:${PORT}`,
+			reuseExistingServer: !process.env.CI,
+			timeout: 120_000
+		},
+		{
+			// **配布ページ**（site/）。読み上げ・コントラストを、アプリと同じ物差しで測るため（2026-12-18）。
+			command: `pnpm exec vite ../../site --host 127.0.0.1 --port ${SITE_PORT} --strictPort`,
+			url: `http://127.0.0.1:${SITE_PORT}`,
+			reuseExistingServer: !process.env.CI,
+			timeout: 120_000
+		}
+	]
 });

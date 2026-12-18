@@ -46,12 +46,14 @@
 	{#if lines.length === 0}
 		<p class="empty">{i18n.t('transfer.empty')}</p>
 	{:else}
-		<ol>
+		<!-- 一覧だけがスクロールするので、キーボードでも入れるようにする（axe・2026-12-18）。 -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<ol tabindex="0" aria-label={i18n.t('transfer.label')}>
 			<!-- **新しいものを上に。**いま起きていることを探させない。 -->
 			{#each [...lines].reverse() as line (line.seq)}
 				<li class:refused={line.outcome === 'refused'}>
 					<!-- 向き。**↑ が上げる、↓ が落とす。**読み上げには文字で渡します。 -->
-					<span class="dir" aria-label={i18n.t(`transfer.${line.direction}`)}>
+					<span class="dir" role="img" aria-label={i18n.t(`transfer.${line.direction}`)}>
 						<Icon name={line.direction === 'up' ? 'arrow-up' : 'arrow-down'} size={11} />
 					</span>
 					<!--

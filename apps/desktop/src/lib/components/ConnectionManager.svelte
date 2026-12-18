@@ -680,7 +680,9 @@
 								{#if item.tag}
 									<span
 										class="row-tag"
-										style:color={item.color ? `var(--mark-${item.color})` : 'var(--fg-faint)'}
+										style:color={item.color
+											? `color-mix(in srgb, var(--mark-${item.color}) 55%, var(--fg))`
+											: 'var(--fg-muted)'}
 										data-secret
 									>
 										{item.tag}

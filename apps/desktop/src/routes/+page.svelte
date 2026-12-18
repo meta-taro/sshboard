@@ -4075,6 +4075,16 @@
 	}
 	/* 空の面は、言葉と［端末を開く］を真ん中に縦に並べる。 */
 	.terminal-core.empty {
+		/*
+		 * **端末の面は、明るい配色でもいつも暗い**（2026-12-18・axe）。
+		 * 明るい配色の文字色のまま載せると、薄い字が 3.3:1 になっていました。
+		 * この面の中だけ、暗い配色の値を当てます。
+		 */
+		--fg: #e8eaed;
+		--fg-faint: #8a929d;
+		--accent: #8cc2ff;
+		--shell-bg: rgba(255, 255, 255, 0.03);
+		--hairline-strong: rgba(255, 255, 255, 0.1);
 		display: flex;
 		flex-direction: column;
 		align-items: center;

@@ -662,7 +662,12 @@
 	<div class="bar shell">
 		<div class="core">
 			{#if session.all.length > 0}
-				<div class="conn-tabs" role="tablist">
+				<!--
+					**タブの列ではなく、切り替えの釦の群れ**（2026-12-18・axe）。
+					各接続の横に［切断］が並ぶので、タブの列（中にタブしか置けない）にすると
+					読み上げが「列の中に知らない物がある」と読み違えます。
+				-->
+				<div class="conn-tabs" role="group" aria-label={i18n.t('tab.connections')}>
 					{#each session.all as held (held.id)}
 						<div
 							class="conn-tab"
@@ -671,8 +676,7 @@
 						>
 							<button
 								type="button"
-								role="tab"
-								aria-selected={held.id === session.activeId}
+								aria-pressed={held.id === session.activeId}
 								onclick={() => switchTo(held.id)}
 								title={held.fingerprint}
 							>

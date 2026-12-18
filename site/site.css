@@ -5,8 +5,8 @@
 :root {
   --bg: #ffffff; --bg-soft: #f6f7f9; --bg-tint: #e3f2ec; --surface: #ffffff;
   --line: #e3e5ea; --line-strong: #cfd3da;
-  --ink: #14161b; --ink-2: #3a3f4b; --ink-3: #5d6471; --ink-4: #8a909b;
-  --accent: #1f6b58; --accent-2: #17554a; --accent-soft: rgba(31,107,88,.10);
+  --ink: #14161b; --ink-2: #3a3f4b; --ink-3: #5d6471; --ink-4: #646b78; /* 薄い字も 4.5:1 を超える（以前 2.99:1・2026-12-18） */
+  --accent: #1f6b58; --accent-2: #17554a; --on-accent: #ffffff; --accent-soft: rgba(31,107,88,.10);
   --hole: #a95f00; --hole-soft: #fff3e0; --wait: #526079; --wait-soft: #eef1f6; --ok: #1a7f3f; --ok-soft: #e7f5ec;
   --shadow: 0 1px 2px rgba(20,24,40,.06), 0 12px 32px rgba(20,24,40,.10);
   --radius: 14px; --max: 1120px;
@@ -18,8 +18,8 @@
   :root {
     --bg: #0b0c0f; --bg-soft: #111317; --bg-tint: #0f2a22; --surface: #111317;
     --line: #23262d; --line-strong: #34373f;
-    --ink: #f5f6f8; --ink-2: #d2d7e0; --ink-3: #9aa1ad; --ink-4: #6c727d;
-    --accent: #4fd6ae; --accent-2: #7be3c4; --accent-soft: rgba(79,214,174,.14);
+    --ink: #f5f6f8; --ink-2: #d2d7e0; --ink-3: #9aa1ad; --ink-4: #8a909b;
+    --accent: #4fd6ae; --accent-2: #7be3c4; --on-accent: #0b0c0f; /* 明るい緑に白字は 1.81:1 */ --accent-soft: rgba(79,214,174,.14);
     --hole: #e8a94a; --hole-soft: rgba(232,169,74,.12); --wait: #9aa6be; --wait-soft: rgba(154,166,190,.12); --ok: #4cc272; --ok-soft: rgba(76,194,114,.12);
     --shadow: 0 1px 2px rgba(0,0,0,.4), 0 16px 40px rgba(0,0,0,.45);
     color-scheme: dark;
@@ -58,8 +58,8 @@ pre code { background: none; border: 0; padding: 0; }
 /* ---- ボタン ---- */
 .btn { display: inline-flex; align-items: center; gap: 8px; font: 600 15px/1 var(--sans); padding: 13px 20px; border-radius: 10px; border: 1px solid transparent; text-decoration: none; cursor: pointer; transition: transform .12s, background .12s, box-shadow .12s; }
 .btn:active { transform: translateY(1px); }
-.btn-primary { background: var(--accent); color: #fff; box-shadow: 0 6px 18px rgba(31,107,88,.28); }
-.btn-primary:hover { background: var(--accent-2); color: #fff; }
+.btn-primary { background: var(--accent); color: var(--on-accent); box-shadow: 0 6px 18px rgba(31,107,88,.28); }
+.btn-primary:hover { background: var(--accent-2); color: var(--on-accent); }
 .btn-ghost { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
 .btn-ghost:hover { background: var(--bg-soft); color: var(--ink); }
 .btn small { font-weight: 500; opacity: .8; }

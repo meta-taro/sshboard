@@ -268,7 +268,7 @@ describe('接続を切り替えたら、道のりは持ち越さない', () => {
 		expect(remoteButton(i18n.t('files.back')).disabled).toBe(false);
 
 		// Act —— test-b のタブへ。
-		await fireEvent.click(screen.getByRole('tab', { name: 'test-b' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'test-b' }));
 		await waitFor(() =>
 			expect(sent('remote_list_dir').at(-1)).toEqual({ connection: 'test-b', path: '.' })
 		);

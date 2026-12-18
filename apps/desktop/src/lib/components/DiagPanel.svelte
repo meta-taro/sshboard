@@ -76,7 +76,9 @@
 	{#if found.length === 0}
 		<p class="empty">{i18n.t('diag.empty')}</p>
 	{:else}
-		<ol class="diag-list">
+		<!-- 一覧だけがスクロールするので、キーボードでも入れるようにする（axe・2026-12-18）。 -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<ol class="diag-list" tabindex="0" aria-label={i18n.t('diag.label')}>
 			{#each shown as event (event.seq)}
 				<li class={event.level}>
 					<!-- **起動からの経過。**日付ではありません（秒に直して出します）。 -->
