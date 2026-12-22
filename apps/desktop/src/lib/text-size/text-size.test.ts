@@ -25,7 +25,8 @@ describe('isTextSize', () => {
 describe('the sizes themselves', () => {
 	test('are ordered from smallest to largest', () => {
 		// **この並びが「1 段上げる / 下げる」の順序**なので、崩れると操作が逆になる。
-		expect([...TEXT_SIZES]).toEqual(['small', 'normal', 'large', 'xlarge']);
+		// `xxlarge` は 200%（2026-12-22・WCAG が求める大きさ）。
+		expect([...TEXT_SIZES]).toEqual(['small', 'normal', 'large', 'xlarge', 'xxlarge']);
 	});
 
 	test('include a normal size, which is the default', () => {
@@ -51,7 +52,8 @@ describe('stepping', () => {
 	test('stops at the ends instead of wrapping around', () => {
 		// 一周させると、**行き過ぎたことに気づけない。**
 		expect(step('small', -1)).toBe('small');
-		expect(step('xlarge', 1)).toBe('xlarge');
+		expect(step('xxlarge', 1)).toBe('xxlarge');
+		expect(step('xlarge', 1)).toBe('xxlarge');
 	});
 
 	test('moves one step at a time', () => {

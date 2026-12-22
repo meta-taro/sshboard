@@ -436,6 +436,7 @@ export const de: Catalog = {
 	"text.normal": "Normal",
 	"text.large": "Groß",
 	"text.xlarge": "Sehr groß",
+	"text.xxlarge": "Am größten",
 	// 初動で迷わせない。**繋がるまでの 3 手順。**
 	"files.step1": "Oben einen Server wählen und auf Verbinden drücken.",
 	"files.step2": "Beim ersten Mal den angezeigten Fingerabdruck prüfen und hinterlegen.",
@@ -1095,6 +1096,7 @@ export const fr: Catalog = {
 	"text.normal": "Normal",
 	"text.large": "Grand",
 	"text.xlarge": "Très grand",
+	"text.xxlarge": "Le plus grand",
 	// 初動で迷わせない。**繋がるまでの 3 手順。**
 	"files.step1": "Choisissez un serveur ci-dessus, puis appuyez sur Connecter.",
 	"files.step2": "La première fois, vérifiez l'empreinte affichée et enregistrez-la.",
@@ -1754,6 +1756,7 @@ export const es: Catalog = {
 	"text.normal": "Normal",
 	"text.large": "Grande",
 	"text.xlarge": "Muy grande",
+	"text.xxlarge": "El más grande",
 	// 初動で迷わせない。**繋がるまでの 3 手順。**
 	"files.step1": "Elija un servidor arriba y pulse Conectar.",
 	"files.step2": "La primera vez, compruebe la huella mostrada y regístrela.",

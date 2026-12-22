@@ -1307,7 +1307,8 @@
 	.panes {
 		display: grid;
 		/* **取り分は割合で持つ。**ピクセルで持つと、窓を広げたとき片側だけが伸びる。 */
-		grid-template-columns: calc(var(--pane-ratio, 0.5) * 100%) auto 1fr;
+		grid-template-columns: calc(var(--pane-ratio, 0.5) * 100%) auto minmax(0, 1fr);
+		/* `minmax(0, …)`：字が大きいと、右の面が中身の幅より狭まれず窓の外へ押し出していた（200%・2026-12-22）。 */
 		gap: 0.5rem;
 		min-height: 0;
 		flex: 1 1 auto;
@@ -1443,6 +1444,8 @@
 	}
 
 	.pane header {
+		/* 字が大きい（200%）と、釦と場所の欄が 1 行に収まらない。折り返して窓の中に留める。 */
+		flex-wrap: wrap;
 	}
 
 	.pane footer {
@@ -1452,6 +1455,7 @@
 	.path {
 		flex: 1 1 auto;
 		min-width: 0;
+		flex-basis: 8rem;
 		font-family: var(--font-mono);
 		font-size: var(--text-sm);
 	}
@@ -1517,6 +1521,13 @@
 		display: flex;
 		align-items: center;
 		gap: 0.4rem;
+		min-width: 0;
+		/* 字が大きい（200%）と「作る」が窓の外へ押し出される。折り返して窓の中に留める。 */
+		flex-wrap: wrap;
+	}
+
+	.sending > input {
+		flex: 1 1 8rem;
 		min-width: 0;
 	}
 

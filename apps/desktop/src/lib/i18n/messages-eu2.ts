@@ -436,6 +436,7 @@ export const ptBR: Catalog = {
 	"text.normal": "Normal",
 	"text.large": "Grande",
 	"text.xlarge": "Muito grande",
+	"text.xxlarge": "O maior",
 	// 初動で迷わせない。**繋がるまでの 3 手順。**
 	"files.step1": "Escolha um servidor acima e aperte Conectar.",
 	"files.step2": "Na primeira vez, confira a impressão mostrada e registre.",
@@ -1095,6 +1096,7 @@ export const ru: Catalog = {
 	"text.normal": "Обычный",
 	"text.large": "Крупный",
 	"text.xlarge": "Очень крупный",
+	"text.xxlarge": "Самый крупный",
 	// 初動で迷わせない。**繋がるまでの 3 手順。**
 	"files.step1": "Выберите сервер выше и нажмите «Подключиться».",
 	"files.step2": "В первый раз сверьте показанный отпечаток и запишите его.",
@@ -1754,6 +1756,7 @@ export const it: Catalog = {
 	"text.normal": "Normale",
 	"text.large": "Grande",
 	"text.xlarge": "Molto grande",
+	"text.xxlarge": "Il più grande",
 	// 初動で迷わせない。**繋がるまでの 3 手順。**
 	"files.step1": "Scegli un server qui sopra e premi Connetti.",
 	"files.step2": "La prima volta, verifica l'impronta mostrata e registrala.",

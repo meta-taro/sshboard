@@ -50,24 +50,24 @@ test('almost every piece of text grows when the text size is set to extra large'
 });
 
 /**
- * **「特大」でも崩れない**（2026-12-22）。字が本当に伸びるようになったので、
+ * **「特大」「最大」（200%）でも崩れない**（2026-12-22）。字が本当に伸びるようになったので、
  * 伸びた字で見栄えの物差しを当てます。窓の大きさは見栄えの試験と同じ 3 つ。
  */
-for (const [width, height] of [
+for (const size of ['xlarge', 'xxlarge'] as const) for (const [width, height] of [
 	[860, 600],
 	[1100, 700],
 	[1400, 900]
 ] as const) {
-	test(`nothing breaks on any view at extra large text · ${width}×${height}`, async ({ page }) => {
-		await page.addInitScript(() => {
+	test(`nothing breaks on any view at ${size} text · ${width}×${height}`, async ({ page }) => {
+		await page.addInitScript((s) => {
 			try {
-				localStorage.setItem('sshboard-text-size', 'xlarge');
+				localStorage.setItem('sshboard-text-size', s);
 			} catch {
 				// 保存できなければ下で属性を直に当てる。
 			}
-		});
+		}, size);
 		await stage(page, 'busy', { locale: 'ja', theme: 'light', width, height });
-		await page.evaluate(() => document.documentElement.setAttribute('data-text-size', 'xlarge'));
+		await page.evaluate((s) => document.documentElement.setAttribute('data-text-size', s), size);
 		const tabs = page.locator('nav.tabs button');
 		const problems: string[] = [];
 		for (let n = 0; n < (await tabs.count()); n += 1) {

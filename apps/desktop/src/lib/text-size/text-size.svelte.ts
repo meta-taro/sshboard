@@ -12,13 +12,13 @@
  * （`app.html` で当てています）。
  */
 
-export type TextSize = 'small' | 'normal' | 'large' | 'xlarge';
+export type TextSize = 'small' | 'normal' | 'large' | 'xlarge' | 'xxlarge';
 
 /** `app.html` と同じ鍵。**片方だけ変えると、最初の一瞬だけ別の大きさになる。** */
 export const TEXT_SIZE_STORAGE_KEY = 'sshboard-text-size';
 
 /** 小さい順。**この並びが「1 段上げる / 下げる」の順序です。** */
-export const TEXT_SIZES: readonly TextSize[] = ['small', 'normal', 'large', 'xlarge'];
+export const TEXT_SIZES: readonly TextSize[] = ['small', 'normal', 'large', 'xlarge', 'xxlarge'];
 
 /**
  * 端末（xterm.js）の字の大きさ。**px で指定するしかないので、ここに表を持ちます。**
@@ -30,11 +30,13 @@ const TERMINAL_PX: Record<TextSize, number> = {
 	small: 11,
 	normal: 12,
 	large: 14,
-	xlarge: 16
+	xlarge: 16,
+	// 200%（2026-12-22）。WCAG が求める「字を 2 倍にしても読める・使える」の段。
+	xxlarge: 24
 };
 
 export function isTextSize(value: string | null): value is TextSize {
-	return value === 'small' || value === 'normal' || value === 'large' || value === 'xlarge';
+	return value === 'small' || value === 'normal' || value === 'large' || value === 'xlarge' || value === 'xxlarge';
 }
 
 class TextSizeController {

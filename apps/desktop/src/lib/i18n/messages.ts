@@ -472,6 +472,7 @@ const en = {
 	"text.normal": "Normal",
 	"text.large": "Large",
 	"text.xlarge": "X-Large",
+	"text.xxlarge": "XX-Large",
 	// 初動で迷わせない。**繋がるまでの 3 手順。**
 	"files.step1": "Pick a server above, then press Connect.",
 	"files.step2": "The first time, check the fingerprint shown and register it.",
@@ -1172,6 +1173,7 @@ const ja: Catalog = {
 	"text.normal": "標準",
 	"text.large": "大",
 	"text.xlarge": "特大",
+	"text.xxlarge": "最大",
 	// 初動で迷わせない。**繋がるまでの 3 手順。**
 	"files.step1": "上の一覧からサーバーを選び、［接続］を押す。",
 	"files.step2": "初めての相手なら、出てくる指紋を確かめて登録する。",

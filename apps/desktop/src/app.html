@@ -25,7 +25,7 @@
 				}
 				// 文字サイズも同じ理由でここ。鍵は text-size.svelte.ts と揃えること。
 				const size = localStorage.getItem('sshboard-text-size');
-				if (size === 'small' || size === 'large' || size === 'xlarge') {
+				if (size === 'small' || size === 'large' || size === 'xlarge' || size === 'xxlarge') {
 					document.documentElement.setAttribute('data-text-size', size);
 				}
 			} catch (_) {

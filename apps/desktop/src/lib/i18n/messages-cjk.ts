@@ -436,6 +436,7 @@ export const ko: Catalog = {
 	"text.normal": "보통",
 	"text.large": "크게",
 	"text.xlarge": "아주 크게",
+	"text.xxlarge": "가장 크게",
 	// 初動で迷わせない。**繋がるまでの 3 手順。**
 	"files.step1": "위 목록에서 서버를 고르고 [연결]을 누릅니다.",
 	"files.step2": "처음이라면 표시된 지문을 확인하고 등록합니다.",
@@ -1095,6 +1096,7 @@ export const zhCN: Catalog = {
 	"text.normal": "标准",
 	"text.large": "大",
 	"text.xlarge": "特大",
+	"text.xxlarge": "最大",
 	// 初動で迷わせない。**繋がるまでの 3 手順。**
 	"files.step1": "在上面选一台服务器，按［连接］。",
 	"files.step2": "第一次连接时，核对显示的指纹并登记。",
@@ -1754,6 +1756,7 @@ export const zhTW: Catalog = {
 	"text.normal": "標準",
 	"text.large": "大",
 	"text.xlarge": "特大",
+	"text.xxlarge": "最大",
 	// 初動で迷わせない。**繋がるまでの 3 手順。**
 	"files.step1": "在上面選一台伺服器，按［連線］。",
 	"files.step2": "第一次連線時，核對顯示的指紋並登記。",

@@ -622,6 +622,9 @@ The terminal draws its text on a canvas, so a screen reader (VoiceOver, NVDA) ca
 read it until you turn on **Read the terminal aloud** in the menu. It is off by default
 because it slows the terminal down when a lot of output arrives.
 
+Text can be made larger from the menu, up to **200%**. The screen tests check that the
+text really grows and that no view breaks at 130% and 200% in three window sizes.
+
 ### Local test server
 
 **It does not touch your servers at all.** It creates a throwaway key and brings up one
