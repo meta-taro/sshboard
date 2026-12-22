@@ -46,10 +46,29 @@ export async function lookFindings(page: Page): Promise<string[]> {
 		};
 		// 伏せた画面の塗り潰しなどは測らない。
 		const textBox = (el: Element): DOMRect | null => {
-			const range = document.createRange();
-			range.selectNodeContents(el);
-			const r = range.getBoundingClientRect();
-			return r.width > 0 ? r : null;
+			// **「…」で切る子の中の字は、その子の箱までしか数えない**（2026-12-22）。
+			// 切られて見えない部分まで数えると、名前を正しく「…」で収めた行を
+			// 「はみ出している」と言っていた（文字を大きくしたときの接続の一覧）。
+			let left = Infinity;
+			let right = -Infinity;
+			const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+			for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+				if (!node.textContent?.trim()) continue;
+				const range = document.createRange();
+				range.selectNodeContents(node);
+				let r = range.getBoundingClientRect();
+				if (r.width === 0) continue;
+				for (let up = node.parentElement; up && up !== el.parentElement; up = up.parentElement) {
+					if (getComputedStyle(up).textOverflow === 'ellipsis') {
+						const clip = up.getBoundingClientRect();
+						r = new DOMRect(Math.max(r.left, clip.left), r.top, Math.min(r.right, clip.right) - Math.max(r.left, clip.left), r.height);
+						break;
+					}
+				}
+				left = Math.min(left, r.left);
+				right = Math.max(right, r.right);
+			}
+			return right > left ? new DOMRect(left, 0, right - left, 0) : null;
 		};
 
 		// 1. 字が切れている・はみ出している（釦・タブ・札）

@@ -1253,6 +1253,16 @@
 		gap: 0.4rem;
 	}
 
+	/*
+	 * **行の中身は、行の幅を超えない**（2026-12-22・文字を大きくしたとき）。
+	 * 縦に並べる flex の子は中身の幅のまま並ぶので、字が大きいと
+	 * 「柵なし · AI は読むだけ」が行の外へはみ出していました。
+	 */
+	.row > * {
+		max-width: 100%;
+		min-width: 0;
+	}
+
 	/* **消す口。**目立たせませんが、**探さなくても見つかる**所に置きます。 */
 	.forget {
 		margin-left: 0.4rem;
@@ -1490,6 +1500,7 @@
 		font-size: var(--text-xs);
 		color: var(--fg-faint);
 		min-width: 0;
+		flex-wrap: wrap;
 	}
 
 	.row-fence.open {
