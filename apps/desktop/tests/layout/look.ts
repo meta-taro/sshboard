@@ -13,6 +13,9 @@ import type { Page } from '@playwright/test';
  * 4. **窓の外へ出る** —— 右上の × が 2 段目へ落ちた（0.1.27）・横スクロール
  * 5. **押せないほど小さい釦** —— 素の釦が 20px に潰れた
  * 6. **引き伸ばされたチェックボックス** —— 入力欄の高さが当たり、上下に細い線が出た（#28・0.1.31）
+ * 7. **巻き取る箱から抜ける絶対配置** —— 読み上げ用の 1px の字が箱の外の基準で置かれ、
+ *    箱の中で下にあるとき窓ごと縦スクロールが出た（Linux の WebKit・200%・2026-12-23）。
+ *    字の幅で位置が変わるので、**その日の字の形では窓の中に収まっていても**拾う
  *
  * 見つけたものを、**何がどこで**の文で返します（空なら崩れ無し）。
  */
@@ -141,6 +144,19 @@ export async function lookFindings(page: Page): Promise<string[]> {
 			const r = el.getBoundingClientRect();
 			if (r.right > window.innerWidth + SLACK || r.left < -SLACK) {
 				found.push(`窓の外へ出ている: ${label(el)}`);
+			}
+		}
+
+		// 7. 巻き取る箱の中の絶対配置が、箱より外の物を基準にしている（箱で切られず、窓を押し広げる）
+		for (const el of document.querySelectorAll('body *')) {
+			if (getComputedStyle(el).position !== 'absolute' || !shown(el)) continue;
+			const base = (el as HTMLElement).offsetParent;
+			for (let up = el.parentElement; up && up !== base; up = up.parentElement) {
+				const cs = getComputedStyle(up);
+				if (!/(auto|scroll|hidden|clip)/.test(cs.overflowY + cs.overflowX)) continue;
+				if (base && !base.contains(up)) break;
+				found.push(`巻き取る箱から抜ける絶対配置: ${label(el)} ⊄ ${label(up)}`);
+				break;
 			}
 		}
 
