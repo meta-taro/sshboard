@@ -621,3 +621,22 @@ input[type='checkbox']:disabled {
 	outline: 2px solid var(--accent);
 	outline-offset: 2px;
 }
+
+/*
+ * **Windows のハイコントラスト（強制色）でも「いま選んでいる物」が見える**（2026-12-23）。
+ *
+ * 強制色では地の色が OS の色で塗り潰され、選んだタブも選んでいないタブも同じ地になります
+ * （選んだ印が地の色だけだった）。選んだ物だけ OS の「選択」の色で塗ります。
+ * 部品ごとの規則の方が強いので、ここだけ `!important` で上書きします。
+ * 印は読み上げ向けの属性（`aria-pressed`・`aria-selected`・`aria-current`）から取ります ——
+ * 見た目の印と、読み上げで聞こえる印が食い違わないように。
+ */
+@media (forced-colors: active) {
+	[aria-pressed='true'],
+	[aria-selected='true'],
+	[aria-current]:not([aria-current='false']) {
+		forced-color-adjust: none;
+		background: Highlight !important;
+		color: HighlightText !important;
+	}
+}

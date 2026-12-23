@@ -625,6 +625,10 @@ because it slows the terminal down when a lot of output arrives.
 Text can be made larger from the menu, up to **200%**. The screen tests check that the
 text really grows and that no view breaks at 130% and 200% in three window sizes.
 
+In Windows high contrast (forced colors), the chosen tab or toggle is painted in the
+system's highlight colour, and the keyboard focus keeps a visible ring. The screen tests
+turn forced colors on and check every view and every dialog for both.
+
 ### Local test server
 
 **It does not touch your servers at all.** It creates a throwaway key and brings up one

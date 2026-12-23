@@ -1340,7 +1340,8 @@
 	}
 
 	.splitter:focus-visible {
-		outline: none;
+		/* 透明の輪を残す。普段は見えず、ハイコントラスト（強制色）では OS の色で描かれる（影は強制色で消える）。 */
+		outline: 2px solid transparent;
 	}
 
 	.manager.dragging {
@@ -1391,7 +1392,8 @@
 
 	input:not([type='radio']):not([type='checkbox']):focus,
 	textarea:focus {
-		outline: none;
+		/* 透明の輪を残す。普段は見えず、ハイコントラスト（強制色）では OS の色で描かれる（影は強制色で消える）。 */
+		outline: 2px solid transparent;
 		box-shadow:
 			inset 0 0 0 1px var(--accent),
 			0 0 0 3px var(--accent-soft);

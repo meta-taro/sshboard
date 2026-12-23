@@ -2071,6 +2071,7 @@
 				type="button"
 				data-agent-view="connections"
 				class:active={view === 'connections'}
+				aria-current={view === 'connections' ? 'page' : undefined}
 				onclick={() => humanShows('connections')}
 			>
 				<Icon name="server" />
@@ -2080,6 +2081,7 @@
 				type="button"
 				data-agent-view="files"
 				class:active={view === 'files'}
+				aria-current={view === 'files' ? 'page' : undefined}
 				onclick={() => humanShows('files')}
 			>
 				<Icon name="folder" />
@@ -2089,6 +2091,7 @@
 				type="button"
 				data-agent-view="console"
 				class:active={view === 'console'}
+				aria-current={view === 'console' ? 'page' : undefined}
 				onclick={() => humanShows('console')}
 			>
 				<Icon name="terminal" />
@@ -2098,6 +2101,7 @@
 				type="button"
 				data-agent-view="band"
 				class:active={view === 'band'}
+				aria-current={view === 'band' ? 'page' : undefined}
 				onclick={() => humanShows('band')}
 			>
 				<Icon name="activity" />
@@ -2107,6 +2111,7 @@
 				type="button"
 				data-agent-view="diag"
 				class:active={view === 'diag'}
+				aria-current={view === 'diag' ? 'page' : undefined}
 				onclick={() => humanShows('diag')}
 			>
 				<Icon name="warning" />
@@ -2119,6 +2124,7 @@
 			<button
 				type="button"
 				class:active={view === 'passwords'}
+				aria-current={view === 'passwords' ? 'page' : undefined}
 				onclick={() => void showPasswords()}
 			>
 				<Icon name="key" />
@@ -4208,7 +4214,8 @@
 	}
 	/* 出力の面の道の欄。**白い線の枠が残っていました**（写真で判明）。他の入力と同じ輪に。 */
 	.stream-head .path:focus {
-		outline: none;
+		/* 透明の輪を残す。普段は見えず、ハイコントラスト（強制色）では OS の色で描かれる（影は強制色で消える）。 */
+		outline: 2px solid transparent;
 		box-shadow:
 			inset 0 0 0 1px var(--accent),
 			0 0 0 3px var(--accent-soft);
