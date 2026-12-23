@@ -1265,11 +1265,15 @@ async fn a_capped_read_returns_a_small_file_whole() {
 // （`root/config.yml -> /etc/app/config.yml`・`root/current -> /opt/x`）。
 
 fn fresh(prefix: &str) -> String {
+    // **時刻だけでは重なる**（2026-12-23）。macOS の時計はマイクロ秒刻みで、並んで走る試験が
+    // 同じ名前の場所を掴み、人がリンク越しに書いた物が別の試験の「囲いの外」に現れた。
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or_default();
-    format!("{prefix}-{}-{nanos}", std::process::id())
+    format!("{prefix}-{}-{nanos}-{seq}", std::process::id())
 }
 
 /// 囲い（`…/root`）と、その隣の囲いの外（`…/outside`）を作って繋ぐ。
@@ -1297,7 +1301,12 @@ async fn sh(session: &SshSession, command: &str) -> String {
 
 fn refused_as(result: Result<impl std::fmt::Debug, SshError>, expected: Refusal, what: &str) {
     match result {
-        Err(SshError::WriteRefused(why)) => assert_eq!(why, expected, "{what}"),
+        // 辿った先（`resolved`）はサーバーの解き方で綴りが変わるので、断った理由の種類で比べる。
+        Err(SshError::WriteRefused(why)) => assert_eq!(
+            std::mem::discriminant(&why),
+            std::mem::discriminant(&expected),
+            "{what}: {why:?}"
+        ),
         other => panic!("{what}: 断っていない {other:?}"),
     }
 }
@@ -1372,25 +1381,45 @@ async fn an_ai_write_through_a_symlinked_directory_is_refused() {
     .await;
     let through = format!("{root}/current");
 
+    // **断った返事に、辿った先が書いてある**（人が次に何を許せばよいか分かるように）。
+    let real_outside = sh(&session, &format!("realpath {outside}")).await;
+    match session
+        .upload(Actor::Ai, &format!("{through}/named.txt"), b"x")
+        .await
+    {
+        Err(SshError::WriteRefused(Refusal::ResolvesOutsideScope { resolved })) => assert_eq!(
+            resolved,
+            format!("{}/named.txt", real_outside.trim()),
+            "辿った先が違う"
+        ),
+        other => panic!("辿った先で断っていない: {other:?}"),
+    }
+
     refused_as(
         session
             .upload(Actor::Ai, &format!("{through}/planted.txt"), b"x")
             .await,
-        Refusal::ResolvesOutsideScope,
+        Refusal::ResolvesOutsideScope {
+            resolved: String::new(),
+        },
         "リンクの先への書き込み",
     );
     refused_as(
         session
             .ensure_dir(Actor::Ai, &format!("{through}/made/deeper"))
             .await,
-        Refusal::ResolvesOutsideScope,
+        Refusal::ResolvesOutsideScope {
+            resolved: String::new(),
+        },
         "リンクの先でのディレクトリ作成",
     );
     refused_as(
         session
             .remove_file(Actor::Ai, &format!("{through}/kept.txt"))
             .await,
-        Refusal::ResolvesOutsideScope,
+        Refusal::ResolvesOutsideScope {
+            resolved: String::new(),
+        },
         "リンクの先の削除",
     );
     refused_as(
@@ -1401,7 +1430,9 @@ async fn an_ai_write_through_a_symlinked_directory_is_refused() {
                 &format!("{through}/mine.txt"),
             )
             .await,
-        Refusal::ResolvesOutsideScope,
+        Refusal::ResolvesOutsideScope {
+            resolved: String::new(),
+        },
         "リンクの先への持ち出し",
     );
     refused_as(
@@ -1412,7 +1443,9 @@ async fn an_ai_write_through_a_symlinked_directory_is_refused() {
                 &format!("{root}/taken.txt"),
             )
             .await,
-        Refusal::ResolvesOutsideScope,
+        Refusal::ResolvesOutsideScope {
+            resolved: String::new(),
+        },
         "リンクの先からの持ち込み",
     );
 

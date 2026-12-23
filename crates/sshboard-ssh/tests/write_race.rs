@@ -136,7 +136,12 @@ impl Fenced {
 
 fn refused_as(result: Result<impl std::fmt::Debug, SshError>, expected: Refusal, what: &str) {
     match result {
-        Err(SshError::WriteRefused(why)) => assert_eq!(why, expected, "{what}"),
+        // 辿った先（`resolved`）はサーバーの解き方で綴りが変わるので、断った理由の種類で比べる。
+        Err(SshError::WriteRefused(why)) => assert_eq!(
+            std::mem::discriminant(&why),
+            std::mem::discriminant(&expected),
+            "{what}: {why:?}"
+        ),
         other => panic!("{what}: 断っていない {other:?}"),
     }
 }
@@ -237,7 +242,9 @@ async fn a_parent_swapped_for_a_link_after_the_check_does_not_carry_an_ai_upload
 
     refused_as(
         result,
-        Refusal::ResolvesOutsideScope,
+        Refusal::ResolvesOutsideScope {
+            resolved: String::new(),
+        },
         "親がリンクへ差し替わった",
     );
     // **中身は 1 バイトも外へ出ていない。空の仮ファイルも片付けてある。**
@@ -417,7 +424,9 @@ async fn a_parent_swapped_for_a_link_after_the_check_leaves_no_ai_directory_outs
 
     refused_as(
         result,
-        Refusal::ResolvesOutsideScope,
+        Refusal::ResolvesOutsideScope {
+            resolved: String::new(),
+        },
         "作る途中で親が差し替わった",
     );
     f.outside_is_untouched("作る途中で親が差し替わった").await;

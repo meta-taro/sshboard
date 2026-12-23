@@ -33,7 +33,8 @@ pub enum Refusal {
     /// 宛先そのものがシンボリックリンク。**辿った先がどこでも、AI には触らせない。**
     Symlink,
     /// 途中のシンボリックリンクを解くと、許可ディレクトリの外へ出る。
-    ResolvesOutsideScope,
+    /// **`resolved` は解いた先**（人が次に何を許せばよいか分かるように、返事へ書く）。
+    ResolvesOutsideScope { resolved: String },
 }
 
 impl std::fmt::Display for Refusal {
@@ -57,10 +58,12 @@ impl std::fmt::Display for Refusal {
                  （辿った先が、書き込み許可ディレクトリの外かもしれません）。\
                  リンクの先を直接指すか、人に sshboard の画面で頼んでください"
             ),
-            Refusal::ResolvesOutsideScope => write!(
+            Refusal::ResolvesOutsideScope { resolved } => write!(
                 f,
-                "途中のシンボリックリンクを辿ると、書き込み許可ディレクトリの外へ出ます。\
-                 そこへ書く必要があるなら、人に辿った先を許可ディレクトリへ足してもらってください"
+                "途中のシンボリックリンクを辿ると、書き込み許可ディレクトリの外へ出ます\
+                 （辿った先: {resolved}）。\
+                 そこへ書く必要があるなら、人に辿った先か、それを含むディレクトリを\
+                 許可ディレクトリへ足してもらってください"
             ),
             Refusal::OutsideScope => write!(
                 f,
@@ -157,7 +160,9 @@ impl WriteScope {
             scope.permits(real_path)
         };
         verdict.map_err(|refusal| match refusal {
-            Refusal::OutsideScope => Refusal::ResolvesOutsideScope,
+            Refusal::OutsideScope => Refusal::ResolvesOutsideScope {
+                resolved: normalize(real_path),
+            },
             other => other,
         })
     }
@@ -210,11 +215,30 @@ mod tests {
 
         assert_eq!(
             WriteScope::permits_resolved(&roots, "/etc/app/config.yml", false),
-            Err(Refusal::ResolvesOutsideScope)
+            Err(Refusal::ResolvesOutsideScope {
+                resolved: "/etc/app/config.yml".to_string()
+            })
         );
         assert_eq!(
             WriteScope::permits_resolved(&roots, "/opt/x/made", true),
-            Err(Refusal::ResolvesOutsideScope)
+            Err(Refusal::ResolvesOutsideScope {
+                resolved: "/opt/x/made".to_string()
+            })
+        );
+    }
+
+    #[test]
+    fn the_refusal_names_where_the_link_actually_leads() {
+        // **辿った先を書かないと、人は次に何を許せばよいか分からない**（2026-12-23）。
+        // 「外へ出ます」だけでは、人がサーバーでリンクを 1 本ずつ調べることになった。
+        let roots = real(&["/srv/app"]);
+
+        let refusal = WriteScope::permits_resolved(&roots, "/mnt/store/img/new.txt", false)
+            .expect_err("外なのに通った");
+
+        assert!(
+            refusal.to_string().contains("/mnt/store/img/new.txt"),
+            "辿った先が返事に無い: {refusal}"
         );
     }
 
@@ -235,7 +259,9 @@ mod tests {
         );
         assert_eq!(
             WriteScope::permits_resolved(&roots, "/srv/releases/42", false),
-            Err(Refusal::ResolvesOutsideScope)
+            Err(Refusal::ResolvesOutsideScope {
+                resolved: "/srv/releases/42".to_string()
+            })
         );
     }
 
