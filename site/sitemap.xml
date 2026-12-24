@@ -3,9 +3,19 @@
   **在るページを全部（だけ）並べる。**足したのに載せ忘れると、検索が見つける道が無くなります。
   `tools/check-site.py` が、在るページとここが食い違っていないかを見張ります。
 -->
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://meta-taro.github.io/sshboard/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://meta-taro.github.io/sshboard/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://meta-taro.github.io/sshboard/ja/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://meta-taro.github.io/sshboard/" />
+    <changefreq>weekly</changefreq>
+  </url>
+  <url>
+    <loc>https://meta-taro.github.io/sshboard/ja/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://meta-taro.github.io/sshboard/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://meta-taro.github.io/sshboard/ja/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://meta-taro.github.io/sshboard/" />
     <changefreq>weekly</changefreq>
   </url>
   <url>

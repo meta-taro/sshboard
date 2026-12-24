@@ -19,6 +19,8 @@
    og（url は canonical と同じ・題・説明・絵・絵の説明）・twitter のカードを持つ。
    **名乗りは 1 つ**：表紙の題・og・twitter・llms.txt・README・server.json が同じ一行（TAGLINE）を、
    表紙の説明・og・twitter・構造化データが同じ説明（DESCRIPTION）を使う。表紙の構造化データは WebSite と無料の Offer を持つ
+9. 日本語の表紙（`ja/index.html`・2026-12-24）：`tools/build-site-ja.py` の生成物が最新で、
+   英日の表紙が hreflang（en・ja・x-default）で互いを指し、sitemap が xhtml:link で対応を持つ
 """
 
 import json
@@ -38,6 +40,7 @@ BASE = "https://meta-taro.github.io/sshboard/"
 
 REQUIRED = [
     "index.html",
+    "ja/index.html",
     "archive.html",
     "roadmap.html",
     "cases/certificates.html",
@@ -78,6 +81,7 @@ class Page(HTMLParser):
         self.classes = set()
         self.scripts = []
         self.links = []
+        self.hreflang = []
         self._in = []
 
     def handle_starttag(self, tag, attrs):
@@ -91,7 +95,9 @@ class Page(HTMLParser):
             self.scripts.append(a["src"])
         if tag == "link" and a.get("rel") == "canonical":
             self.canonical = a.get("href")
-        if tag == "link" and a.get("rel") in ("sitemap", "alternate"):
+        if tag == "link" and a.get("rel") == "alternate" and a.get("hreflang"):
+            self.hreflang.append((a["hreflang"], a.get("href") or ""))
+        elif tag == "link" and a.get("rel") in ("sitemap", "alternate"):
             self.links.append((a.get("rel"), a.get("href") or ""))
         for cls in (a.get("class") or "").split():
             self.classes.add(cls)
@@ -185,7 +191,49 @@ def naming_problems(index):
 
 
 def url_of(page):
-    return BASE if page == "index.html" else BASE + page
+    if page.endswith("index.html"):
+        return BASE + page[: -len("index.html")]
+    return BASE + page
+
+
+# 英日の表紙。**互いを指し合う**（片方だけだと検索は対応を信じない）。
+FRONTS = {"en": "index.html", "ja": "ja/index.html"}
+HREFLANG = {"en": url_of("index.html"), "ja": url_of("ja/index.html"), "x-default": url_of("index.html")}
+
+
+def hreflang_problems(page, p):
+    found = []
+    said = {lang: href for lang, href in p.hreflang}
+    if said != HREFLANG:
+        found.append(f"{page}: hreflang が {HREFLANG} ではありません（{said}）")
+    return found
+
+
+def sitemap_pair_problems(sitemap):
+    found = []
+    for page in FRONTS.values():
+        m = re.search(r"<url>\s*<loc>" + re.escape(url_of(page)) + r"</loc>(.*?)</url>", sitemap, re.S)
+        if not m:
+            continue
+        pairs = dict(re.findall(r'<xhtml:link rel="alternate" hreflang="([^"]+)" href="([^"]+)"', m.group(1)))
+        if pairs != HREFLANG:
+            found.append(f"sitemap.xml: {url_of(page)} の xhtml:link が {HREFLANG} ではありません（{pairs}）")
+    return found
+
+
+def ja_front_problems():
+    """日本語の表紙が、英語の表紙と訳から作り直したものと同じか。"""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("build_site_ja", ROOT / "tools" / "build-site-ja.py")
+    if spec is None or not (ROOT / "tools" / "build-site-ja.py").is_file():
+        return ["tools/build-site-ja.py がありません"]
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    target = SITE / FRONTS["ja"]
+    if not target.is_file() or target.read_text(encoding="utf-8") != module.build():
+        return ["ja/index.html が古いままです（python3 tools/build-site-ja.py で作り直す）"]
+    return []
 
 
 def main():
@@ -221,10 +269,18 @@ def main():
         if PERSONAL.search(text):
             problems.append(f"{page}: 個人の手がかりがあります（{PERSONAL.search(text).group(0)}）")
 
-    # 表紙の構造化データ
+    # 表紙の構造化データ（英日とも）
     index = parsed.get("index.html")
     if index:
         problems.extend(naming_problems(index))
+    for front in FRONTS.values():
+        if front in parsed:
+            problems.extend(hreflang_problems(front, parsed[front]))
+    problems.extend(ja_front_problems())
+    for front in FRONTS.values():
+        index = parsed.get(front)
+        if not index:
+            continue
         kinds = set()
         faq = []
         for block in index.ld:
@@ -238,11 +294,11 @@ def main():
                     faq = [q.get("name", "") for q in item.get("mainEntity", [])]
         for wanted in ("SoftwareApplication", "FAQPage"):
             if wanted not in kinds:
-                problems.append(f"index.html: 構造化データに {wanted} がありません")
+                problems.append(f"{front}: 構造化データに {wanted} がありません")
         visible = " ".join(index.text)
         for question in faq:
             if question not in visible:
-                problems.append(f"index.html: よくある質問「{question}」が画面に出ていません")
+                problems.append(f"{front}: よくある質問「{question}」が画面に出ていません")
 
     # 事例の要約
     for page in CASES:
@@ -256,6 +312,7 @@ def main():
     wanted_urls = {url_of(page) for page in REQUIRED}
     for missing in sorted(wanted_urls - listed):
         problems.append(f"sitemap.xml に {missing} がありません")
+    problems.extend(sitemap_pair_problems(sitemap))
     for extra in sorted(listed - wanted_urls):
         problems.append(f"sitemap.xml の {extra} は在りません")
     llms = (SITE / "llms.txt").read_text(encoding="utf-8")

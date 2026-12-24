@@ -9,6 +9,13 @@
  * 書くと、変えるたびにページを直す作業が増え、**忘れた分だけ嘘を配ります。**
  */
 /**
+ * **このファイルの在る所 ＝ 配布ページの根。**日本語の表紙（`/ja/`）は 1 段下から読むので、
+ * 写真や `tools.json` を「開いたページから見て ./」で取ると 404 になります。
+ */
+const SITE_ROOT = new URL('./', document.currentScript?.src ?? location.href);
+const fromRoot = (path) => new URL(path, SITE_ROOT).href;
+
+/**
  * **見ている PC に合う 1 枚に「この PC」の印を付ける**（紹介ページの構成 1）。
  * 分からなければ付けない —— 当てずっぽうの印は、違う物を落とさせます。
  */
@@ -96,11 +103,11 @@ async function markThisPc() {
     const shots = code === 'ja' ? 'ja' : 'en';
     for (const view of ['connections', 'files', 'console', 'band', 'diag']) {
       const img = document.getElementById(`shot-${view}`);
-      if (img) img.src = `./shots/${shots}/${view}.png`;
+      if (img) img.src = fromRoot(`shots/${shots}/${view}.png`);
     }
     // 表紙の大きな 1 枚（端末の画面）も合わせる。
     const hero = document.getElementById('shot-hero');
-    if (hero) hero.src = `./shots/${shots}/console.png`;
+    if (hero) hero.src = fromRoot(`shots/${shots}/console.png`);
     document.documentElement.lang = code;
     try {
       localStorage.setItem(STORED, code);
@@ -123,7 +130,10 @@ async function markThisPc() {
     } catch {
       /* 読めないだけ */
     }
-    const start = resolve(stored) ?? resolve(navigator.language) ?? 'en';
+    // **言語ごとの住所を持つページ（`/ja/` など）は、その言語で開く。**検索はそこを
+    // その言語のページとして載せるので、前に選んだ言語へ戻すと、載っている中身と違う物が出ます。
+    const pageLang = resolve(document.documentElement.dataset.pageLang);
+    const start = pageLang ?? resolve(stored) ?? resolve(navigator.language) ?? 'en';
     picker.value = start;
     apply(start);
     picker.addEventListener('change', () => apply(picker.value));
@@ -133,7 +143,7 @@ async function markThisPc() {
   // `tools/make-site-tools.py` が `#[tool(` から作ったもの。
   // **道具を足して直し忘れる、が起きない形。**
   try {
-    const res = await fetch('./tools.json');
+    const res = await fetch(fromRoot('tools.json'));
     if (!res.ok) throw new Error(String(res.status));
     const data = await res.json();
     toolCount = String(data.total);

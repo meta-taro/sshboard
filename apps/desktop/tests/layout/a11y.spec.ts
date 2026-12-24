@@ -103,7 +103,7 @@ const SITE = 'http://127.0.0.1:14201';
 test.describe(() => {
 	// 配布ページは script-src 'self' で守っているので、物差しを差し込むときだけ外す。
 	test.use({ bypassCSP: true });
-	for (const file of ['index.html', 'archive.html', 'roadmap.html']) {
+	for (const file of ['index.html', 'ja/index.html', 'archive.html', 'roadmap.html']) {
 	for (const scheme of ['light', 'dark'] as const) {
 		test(`a11y · site/${file} · ${scheme}`, async ({ page }) => {
 			await page.emulateMedia({ colorScheme: scheme });

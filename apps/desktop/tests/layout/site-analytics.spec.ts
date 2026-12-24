@@ -10,7 +10,7 @@ import { expect, test, type Page } from '@playwright/test';
  */
 const SITE = 'http://127.0.0.1:14201';
 const PRODUCTION = 'https://meta-taro.github.io/sshboard';
-const PAGES = ['index.html', 'archive.html', 'roadmap.html', 'cases/fence.html'];
+const PAGES = ['index.html', 'ja/index.html', 'archive.html', 'roadmap.html', 'cases/fence.html'];
 
 /** Google へ向かった要求を数え、実際には外へ出さない。 */
 async function catchGoogle(page: Page): Promise<string[]> {

@@ -2,6 +2,8 @@
 
 *[English](README.md) ／ 日本語*
 
+紹介ページ：<https://meta-taro.github.io/sshboard/ja/>
+
 **あなたと AI が、同じサーバーを、同じ画面で、1 本の SSH の上で見るための道具です。**
 
 SFTP クライアントも端末も、いままで通りあなたのものです。AI は**あなたが引いた囲いの中**で

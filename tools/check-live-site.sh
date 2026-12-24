@@ -10,7 +10,7 @@
 set -eu
 
 BASE="${1:-https://meta-taro.github.io/sshboard/}"
-PAGES="index.html archive.html roadmap.html cases/certificates.html cases/mail.html cases/fence.html"
+PAGES="index.html ja/index.html archive.html roadmap.html cases/certificates.html cases/mail.html cases/fence.html"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 FAILED=0

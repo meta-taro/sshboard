@@ -2,6 +2,8 @@
 
 *English ／ [日本語](README.ja.md)*
 
+Website: <https://meta-taro.github.io/sshboard/>
+
 **You and your AI agent on one SSH session — looking at the same server, on the same
 screen.**
 

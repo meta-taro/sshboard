@@ -70,6 +70,8 @@ time, and every keystroke you send is visible to them as you send it.
 
 ## More pages
 
+- The same front page in Japanese (日本語の表紙):
+  https://meta-taro.github.io/sshboard/ja/
 - All versions, with installers for macOS (Apple Silicon and Intel), Windows (x64 and ARM64)
   and, where a release has them, Linux (x86_64 AppImage):
   https://meta-taro.github.io/sshboard/archive.html

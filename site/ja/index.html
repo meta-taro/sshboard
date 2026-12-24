@@ -1,0 +1,470 @@
+<!doctype html>
+<!--
+  **生成物です。手で直さないでください。**
+  英語の表紙（../index.html）と訳（../i18n.js の ja）から tools/build-site-ja.py が作ります。
+-->
+<html lang="ja" data-page-lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>sshboard — あなたと AI エージェントが、1 本の SSH を同じ画面で</title>
+    <meta
+      name="description"
+      content="MCP サーバーを内蔵したデスクトップの SSH クライアント。あなたと AI エージェントが 1 本の SSH を同じ画面で使います。エージェントには任意のコマンドを打つ道具が無く、書けるのはあなたが並べたディレクトリの中だけです。"
+    />
+    <link rel="canonical" href="https://meta-taro.github.io/sshboard/ja/" />
+    <link rel="alternate" hreflang="en" href="https://meta-taro.github.io/sshboard/" />
+    <link rel="alternate" hreflang="ja" href="https://meta-taro.github.io/sshboard/ja/" />
+    <link rel="alternate" hreflang="x-default" href="https://meta-taro.github.io/sshboard/" />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <link rel="sitemap" type="application/xml" href="../sitemap.xml" />
+    <link rel="alternate" type="text/plain" title="llms.txt" href="../llms.txt" />
+    <link rel="icon" href="../icon.png" />
+
+    <!--
+      **SNS に貼ったときに出るもの。**
+      絵はアイコンではなく**実物の画面**にします —— アイコンでは、
+      何をする道具なのかが 1 秒で伝わりません。
+      この写真は**架空の設定の上で撮ったもの**です（D26 / 禁止事項 4）。
+    -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="sshboard" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:url" content="https://meta-taro.github.io/sshboard/ja/" />
+    <meta property="og:title" content="sshboard — あなたと AI エージェントが、1 本の SSH を同じ画面で" />
+    <meta
+      property="og:description"
+      content="MCP サーバーを内蔵したデスクトップの SSH クライアント。あなたと AI エージェントが 1 本の SSH を同じ画面で使います。エージェントには任意のコマンドを打つ道具が無く、書けるのはあなたが並べたディレクトリの中だけです。"
+    />
+    <meta
+      property="og:image"
+      content="https://meta-taro.github.io/sshboard/shots/ja/files.png"
+    />
+    <meta property="og:image:width" content="1100" />
+    <meta property="og:image:height" content="700" />
+    <meta
+      property="og:image:alt"
+      content="3 台のサーバーをタブで開き、手元とサーバーのファイルの面を左右に並べた sshboard の画面。"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="sshboard — あなたと AI エージェントが、1 本の SSH を同じ画面で" />
+    <meta name="twitter:description" content="MCP サーバーを内蔵したデスクトップの SSH クライアント。あなたと AI エージェントが 1 本の SSH を同じ画面で使います。エージェントには任意のコマンドを打つ道具が無く、書けるのはあなたが並べたディレクトリの中だけです。" />
+    <!--
+      **外から読み込むのは、アクセス解析（Google アナリティクス・`analytics.js`）だけ**です（2026-12-24 から）。
+      ほかの外向きは GitHub の API（版と資産名を読む所）。解析の設定もファイルに置き、ページの中に書いたスクリプトは通しません。
+      `'self'` は `tools.json` と `site.css` のため。**鍵を扱う道具の入口なので、ここから何かを差し込ませない。**
+      見た目は tadori の紹介ページの質に寄せ、色はアプリの緑のまま（2026-11-09・PdM 経由の田中さんの指示）。
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' https://www.googletagmanager.com; connect-src 'self' https://api.github.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; img-src 'self' https://*.google-analytics.com https://www.googletagmanager.com; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <link rel="stylesheet" href="../site.css" />
+    <script type="application/ld+json">
+[
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "sshboard",
+    "url": "https://meta-taro.github.io/sshboard/ja/",
+    "description": "MCP サーバーを内蔵したデスクトップの SSH クライアント。あなたと AI エージェントが 1 本の SSH を同じ画面で使います。エージェントには任意のコマンドを打つ道具が無く、書けるのはあなたが並べたディレクトリの中だけです。",
+    "inLanguage": "ja"
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "sshboard",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "macOS, Windows",
+    "description": "MCP サーバーを内蔵したデスクトップの SSH クライアント。あなたと AI エージェントが 1 本の SSH を同じ画面で使います。エージェントには任意のコマンドを打つ道具が無く、書けるのはあなたが並べたディレクトリの中だけです。",
+    "url": "https://meta-taro.github.io/sshboard/ja/",
+    "downloadUrl": "https://github.com/meta-taro/sshboard/releases/latest",
+    "license": "https://opensource.org/licenses/MIT",
+    "isAccessibleForFree": true,
+    "inLanguage": "ja",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "sshboard とは何ですか？",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "MCP のサーバーを内蔵したデスクトップの SSH クライアントです。あなたと AI エージェントが、同じサーバーを、同じ画面で、1 本の SSH の上で見ます。エージェントのすることは、その場であなたの窓に出ます。"
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "エージェントは好きなコマンドを打てますか？",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "いいえ。コマンド行を受け取る道具がありません。エージェントにできるのは、読み取りの道具を使うこと、人が readonly.toml に挙げたコマンドを id で走らせること、人が operations.toml に挙げた操作を頼むことです。頼んだ操作は、どれも先に画面であなたに尋ねます。"
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "エージェントはどこにファイルを書けますか？",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "接続ごとにあなたが挙げたディレクトリの中だけです。一覧は空から始まるので、挙げるまで何も書けません。その中ではファイル 1 つずつの改名と削除ができますが、ディレクトリは消せません。外へ運び出すこと・あなたの手元へのダウンロードはできません。"
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "sshboard は鍵やパスワードをしまいますか？",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "しまいません。鍵は OS のキーチェーンと ssh-agent に置いたままです。sudo のパスワードは 1 回打てば、アプリを閉じるか［AI を止める］まで、その接続のメモリにだけ持ちます。ディスクには書きません。"
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "どのエージェント・どの OS で動きますか？",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "MCP のクライアントなら使えます。試しているのは Claude Code です。アプリは macOS（Apple シリコンと Intel）と Windows（x64 と ARM64）で動きます。"
+        }
+      }
+    ]
+  }
+]
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-head">
+      <div class="wrap">
+        <a class="brand" href="../"><img src="../icon.png" alt="" width="28" height="28" />sshboard</a>
+        <nav class="site-nav" aria-label="Site">
+          <a href="#features" data-t="nav.features">できること</a>
+          <a href="#cases" data-t="nav.cases">使いどころ</a>
+          <a href="#download" data-t="nav.download">ダウンロード</a>
+          <a href="../roadmap.html" data-t="nav.roadmap">ロードマップ</a>
+          <a class="gh" href="https://github.com/meta-taro/sshboard">GitHub</a>
+        </nav>
+        <select id="lang" aria-label="Language"></select>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <div class="wrap">
+          <span class="eyebrow"><span data-t="tag.alpha">アルファ</span> · MIT · <span id="ver">…</span></span>
+          <h1 data-t="lede">人と AI エージェントが、1 本の SSH を分け合う。</h1>
+          <p class="lede" data-t="intro">たいていの道具は、AI に <code>run_command(cmd)</code> の穴を渡して、<b>人の見ていない所</b>で働かせます。sshboard は逆です。<b>AI と人が同じ 1 本の SSH を握り</b>、AI のやることは全部、<b>人が目の前にしている画面</b>に出ます。<b>見えない 2 本目は張りません。</b></p>
+          <div class="cta">
+            <a class="btn btn-primary" href="#download">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12" /></svg>
+              <span data-t="dl.button">落とす</span>
+            </a>
+            <a class="btn btn-ghost" href="#cases" data-t="cta.cases">使いどころを見る</a>
+          </div>
+          <p class="cta-note">
+            <span data-t="tag.mac">macOS（Apple シリコン・Intel）</span> ·
+            <span data-t="tag.win">Windows x64 / ARM64</span> ·
+            <span data-t="tag.langs">11 言語</span>
+          </p>
+          <figure class="shot">
+            <img id="shot-hero" src="../shots/ja/console.png" width="1100" height="700" fetchpriority="high" alt="sshboard — a terminal shared by you and the agent, with every operation listed beside it" />
+          </figure>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap">
+          <div class="section-head">
+            <h2 data-t="h.fence">囲い</h2>
+            <p data-t="fence.intro"><b>これは prompt の中のお願いではなく、コードの側の制約です。</b>AI が協力的かどうかに関係なく効きます。</p>
+          </div>
+          <ul class="facts">
+          <li data-t="fence.1"><b><code>run_command(cmd)</code> に当たる道具がありません。</b>絞ったものも、賢いものも。<b>AI が任意の文字列をシェルへ渡す口が、そもそも在りません。</b></li>
+          <li data-t="fence.2"><b>読み取りコマンドは、人が書いた一覧から。</b><code>readonly.toml</code> は<b>既定が空</b>なので、入れたままでは<b>1 本も走らせられません。</b></li>
+          <li data-t="fence.3"><b>書けるのは、接続ごとに人が並べたディレクトリの下だけ。</b>この一覧も<b>既定は空</b>です。<b>上げる・ディレクトリを作る・その中でファイル 1 つずつの改名と削除だけ</b> —— ディレクトリの削除・囲いの外への移動・パーミッション変更・サービス再起動・パッケージ操作は入っていません。囲いの中にある、外を指すシンボリックリンクは<b>行き先を見て断ります。</b>接続の画面で、そうしたリンクと行き先を一覧にでき、AI が断られる前に気づけます。</li>
+          <li data-t="fence.4"><b>手元へ落とす道具がありません。</b>囲いは<b>人の手元を 1 ミリも守らない</b>ので、そこへの扉を AI に渡しません。手元の SSH の鍵や sshboard 自身の設定を<b>サーバーへ上げることもできません。</b></li>
+          <li data-t="fence.5"><b>状態を変える操作には、人が押すことが要ります。</b>1 回目は必ず断られ、<b>何が走るのかが画面にそのまま出ます。</b><b>外すまで許可</b>するか、<b>1 回だけ</b>（5 分で切れる）かは人が選びます。</li>
+          <li data-t="fence.6"><b>鍵は OS の資格情報ストアと ssh-agent に在ります。</b>sshboard は<b>自前の鍵ストアを持ちません。</b>接続を並べる道具が返すのは<b>識別子だけで、認証情報は返しません。</b></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="soft" id="features">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 data-t="h.ui">画面に出ているもの</h2>
+            <p data-t="ui.intro">窓は 1 つ、タブは 5 つです。これらは<b>架空の設定の上で撮ったもの</b>です —— そうしないと、この製品の画面には必ず誰かのホスト名・利用者名・パスが写ります。下に出ている 3 台は実在しません。撮った機械の中の使い捨てコンテナを向いています。</p>
+          </div>
+        <div class="feature">
+          <div class="feature-text">
+            <h3 data-t="tab.connections">接続</h3>
+            <p data-t="ui.t.connections">登録したサーバーと、開くボタン。<b>秘密は OS の資格情報ストアと ssh-agent に在り、ここには置きません。</b></p>
+          </div>
+          <figure class="shot"><img id="shot-connections" src="../shots/ja/connections.png" width="1100" height="700" loading="lazy" alt="sshboard — Connections" /></figure>
+        </div>
+        <div class="feature flip">
+          <div class="feature-text">
+            <h3 data-t="tab.files">ファイル</h3>
+            <p data-t="ui.t.files">2 面。片方がサーバー、もう片方が手元。上げる・落とす・ディレクトリを作る。<b>AI は人が並べたディレクトリの下だけ</b>で、<b>人は制限されません。</b>ファイルを 1 つ選ぶと、<b>名前を変える・消す・権限を変える</b>ができます（権限は人だけ）。転送は進み具合つきで列に並び、1 件ずつでも全部でも取り消せます。書きかけのファイルは残りません。</p>
+          </div>
+          <figure class="shot"><img id="shot-files" src="../shots/ja/files.png" width="1100" height="700" loading="lazy" alt="sshboard — Files" /></figure>
+        </div>
+        <div class="feature">
+          <div class="feature-text">
+            <h3 data-t="tab.console">端末</h3>
+            <p data-t="ui.t.console">同じ 1 本の SSH の上の本物の端末 —— <b>AI と分け合います。</b>AI が握っている間は人の入力が締まり、［止める］が出ています。<b>見えない 2 本目は張りません。</b></p>
+          </div>
+          <figure class="shot"><img id="shot-console" src="../shots/ja/console.png" width="1100" height="700" loading="lazy" alt="sshboard — Console" /></figure>
+        </div>
+        <div class="feature flip">
+          <div class="feature-text">
+            <h3 data-t="tab.band">履歴</h3>
+            <p data-t="ui.t.band"><b>誰が何をしたか。</b>操作 1 つにつき 1 行、<code>[Human]</code> か <code>[AI]</code> の札つきで、起きた順に。<b>「AI は何をしていたのか」を読む所</b>です。</p>
+          </div>
+          <figure class="shot"><img id="shot-band" src="../shots/ja/band.png" width="1100" height="700" loading="lazy" alt="sshboard — Activity" /></figure>
+        </div>
+        <div class="feature">
+          <div class="feature-text">
+            <h3 data-t="tab.diag">診断</h3>
+            <p data-t="ui.t.diag"><b>なぜ失敗したか。</b>繋がるまでの段と、止まった理由と、次にどうするか。<b>うまくいかなかったときに読む所</b>で、<b>Issue に貼るのもここ</b>です。</p>
+          </div>
+          <figure class="shot"><img id="shot-diag" src="../shots/ja/diag.png" width="1100" height="700" loading="lazy" alt="sshboard — Log" /></figure>
+        </div>
+          <div class="note" data-t="ui.confusable"><b>「履歴」と「診断」は別のものです。</b><b>「履歴」は、やったことの記録</b> —— <i>誰が何をしたか</i>に答えます。<b>「診断」は、止まった理由の記録</b> —— <i>なぜ失敗したか</i>に答えます。<b>AI が何を走らせたかを知りたいなら「履歴」、繋がらない理由を知りたいなら「診断」</b>です。<b>この 2 つは、2026-09-18 まで「操作の記録」と「ログ」という名前でした</b> —— 実機で「どっちもログやん」と言われて変えました。</div>
+          <div class="note" data-t="ui.passwords"><b>人だけが使う「パスワード」のタブもあります。</b>ふだんの ID とパスワードを、OS の資格情報ストア（キーチェーン / 資格情報マネージャー）に置きます。<b>AI はここを開けず、読めず、撮影では毎回面ごと伏せられます。</b>AI は、作業している所へ保存したパスワードを 1 つ打ってほしいと sshboard に頼めます。使うたびに人が確かめ、AI に伝わるのは「打った」ことだけです。</div>
+          <div class="note" data-t="ui.a11y"><b>キーボードだけでも、大きな文字でも、ハイコントラストでも使えます。</b>変更のたびに、試験がすべての面とすべての窓を開き、WCAG 2.2 の A と AA・キーボードの焦点・Windows のハイコントラスト・200% まで大きくした文字で確かめます。端末は字を canvas に描くので、メニューの<b>端末の読み上げ</b>を入にすると、VoiceOver や NVDA で読めます。</div>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap">
+          <div class="section-head"><h2 data-t="h.howto">使い方</h2></div>
+          <ol class="steps">
+          <li data-t="howto.1"><b>サーバーを登録する。</b>［接続］で 1 件足します。識別子・名前・ホスト・利用者を書きます。<b>パスフレーズやパスワードを sshboard は保存しません</b> —— OS の資格情報ストアへ行くか、ssh-agent に任せます。</li>
+          <li data-t="howto.2"><b>開く。</b>タブになります。何本でも同時に開けて、<b>その全部が画面に出ます。</b>鍵にパスフレーズが要るときは<b>問いが人の画面に出ます</b> —— <b>AI は答えられません。</b></li>
+          <li data-t="howto.3"><b>［ファイル］か［端末］で作業する。</b>どちらも同じ 1 本の上です。<b>AI のやることが別の 1 本で起きる、ということがありません。</b></li>
+          <li data-t="howto.4"><b>AI を繋ぐ</b>（下）。何か見てもらってください。<b>走らせたものは［操作の記録］にその場で出て</b>、出力は<b>人が見ているのと同じ端末</b>に出ます。</li>
+          <li data-t="howto.5"><b>状態を変えるものは、人が承認する。</b>読み取りは<b>人が書いた許可リスト</b>で囲ってあります。状態を変えるものは<b>1 回目は必ず断られ</b>、<b>何が走るのかが画面にそのまま出て</b>から動きます。承認は<b>外すまで</b>か<b>1 回だけ</b>か、人が選びます。</li>
+          </ol>
+          <div class="note" data-t="howto.empty"><b>入れたままの状態では、AI は何 1 つできません。</b>読み取りの許可リストは空、書けるディレクトリも空、状態を変える操作の一覧も空です。<b>これは設定のし忘れではなく、そう決めてあります。</b>本当に要るぶんだけ、1 行ずつ広げてください。</div>
+        </div>
+      </section>
+
+      <section class="soft" id="cases">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 data-t="h.cases">使いどころ</h2>
+            <p data-t="cases.intro">架空のサーバーで再現した 3 つの場面です。どのページも頭に「使うもの・見つかるもの・どう終わるか」を置いています。</p>
+          </div>
+          <div class="cards">
+          <a class="card" href="../cases/certificates.html">
+            <img src="../shots/ja/console.png" width="1100" height="700" loading="lazy" alt="" />
+            <div class="card-body"><h3 data-t="cases.cert">3 台の証明書を、今日中に更新する</h3><span class="more" data-t="cases.more">読む →</span></div>
+          </a>
+          <a class="card" href="../cases/mail.html">
+            <img src="../shots/ja/band.png" width="1100" height="700" loading="lazy" alt="" />
+            <div class="card-body"><h3 data-t="cases.mail">メールが届かなくなった。どこを見ればいいか分からない</h3><span class="more" data-t="cases.more">読む →</span></div>
+          </a>
+          <a class="card" href="../cases/fence.html">
+            <img src="../shots/ja/files.png" width="1100" height="700" loading="lazy" alt="" />
+            <div class="card-body"><h3 data-t="cases.fence">手伝ってほしい。でもサーバーに放し飼いにはしたくない</h3><span class="more" data-t="cases.more">読む →</span></div>
+          </a>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap">
+          <div class="section-head">
+            <h2 data-t="h.tools">AI にできること</h2>
+            <p data-t="tools.intro">MCP で <span id="tool-count"></span> 本。<b>ここに出ているのは、AI が実際に読む説明そのもの</b>なので、英語のまま出しています。<b>無いもの</b>に注目してください —— <b>任意のコマンド文字列を受け取る道具も、手元へ落とす道具もありません。</b></p>
+          </div>
+          <details class="tools-all">
+            <summary data-t="tools.show">道具をすべて見る（AI が実際に読む説明のまま）</summary>
+            <div id="tools"></div>
+          </details>
+        </div>
+      </section>
+
+      <section class="soft" id="download">
+        <div class="wrap">
+          <div class="section-head"><h2 data-t="h.download">落とす</h2></div>
+          <div class="dl-grid">
+          <div class="dl">
+            <h3>macOS</h3>
+            <p class="cpu" data-t="dl.mac.sub">Apple シリコン・Intel（どちらでも動く 1 本）</p>
+            <a class="btn btn-primary" id="dl-mac" data-t="dl.button" href="https://github.com/meta-taro/sshboard/releases">落とす</a>
+            <span class="size" id="size-mac"></span>
+          </div>
+          <div class="dl">
+            <h3>Windows</h3>
+            <p class="cpu" data-t="dl.win.sub">x64 ・ インストーラ（NSIS）</p>
+            <a class="btn btn-primary" id="dl-win" data-t="dl.button" href="https://github.com/meta-taro/sshboard/releases">落とす</a>
+            <span class="size" id="size-win"></span>
+          </div>
+          <div class="dl">
+            <h3>Windows (ARM64)</h3>
+            <p class="cpu">arm64 · installer (NSIS)</p>
+            <a class="btn btn-primary" id="dl-win-arm" data-t="dl.button" href="https://github.com/meta-taro/sshboard/releases">落とす</a>
+            <span class="size" id="size-win-arm"></span>
+          </div>
+          <!-- **MSI は 1 枚に 2 つ**（x64 と ARM64）。配る形の違いで、別の製品ではないため。 -->
+          <div class="dl">
+            <h3 data-t="dl.msi.title">Windows（MSI）</h3>
+            <p class="cpu" data-t="dl.msi.sub">組織で MSI 配布している場合</p>
+            <div class="files">
+              <a class="btn btn-ghost" id="dl-msi" href="https://github.com/meta-taro/sshboard/releases">x64</a>
+              <span class="size" id="size-msi"></span>
+              <a class="btn btn-ghost" id="dl-msi-arm" href="https://github.com/meta-taro/sshboard/releases">ARM64</a>
+              <span class="size" id="size-msi-arm"></span>
+            </div>
+          </div>
+          <!-- **Linux の札は、最新の版に Linux の配布物が在るときだけ出す**（app.js が `hidden` を外す）。
+               無い版の日に出すと、押した先に何も無い札になる。 -->
+          <div class="dl" data-needs="linux" hidden>
+            <h3>Linux</h3>
+            <p class="cpu">x86_64 · AppImage</p>
+            <a class="btn btn-primary" id="dl-linux" data-t="dl.button" href="https://github.com/meta-taro/sshboard/releases">落とす</a>
+            <span class="size" id="size-linux"></span>
+            <div class="files">
+              <a class="btn btn-ghost" id="dl-linux-deb" href="https://github.com/meta-taro/sshboard/releases">.deb</a>
+              <span class="size" id="size-linux-deb"></span>
+            </div>
+          </div>
+          </div>
+          <!-- 「この PC」の印の字（app.js が写す）。訳は data-t で当たる。 -->
+          <span id="this-pc-label" data-t="dl.this" hidden>この PC</span>
+          <p data-t="dl.archive">過去の版は<a href="../archive.html">こちら</a>から落とせます。</p>
+          <div class="note" data-t="unsigned"><b>署名していません。</b>初回は Windows の SmartScreen と macOS の Gatekeeper が止めます。Windows は<i>「詳細情報」→「実行」</i>、macOS は<i>右クリック →「開く」</i>です。<b>これは鍵を扱う道具です。</b>最初に教えることが「警告を無視して開く」になるのは承知のうえで出しています —— <b>署名は、未署名で困る人が実際に出てから</b>入れます。<a href="https://github.com/meta-taro/sshboard/issues">困ったと Issue に書くこと</a>が、その判断材料になります。</div>
+          <div class="install">
+            <div>
+              <h3 data-t="h.install.mac">macOS へ入れる</h3>
+              <p data-t="install.mac"><code>.dmg</code> を開いて、sshboard を Applications へ入れてください。隣に在る <code>.app.tar.gz</code> は<b>自動更新が食べる形</b>で、人が取る必要はありません。</p>
+              <p data-t="install.mac.open">そのあと Finder から<b>右クリック →「開く」</b>で初回を開きます。</p>
+            </div>
+            <div>
+              <h3 data-t="h.install.win">Windows へ入れる</h3>
+              <p data-t="install.win"><code>-setup.exe</code> を実行します。<b>WebView2</b> が要ります。Windows 11 と最近の 10 には入っています。無ければインストーラが取りに行くので、<b>初回はインターネット接続が要ります。</b></p>
+            </div>
+            <div data-needs="linux" hidden>
+              <h3 data-t="h.install.linux">Linux へ入れる</h3>
+              <p data-t="install.linux"><code>.AppImage</code> に実行権を付けて開くか、Debian・Ubuntu では <code>.deb</code> を入れます。保存したパスワードは、Secret Service API を通してデスクトップの鍵束（GNOME Keyring・KWallet）に置きます。<b>鍵束が動いていなければ保存を断ります —— 代わりにファイルへ書くことはしません。</b>Linux では生体認証での解錠は使えません。</p>
+            </div>
+          </div>
+          <p class="muted"><span data-t="dl.src.title">ソース</span>: <a href="https://github.com/meta-taro/sshboard">GitHub</a> · Tauri 2 · SvelteKit · Rust</p>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap">
+          <div class="section-head">
+            <h2 data-t="h.agent">AI を繋ぐ</h2>
+            <p data-t="agent.intro">動いているアプリへ向けます。この形だと sshboard が<b>窓の無い中継として起動する</b>ので、<b>合言葉がディスクに 1 度も書かれません</b> —— <code>~/.claude.json</code> にも、シェルの履歴にも。</p>
+          </div>
+          <pre># macOS
+claude mcp add --scope user sshboard -- /Applications/sshboard.app/Contents/MacOS/sshboard --mcp-stdio-proxy
+# Windows
+claude mcp add --scope user sshboard -- "%LOCALAPPDATA%\\sshboard\\sshboard.exe" --mcp-stdio-proxy</pre>
+          <p data-t="agent.note">中継は実行体も帯も持たず、<b>自分では 1 本も繋ぎません</b> —— 繋ぐのはアプリだけで、そこが肝です。<b>登録は 1 回きり</b>です。口は <code>22022</code> 固定、合言葉も使い回すので、<b>起動し直しても登録し直しになりません。</b>ぶつかったときは<b>黙って別の番号へ逃げず</b>、画面にそう出ます。（平の HTTP の形もありますが、そちらは<b>合言葉がファイルに残ります</b> —— 窓にそれを写すボタンがあります。）</p>
+          <p data-t="agent.about">まず <code>about_sshboard</code> を呼ばせてください。<b>これが何で、何をしてよくて何が駄目で、版ごとに何が変わったか</b>を返します —— <b>人が説明を貼らなくて済むように</b>在る道具です。</p>
+        </div>
+      </section>
+
+      <section class="soft">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 data-t="h.pair">dbboard と組ませれば、デプロイは自分の手に戻る</h2>
+            <p data-t="pair.lede">いまだに手でリリースしている所はたくさんあります —— SSH で入ってファイルを置き、クライアントを開いてマイグレーションを流す。<b>エージェントに渡せるパイプラインがそもそも無く、作ること自体がひとつのプロジェクト</b>です。ランナーを建て、サービスを契約し、資格情報を誰かの金庫へ預ける。</p>
+          </div>
+          <p data-t="pair.claim"><b>2 つのデスクトップアプリで、その両半分が埋まります。</b>sshboard がファイルを置き、<a href="https://meta-taro.github.io/dbboard/">dbboard</a> がデータベースに対して流すものを流す。手順はエージェントがやり、<b>あなたはその全部に立ち会っています —— 両方の側で。</b>CI サービスも、デプロイ基盤も、どこかへ上げる秘密もありません。</p>
+          <div class="pair">
+            <div class="dl">
+              <img class="mark" src="../icon.png" width="28" height="28" alt="" />
+              <h3 data-t="pair.here">sshboard —— サーバー側</h3>
+              <p class="cpu" data-t="pair.here.body">あなたが並べたディレクトリへ上げる。あなたが書いた一覧のコマンドを走らせる。端末はいつでも取り返せる。<b><code>run_command</code> の穴は在りません</b>し、あなたの手元へ下りてくる道具もありません。</p>
+            </div>
+            <div class="dl">
+              <img class="mark" src="../dbboard-icon-256.png" width="28" height="28" alt="" />
+              <h3 data-t="pair.there">dbboard —— データベース側</h3>
+              <p class="cpu" data-t="pair.there.body">MySQL・PostgreSQL から Turso・D1・Firestore まで 9 種。<b>人が接続ごとに開けるまで読み取りだけ</b>で、開けたあとも権限の変更・ロールの DDL・<code>TRUNCATE</code>・<code>DROP</code> は、何を書いても通りません。</p>
+              <a class="btn btn-ghost" href="https://meta-taro.github.io/dbboard/" data-t="pair.get">dbboard を入れる</a>
+            </div>
+          </div>
+          <div class="note" data-t="pair.watch"><b>どちらも、エージェントを無人で走らせるための道具ではありません。</b>ここで自動化されるのは作業であって、見ていることではない —— 誰かのクラウドではなく自分の机で動かす意味が、そこに在ります。</div>
+          <p class="muted" data-t="pair.warifu">3 つ目に <a href="https://meta-taro.github.io/warifu/">warifu</a> という道具もありますが、こちらは別の問いです —— 何人かと何体かが、中央のアカウント無しに同じ会話へ着くためのもの。<b>デプロイの話には入りません。</b></p>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap">
+          <div class="section-head">
+            <h2 data-t="h.state">いまどこに在るか</h2>
+            <p data-t="state.intro"><b>機能は揃っています。画面は、まだ仕上がっていません。</b>sshboard は実運用のサーバーに対して使われていて、<b>見えている Issue は全部そこから出たもの</b>です。ただし<b>見た目の作り込みはまだ一度もしておらず、それは見れば分かります。</b>磨かれたものを探しているなら、まだです。<b>安全の仕組みを端から端まで自分で読んで、文句を言える</b>ものを探しているなら、もう読めます。</p>
+          </div>
+          <div class="state">
+            <div><h3 data-t="state.working">動くもの</h3><p data-t="state.working.list">One shared SSH session (GUI + agent)<br />
+            The MCP tools listed above<br />
+            Read-only commands from an allow-list<br />
+            Health checks a person writes, run by either side<br />
+            Approved state-changing operations<br />
+            <code>sudo</code> with a password never written to disk<br />
+            Terminal shared with a stop button<br />
+            The agent woken when you answer (Claude Code channels)<br />
+            Auto-update · Apple Silicon and Intel Macs</p></div>
+            <div><h3 data-t="state.notyet">まだのもの</h3><p data-t="state.notyet.list">A design pass on the UI<br />
+            Code signing<br />
+            ssh-agent on Windows (named pipe / Pageant) — unverified<br />
+            Linux (x86_64) on a real desktop — unverified</p></div>
+          </div>
+          <p data-t="state.roadmap">済んだこと・次にやること・やらないことは<a href="../roadmap.html">ロードマップ</a>に。</p>
+          <h3 data-t="h.never">こうはならないもの</h3>
+          <ul>
+          <li data-t="never.1"><b>誰も見ていない所で</b>、AI をサーバーに向けて走らせる道具。</li>
+          <li data-t="never.2">鍵やパスフレーズが<b>保存される</b>場所。</li>
+          <li data-t="never.3"><b>人に見えない 2 本目</b>の SSH を張る道具。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="soft faq" id="faq">
+        <div class="wrap">
+          <div class="section-head"><h2 data-t="h.faq">よくある質問</h2></div>
+        <details><summary data-t="faq.q1">sshboard とは何ですか？</summary><p data-t="faq.a1">MCP のサーバーを内蔵したデスクトップの SSH クライアントです。あなたと AI エージェントが、同じサーバーを、同じ画面で、1 本の SSH の上で見ます。エージェントのすることは、その場であなたの窓に出ます。</p></details>
+        <details><summary data-t="faq.q2">エージェントは好きなコマンドを打てますか？</summary><p data-t="faq.a2">いいえ。コマンド行を受け取る道具がありません。エージェントにできるのは、読み取りの道具を使うこと、人が readonly.toml に挙げたコマンドを id で走らせること、人が operations.toml に挙げた操作を頼むことです。頼んだ操作は、どれも先に画面であなたに尋ねます。</p></details>
+        <details><summary data-t="faq.q3">エージェントはどこにファイルを書けますか？</summary><p data-t="faq.a3">接続ごとにあなたが挙げたディレクトリの中だけです。一覧は空から始まるので、挙げるまで何も書けません。その中ではファイル 1 つずつの改名と削除ができますが、ディレクトリは消せません。外へ運び出すこと・あなたの手元へのダウンロードはできません。</p></details>
+        <details><summary data-t="faq.q4">sshboard は鍵やパスワードをしまいますか？</summary><p data-t="faq.a4">しまいません。鍵は OS のキーチェーンと ssh-agent に置いたままです。sudo のパスワードは 1 回打てば、アプリを閉じるか［AI を止める］まで、その接続のメモリにだけ持ちます。ディスクには書きません。</p></details>
+        <details><summary data-t="faq.q5">どのエージェント・どの OS で動きますか？</summary><p data-t="faq.a5">MCP のクライアントなら使えます。試しているのは Claude Code です。アプリは macOS（Apple シリコンと Intel）と Windows（x64 と ARM64）で動きます。</p></details>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-foot">
+      <div class="wrap">
+        <div>
+          <a class="brand" href="../"><img src="../icon.png" alt="" width="22" height="22" />sshboard</a>
+          <p id="when"></p>
+        </div>
+        <nav aria-label="Footer">
+          <a href="#cases" data-t="nav.cases">使いどころ</a>
+          <a href="../archive.html" data-t="f.archive">過去の版</a>
+          <a href="../roadmap.html" data-t="nav.roadmap">ロードマップ</a>
+          <a href="https://github.com/meta-taro/sshboard" data-t="f.source">ソース</a>
+          <a href="https://github.com/meta-taro/sshboard/releases" data-t="f.releases">リリース</a>
+          <a href="https://github.com/meta-taro/sshboard/issues" data-t="f.issues">Issue</a>
+          <a href="../llms.txt">llms.txt</a>
+        </nav>
+        <p class="analytics-note" data-t="f.analytics">このページは、訪問の数と、どこから来たかを数えるために Google アナリティクスを使っています（Cookie を使います）。止めるには、このサイトの Cookie を拒否するか、<a href="https://tools.google.com/dlpage/gaoptout">Google のオプトアウト アドオン</a>を入れてください。sshboard のアプリ本体には解析を入れていません。</p>
+      </div>
+    </footer>
+
+    <script src="../analytics.js"></script>
+    <script src="../i18n.js"></script>
+    <script src="../releases.js"></script>
+    <script src="../app.js"></script>
+  </body>
+</html>
