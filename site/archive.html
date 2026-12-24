@@ -7,7 +7,7 @@
     <meta name="description" content="Every published version of sshboard, with installers for macOS (Apple Silicon and Intel) and Windows (x64 and ARM64). Read from the GitHub releases, so it is never out of date." />
     <link rel="canonical" href="https://meta-taro.github.io/sshboard/archive.html" />
     <link rel="icon" href="./icon.png" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src https://api.github.com; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.googletagmanager.com; connect-src https://api.github.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; img-src 'self' https://*.google-analytics.com https://www.googletagmanager.com; style-src 'self'; base-uri 'none'; form-action 'none'" />
     <link rel="stylesheet" href="./site.css" />
     <script type="application/ld+json">
       {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"sshboard","item":"https://meta-taro.github.io/sshboard/"},{"@type":"ListItem","position":2,"name":"All versions","item":"https://meta-taro.github.io/sshboard/archive.html"}]}
@@ -72,8 +72,10 @@
           <a href="https://github.com/meta-taro/sshboard">GitHub</a>
           <a href="./llms.txt">llms.txt</a>
         </nav>
+        <p class="analytics-note">This page uses Google Analytics, which sets cookies, to count visits and see where they come from. To opt out, block cookies for this site or use <a href="https://tools.google.com/dlpage/gaoptout">Google&#39;s opt-out add-on</a>. The sshboard app itself has no analytics.</p>
       </div>
     </footer>
+    <script src="./analytics.js"></script>
     <script src="./sub.js"></script>
     <script src="./releases.js"></script>
     <script src="./archive.js"></script>

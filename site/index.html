@@ -8,6 +8,7 @@
       name="description"
       content="A desktop SSH board where you and your AI agent share the same connection. The agent works inside a fence you draw, on a screen you are watching. macOS and Windows. Alpha."
     />
+    <meta name="google-site-verification" content="rkE2Mg0ghcZ-H_UVv6_2hvQBgS3XpRj09SdzxDdAQlQ" />
     <link rel="canonical" href="https://meta-taro.github.io/sshboard/" />
     <link rel="icon" href="./icon.png" />
 
@@ -37,13 +38,14 @@
     />
     <meta name="twitter:card" content="summary_large_image" />
     <!--
-      **外から何も読み込みません。**外向きは GitHub の API（版と資産名を読む所）だけ。
+      **外から読み込むのは、アクセス解析（Google アナリティクス・`analytics.js`）だけ**です（2026-12-24 から）。
+      ほかの外向きは GitHub の API（版と資産名を読む所）。解析の設定もファイルに置き、ページの中に書いたスクリプトは通しません。
       `'self'` は `tools.json` と `site.css` のため。**鍵を扱う道具の入口なので、ここから何かを差し込ませない。**
       見た目は tadori の紹介ページの質に寄せ、色はアプリの緑のまま（2026-11-09・PdM 経由の田中さんの指示）。
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; connect-src 'self' https://api.github.com; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self' https://www.googletagmanager.com; connect-src 'self' https://api.github.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; img-src 'self' https://*.google-analytics.com https://www.googletagmanager.com; style-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <link rel="stylesheet" href="./site.css" />
     <script type="application/ld+json">
@@ -489,9 +491,11 @@ claude mcp add --scope user sshboard -- "%LOCALAPPDATA%\\sshboard\\sshboard.exe"
           <a href="https://github.com/meta-taro/sshboard/issues" data-t="f.issues">Issues</a>
           <a href="./llms.txt">llms.txt</a>
         </nav>
+        <p class="analytics-note" data-t="f.analytics">This page uses Google Analytics, which sets cookies, to count visits and see where they come from. To opt out, block cookies for this site or use <a href="https://tools.google.com/dlpage/gaoptout">Google&#39;s opt-out add-on</a>. The sshboard app itself has no analytics.</p>
       </div>
     </footer>
 
+    <script src="./analytics.js"></script>
     <script src="./i18n.js"></script>
     <script src="./releases.js"></script>
     <script src="./app.js"></script>

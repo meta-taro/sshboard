@@ -12,6 +12,9 @@
 4. 事例のページは、頭に「使うもの・見つかるもの・直し方」の要約を置く
 5. 本文に版の数字を書かない（書いた翌日に古くなる・版はリリースから読む）
 6. 個人の手がかり（手元のパス・個人のメール）を書かない
+7. アクセス解析（2026-12-24・PdM の頼み）：どのページも解析の札を読み込み、
+   **使っていることを画面に書き**（class="analytics-note"）、CSP がその読み込み先だけを通す。
+   表紙は Search Console の確認タグを持つ。**入れたのに書かない・書いたのに入っていない**を落とす
 """
 
 import json
@@ -39,6 +42,11 @@ REQUIRED = [
 ]
 CASES = [page for page in REQUIRED if page.startswith("cases/")]
 
+# 解析の読み込み先。**ここに無い所は CSP で通さない。**
+ANALYTICS_SCRIPT = "analytics.js"
+ANALYTICS_HOST = "https://www.googletagmanager.com"
+VERIFICATION = "google-site-verification"
+
 VERSION = re.compile(r"\b0\.\d+\.\d+\b|\bv\d+\.\d+\.\d+\b")
 PERSONAL = re.compile(r"/Users/[A-Za-z]|/home/(?!someone\b)[a-z]+/|@gmail\.com|C:\\\\Users\\\\")
 
@@ -54,6 +62,7 @@ class Page(HTMLParser):
         self.ld = []
         self.text = []
         self.classes = set()
+        self.scripts = []
         self._in = []
 
     def handle_starttag(self, tag, attrs):
@@ -63,6 +72,8 @@ class Page(HTMLParser):
             key = a.get("name") or a.get("property") or a.get("http-equiv")
             if key:
                 self.meta[key.lower()] = a.get("content", "")
+        if tag == "script" and a.get("src"):
+            self.scripts.append(a["src"])
         if tag == "link" and a.get("rel") == "canonical":
             self.canonical = a.get("href")
         for cls in (a.get("class") or "").split():
@@ -84,6 +95,22 @@ class Page(HTMLParser):
             self.ld.append(data)
         elif tag not in ("script", "style"):
             self.text.append(data)
+
+
+def analytics_problems(page, p):
+    """解析を読み込み、使っていると書き、CSP がそれを通しているか。"""
+    found = []
+    if not any(src.endswith(ANALYTICS_SCRIPT) for src in p.scripts):
+        found.append(f"{page}: 解析の札（{ANALYTICS_SCRIPT}）を読み込んでいません")
+    if "analytics-note" not in p.classes:
+        found.append(f"{page}: 解析を使っていることを書いていません（class=\"analytics-note\"）")
+    csp = p.meta.get("content-security-policy", "")
+    script_src = next((d for d in csp.split(";") if d.strip().startswith("script-src")), "")
+    if ANALYTICS_HOST not in script_src:
+        found.append(f"{page}: CSP の script-src が {ANALYTICS_HOST} を通していません")
+    if page == "index.html" and not p.meta.get(VERIFICATION):
+        found.append(f"{page}: Search Console の確認タグ（{VERIFICATION}）がありません")
+    return found
 
 
 def url_of(page):
@@ -110,6 +137,7 @@ def main():
             problems.append(f"{page}: 正規の URL が {url_of(page)} ではありません（{p.canonical}）")
         if "content-security-policy" not in p.meta:
             problems.append(f"{page}: CSP がありません（鍵を扱う道具の入口）")
+        problems.extend(analytics_problems(page, p))
         for block in p.ld:
             try:
                 json.loads(block)

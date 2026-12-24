@@ -7,7 +7,7 @@
     <meta name="description" content="What sshboard already does, what is being worked on, what comes next, the one success criterion, when to stop, and what it will never become." />
     <link rel="canonical" href="https://meta-taro.github.io/sshboard/roadmap.html" />
     <link rel="icon" href="./icon.png" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.googletagmanager.com; connect-src https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; img-src 'self' https://*.google-analytics.com https://www.googletagmanager.com; style-src 'self'; base-uri 'none'; form-action 'none'" />
     <link rel="stylesheet" href="./site.css" />
     <script type="application/ld+json">
       {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"sshboard","item":"https://meta-taro.github.io/sshboard/"},{"@type":"ListItem","position":2,"name":"Roadmap","item":"https://meta-taro.github.io/sshboard/roadmap.html"}]}
@@ -154,8 +154,10 @@
           <a href="https://github.com/meta-taro/sshboard">GitHub</a>
           <a href="./llms.txt">llms.txt</a>
         </nav>
+        <p class="analytics-note">This page uses Google Analytics, which sets cookies, to count visits and see where they come from. To opt out, block cookies for this site or use <a href="https://tools.google.com/dlpage/gaoptout">Google&#39;s opt-out add-on</a>. The sshboard app itself has no analytics.</p>
       </div>
     </footer>
+    <script src="./analytics.js"></script>
     <script src="./sub.js"></script>
   </body>
 </html>
