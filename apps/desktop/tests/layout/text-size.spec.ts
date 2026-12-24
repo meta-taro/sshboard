@@ -52,13 +52,15 @@ test('almost every piece of text grows when the text size is set to extra large'
 /**
  * **「特大」「最大」（200%）でも崩れない**（2026-12-22）。字が本当に伸びるようになったので、
  * 伸びた字で見栄えの物差しを当てます。窓の大きさは見栄えの試験と同じ 3 つ。
+ *
+ * 言語は日本語と、文言の長いドイツ語（2026-12-24 に、ドイツ語の 200% でタブが窓の外へ出ていた）。
  */
-for (const size of ['xlarge', 'xxlarge'] as const) for (const [width, height] of [
+for (const locale of ['ja', 'de'] as const) for (const size of ['xlarge', 'xxlarge'] as const) for (const [width, height] of [
 	[860, 600],
 	[1100, 700],
 	[1400, 900]
 ] as const) {
-	test(`nothing breaks on any view at ${size} text · ${width}×${height}`, async ({ page }) => {
+	test(`nothing breaks on any view at ${size} text · ${locale} · ${width}×${height}`, async ({ page }) => {
 		await page.addInitScript((s) => {
 			try {
 				localStorage.setItem('sshboard-text-size', s);
@@ -66,7 +68,7 @@ for (const size of ['xlarge', 'xxlarge'] as const) for (const [width, height] of
 				// 保存できなければ下で属性を直に当てる。
 			}
 		}, size);
-		await stage(page, 'busy', { locale: 'ja', theme: 'light', width, height });
+		await stage(page, 'busy', { locale, theme: 'light', width, height });
 		await page.evaluate((s) => document.documentElement.setAttribute('data-text-size', s), size);
 		const tabs = page.locator('nav.tabs button');
 		const problems: string[] = [];

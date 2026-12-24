@@ -3738,8 +3738,11 @@
 		display: flex;
 		align-items: center;
 		gap: 2px;
-		flex-wrap: nowrap;
-		flex: none;
+		/* **入らないときだけ折る**（2026-12-24）。ドイツ語の 200% と 860px で、
+		   1 段のままだと「パスワード」が窓の外へ出ていた。普段の大きさでは 1 段に入る。 */
+		flex-wrap: wrap;
+		flex: 0 1 auto;
+		max-width: 100%;
 		/* **半透明＋内側の輪**（案）。線ではなく濃淡。 */
 		background: var(--shell-bg);
 		box-shadow: var(--shell-ring);
