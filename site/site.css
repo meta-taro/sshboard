@@ -236,3 +236,9 @@ section[id] { scroll-margin-top: 72px; }
 /* アクセス解析を使っていることの断り（analytics.js）。どのページも足もとに置く */
 .site-foot .analytics-note { flex-basis: 100%; margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--ink-3); }
 .site-foot .analytics-note a { text-decoration: underline; }
+/* 表が窓より広いとき、ページごと横へ巻かせず、表だけを巻く（狭い幅・200% の拡大）。Tab で入れて矢印で動かせる */
+.table-scroll { overflow-x: auto; max-width: 100%; }
+.table-scroll:focus-visible { outline-offset: 2px; }
+.article .table-scroll table { margin: 0; }
+/* ロードマップの「済んだこと」などは h1 の直下なので h2 にした（段を飛ばさない）。見た目は前の h3 のまま */
+.article .road-item h2 { font-size: 19px; line-height: 1.4; margin: 0 0 8px; letter-spacing: 0; padding-right: 0; }

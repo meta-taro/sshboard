@@ -1122,7 +1122,7 @@ window.SSHBOARD_I18N = {
     "cases.mail": "メールが届かなくなった。どこを見ればいいか分からない",
     "cases.fence": "手伝ってほしい。でもサーバーに放し飼いにはしたくない",
     "h.faq": "よくある質問",
-    "dl.archive": "過去の版は<a href=\"./archive.html\">こちら</a>から落とせます。",
+    "dl.archive": "過去の版は<a href=\"./archive.html\">過去の版の一覧</a>から落とせます。",
     "dl.win.sub": "x64 ・ インストーラ（NSIS）",
     "dl.msi.title": "Windows（MSI）",
     "dl.msi.sub": "組織で MSI 配布している場合",
