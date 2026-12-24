@@ -33,8 +33,8 @@ for (const locale of ['ja', 'de'] as const) for (const size of ['normal', 'xxlar
 		});
 		await page.evaluate((s) => document.documentElement.setAttribute('data-text-size', s), size);
 		await page.locator('nav.tabs button').first().click({ timeout: 5000 });
-		// 200% の狭い窓では一覧の行が窓の下にあり、転送の帯が重なる（別の項目）。ここは選ぶだけ。
-		await page.locator('button:has(.row-name)', { hasText: 'kingdom 001' }).dispatchEvent('click');
+		// **人と同じに押す。**200% の狭い窓で一覧が潰れ、押せなかった（2026-12-24）。
+		await page.locator('button:has(.row-name)', { hasText: 'kingdom 001' }).click({ timeout: 5000 });
 		const check = page.locator('.fence-links .head button');
 		await check.scrollIntoViewIfNeeded({ timeout: 5000 });
 		await check.click({ timeout: 5000 });

@@ -128,7 +128,8 @@
 		list-style: none;
 		overflow-y: auto;
 		max-height: 9rem;
-		min-height: 0;
+		/* 2 行ぶんより低くしない。200% の 860×600 で 1 行の半分まで潰れていた（2026-12-24）。 */
+		min-height: 3.5rem;
 	}
 
 	li {

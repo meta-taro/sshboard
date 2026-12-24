@@ -1171,6 +1171,8 @@
 		 */
 		min-width: min-content;
 		overflow-x: auto;
+		/* 横にだけ巻き取る帯。縦は 1 行のまま（書かないと縦も巻き取る箱になる）。 */
+		overflow-y: hidden;
 		/* **出るときは細く。**太い帯が枠の下に居座ると、1 行ぶん損します。 */
 		scrollbar-width: thin;
 	}
@@ -1431,7 +1433,10 @@
 		flex-direction: column;
 		flex: 1 1 auto;
 		min-height: 0;
-		overflow: hidden;
+		/* **入りきらないときは、面ごと巻き取る。**字を 200% にした 860×600 では上の帯が窓の半分近くを取り、一覧が高さ 0 に潰れて 1 行も見えず押せなかった（2026-12-24）。
+		   普段は一覧（.list）が自分の中で巻き取るので、ここは動かない。 */
+		overflow-x: hidden;
+		overflow-y: auto;
 	}
 
 	.pane header,
@@ -1466,7 +1471,8 @@
 		padding: 0.2rem 0;
 		overflow: auto;
 		flex: 1 1 auto;
-		min-height: 0;
+		/* 数行ぶんより低くしない（潰れると何も選べない）。足りなければ面が巻き取る。 */
+		min-height: 6rem;
 	}
 
 	.list li {

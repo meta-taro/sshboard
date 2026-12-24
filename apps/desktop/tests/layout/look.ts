@@ -13,6 +13,8 @@ import type { Page } from '@playwright/test';
  * 4. **窓の外へ出る** —— 右上の × が 2 段目へ落ちた（0.1.27）・横スクロール
  * 5. **押せないほど小さい釦** —— 素の釦が 20px に潰れた
  * 6. **引き伸ばされたチェックボックス** —— 入力欄の高さが当たり、上下に細い線が出た（#28・0.1.31）
+ * 8. **潰れた巻き取る箱** —— 200%・860×600 で上の帯が 3 段になり、接続の一覧が高さ 0 に
+ *    潰れて 1 行も見えず、押せなかった（2026-12-24）
  * 7. **巻き取る箱から抜ける絶対配置** —— 読み上げ用の 1px の字が箱の外の基準で置かれ、
  *    箱の中で下にあるとき窓ごと縦スクロールが出た（Linux の WebKit・200%・2026-12-23）。
  *    字の幅で位置が変わるので、**その日の字の形では窓の中に収まっていても**拾う
@@ -24,6 +26,8 @@ export async function lookFindings(page: Page): Promise<string[]> {
 		const found: string[] = [];
 		const SLACK = 1;
 		const MIN_TARGET = 24;
+		// 巻き取る箱は、少なくとも字 2 行ぶんは見せる（それより低いと、中に何があるか分からない）。
+		const MIN_SCROLL_VIEW = 40;
 
 		const shown = (el: Element): boolean => {
 			const r = el.getBoundingClientRect();
@@ -157,6 +161,16 @@ export async function lookFindings(page: Page): Promise<string[]> {
 				if (base && !base.contains(up)) break;
 				found.push(`巻き取る箱から抜ける絶対配置: ${label(el)} ⊄ ${label(up)}`);
 				break;
+			}
+		}
+
+		// 8. 巻き取る箱が潰れて、中身が 1 行も見えない（周りに押されて高さが 0 近くになる）
+		for (const el of document.querySelectorAll('body *')) {
+			const cs = getComputedStyle(el);
+			if (!/(auto|scroll)/.test(cs.overflowY) || cs.display === 'none' || cs.visibility === 'hidden') continue;
+			if (el.getBoundingClientRect().width <= 0) continue;
+			if (el.scrollHeight > el.clientHeight + SLACK && el.clientHeight < MIN_SCROLL_VIEW) {
+				found.push(`巻き取る箱が潰れている（${el.clientHeight}px）: ${label(el)}`);
 			}
 		}
 
