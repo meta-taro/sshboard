@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use sshboard_band::{Actor, Band};
 use sshboard_diag::Diagnostics;
-use sshboard_ssh::{Auth, Refusal, SshError, SshSession, Target};
+use sshboard_ssh::{Auth, Landing, Refusal, SshError, SshSession, Target};
 use sshboard_stream::OutputStream;
 
 const HOST: &str = "127.0.0.1";
@@ -1511,4 +1511,56 @@ async fn a_person_still_writes_through_symlinks() {
         sh(&session, &format!("cat {outside}/kept.txt")).await,
         "by hand"
     );
+}
+
+#[tokio::test]
+async fn the_links_inside_the_write_roots_say_where_they_land() {
+    // **設定の画面で、許した場所の中のリンクがどこへ着くかを見せる**ための答え。
+    // 判定は AI を断るときと同じ（サーバーの realpath と `WriteScope`）。
+    if !server_is_up().await {
+        println!("テスト用サーバーが建っていません（想定内・飛ばします）");
+        return;
+    }
+    let (session, root, outside) = fenced().await;
+    sh(
+        &session,
+        &format!(
+            "mkdir -p {root}/sub && ln -s {outside} {root}/current && ln -s sub {root}/inner \
+             && ln -s /nope-{} {root}/gone",
+            fresh("x")
+        ),
+    )
+    .await;
+    let real_outside = sh(&session, &format!("realpath {outside}")).await;
+    let real_root = sh(&session, &format!("realpath {root}")).await;
+    let asked = [
+        format!("{root}/current"),
+        format!("{root}/inner"),
+        format!("{root}/gone"),
+    ];
+
+    let landed = session
+        .where_links_land(Actor::Human, &asked)
+        .await
+        .expect("解けない");
+
+    assert_eq!(landed.len(), 3, "実際: {landed:?}");
+    assert_eq!(landed[0].path, asked[0]);
+    assert_eq!(landed[0].spelled.as_deref(), Some(outside.as_str()));
+    assert_eq!(
+        landed[0].lands,
+        Landing::Outside {
+            real: real_outside.trim().to_string()
+        },
+        "外へ出るリンクを外と言っていない"
+    );
+    assert_eq!(landed[1].spelled.as_deref(), Some("sub"));
+    assert_eq!(
+        landed[1].lands,
+        Landing::Inside {
+            real: format!("{}/sub", real_root.trim())
+        },
+        "中に着くリンクを中と言っていない"
+    );
+    assert_eq!(landed[2].lands, Landing::Nowhere, "先が無いリンク");
 }

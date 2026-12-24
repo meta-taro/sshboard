@@ -152,6 +152,32 @@ pub fn search_names(root: &str, pattern: &str, hits: u32) -> Result<String, Miss
     ))
 }
 
+/// 書き込み許可ディレクトリの中にあるシンボリックリンク（設定の画面で一覧に出す）。
+///
+/// **辿りません**（`-L` を付けない）。辿ると囲いの外を歩き回り、輪にも落ちます。
+/// 先がどこかは、このあと 1 本ずつ**書き込みの判定と同じ `realpath`** で解きます ——
+/// ここで `readlink -f` を使うと、画面の答えと AI を断る答えが別の出どころになります。
+///
+/// 実測（2026-12-24・テスト用サーバー）: ディレクトリ 3,203・ファイル 9,600 の木で
+/// 22 ms・1 往復。同じ木を SFTP で歩くと 9,600 往復を超えるので、`find` に任せます。
+pub fn links_under(roots: &[String], hits: u32) -> Result<String, MissingArgument> {
+    let places: Vec<String> = roots
+        .iter()
+        .filter(|root| !root.trim().is_empty())
+        .map(|root| quote(root))
+        .collect();
+    if places.is_empty() {
+        return Err(MissingArgument {
+            what: "調べる場所"
+        });
+    }
+    let hits = clamp_hits(hits);
+    Ok(format!(
+        "find {} -maxdepth {SEARCH_DEPTH} -type l -print 2>/dev/null | head -n {hits}",
+        places.join(" ")
+    ))
+}
+
 /// 中身で探す。
 ///
 /// `-I` でバイナリを飛ばします。**混ぜると端末が壊れます。**

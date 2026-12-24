@@ -747,6 +747,9 @@ guaranteed here is that the update came from us.
   **The list is empty by default — not one byte.** The check is made on where a path
   really lands: the agent cannot write, rename or delete through a symbolic link that
   leads out of those directories, and it cannot write onto a symbolic link at all.
+  The connection screen can list the symbolic links inside those directories and where
+  each one leads (it runs one capped `find` when you press the button), so you can see
+  them before the agent is refused.
   What is done about a name being swapped on the server right after that check, and the
   narrow windows that remain, are listed in [`docs/decisions.md`](docs/decisions.md)
 - **The agent cannot upload your local secrets.** `upload_file` refuses anything under

@@ -8,6 +8,7 @@
 	import { i18n } from '$lib/i18n/i18n.svelte';
 	import BundleDialog from '$lib/components/BundleDialog.svelte';
 	import FailureNote from '$lib/components/FailureNote.svelte';
+	import FenceLinks from '$lib/components/FenceLinks.svelte';
 	import type { MessageKey } from '$lib/i18n/messages';
 	import { shownFailure, type ShownFailure } from '$lib/screen-failure';
 	import Toast from '$lib/components/Toast.svelte';
@@ -945,6 +946,12 @@
 			></textarea>
 			<small>{i18n.t('conn.write.help')}</small>
 		</label>
+		<!-- **保存した**許可で調べる（実行体が持つのは保存した一覧）。空なら探す場所が無い。 -->
+		{#if selectedId && (baseline?.write_roots?.length ?? 0) > 0}
+			{#key selectedId}
+				<FenceLinks connection={selectedId} />
+			{/key}
+		{/if}
 
 		<div class="actions">
 			<button type="button" class="cta" onclick={save} disabled={blocker !== null}>

@@ -32,8 +32,11 @@ use crate::transfers::{Direction, Outcome, Transfer, Transfers};
 /// 尋ねたら、人が押すまでその場で待つ（2026-12-02）。
 mod answers;
 mod closed;
+/// 許可ディレクトリの中のリンクと、その着く先（設定の画面）。
+mod fence_links;
 pub use answers::OperationAnswer;
 pub use closed::ClosedConnection;
+pub use fence_links::{FenceLinks, MAX_FENCE_LINKS};
 pub use remote::RemotePurpose;
 pub use saved_login::{
     AwayLoginPreview, LoginApproval, LoginApprovedBy, LoginTarget, LoginTargetKind, LoginUseAsk,

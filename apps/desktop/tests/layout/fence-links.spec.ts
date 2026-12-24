@@ -1,0 +1,49 @@
+import { expect, test } from '@playwright/test';
+
+import { lookFindings } from './look';
+import { stage } from './scenes';
+
+/**
+ * **許した場所の中のリンクの一覧が、狭い窓と大きな字でも崩れない**（2026-12-24）。
+ *
+ * パスは長く、言語によって「外へ出る」の文も長い。いちばん狭い窓と 200% の字で、
+ * 行が窓の外へ出ないこと・外へ出るリンクが字で言われていることを見ます（接続先は架空）。
+ */
+const LONG = '/srv/app/releases/2026-12-24T13-30-00-build-with-a-very-long-name';
+const FOUND = {
+	links: [
+		{ path: `${LONG}/current`, spelled: '../shared', lands: 'inside', real: '/srv/app/shared' },
+		{ path: `${LONG}/logs`, spelled: '/var/log/app', lands: 'outside', real: '/var/log/app' },
+		{ path: '/srv/app/gone', spelled: '/nope', lands: 'nowhere', real: null }
+	],
+	cutShort: true
+};
+
+for (const locale of ['ja', 'de'] as const) for (const size of ['normal', 'xxlarge'] as const) {
+	test(`the link list fits · ${locale} · ${size} text · 860×600`, async ({ page }) => {
+		await page.addInitScript((s) => {
+			try {
+				localStorage.setItem('sshboard-text-size', s);
+			} catch {
+				// 保存できなければ下で属性を直に当てる。
+			}
+		}, size);
+		await stage(page, 'busy', { locale, theme: 'light', width: 860, height: 600 }, {
+			remote_fence_links: FOUND
+		});
+		await page.evaluate((s) => document.documentElement.setAttribute('data-text-size', s), size);
+		await page.locator('nav.tabs button').first().click({ timeout: 5000 });
+		// 200% の狭い窓では一覧の行が窓の下にあり、転送の帯が重なる（別の項目）。ここは選ぶだけ。
+		await page.locator('button:has(.row-name)', { hasText: 'kingdom 001' }).dispatchEvent('click');
+		const check = page.locator('.fence-links .head button');
+		await check.scrollIntoViewIfNeeded({ timeout: 5000 });
+		await check.click({ timeout: 5000 });
+		await expect(page.locator('.fence-links li')).toHaveCount(3);
+
+		const outside = page.locator('.fence-links li.outside');
+		await expect(outside).toHaveCount(1);
+		await outside.scrollIntoViewIfNeeded({ timeout: 5000 });
+		const problems = await lookFindings(page);
+		expect(problems, problems.join('\n')).toEqual([]);
+	});
+}

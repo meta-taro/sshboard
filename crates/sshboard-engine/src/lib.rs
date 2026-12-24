@@ -43,7 +43,7 @@ pub use engine::{
     AwayLoginPreview, LoginApproval, LoginApprovedBy, LoginTarget, LoginTargetKind, LoginUseAsk,
     LoginUsed,
 };
-pub use engine::{ClosedConnection, OperationAnswer, RemotePurpose};
+pub use engine::{ClosedConnection, FenceLinks, OperationAnswer, RemotePurpose, MAX_FENCE_LINKS};
 pub use error::EngineError;
 pub use open::{Opened, WriteAccess};
 pub use saved_login::{LoginRefusal, LoginSecret, SavedLogins, VaultLogins};
@@ -51,7 +51,7 @@ pub use transfers::{Direction, Outcome, Transfer, Transfers};
 
 /// 人の画面の転送の見張り（進み具合と取り消し）と、その終わり方。
 pub use sshboard_ssh::{CancelFlag, Moved, TransferWatch};
-pub use sshboard_ssh::{DirEntry, FileFacts, Ran, SshError};
+pub use sshboard_ssh::{DirEntry, FileFacts, Landing, LinkLanding, Ran, SshError};
 
 /// **AI が呼べるコマンドの許可リスト**（D3）。
 ///

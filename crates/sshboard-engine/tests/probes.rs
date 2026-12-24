@@ -191,6 +191,41 @@ fn a_search_holds_the_result_count_inside_something_sane() {
 }
 
 #[test]
+fn links_under_the_write_roots_quote_every_root() {
+    // **人が並べた場所は、どれも囲う。**`; id` が 2 本目にならない。
+    let roots = vec!["/srv/app; id".to_string(), "/home/x/up".to_string()];
+    let command = probes::links_under(&roots, 50).expect("場所はある");
+
+    assert!(command.starts_with("find "), "実際: {command}");
+    assert!(command.contains("'/srv/app; id'"), "実際: {command}");
+    assert!(command.contains("'/home/x/up'"), "実際: {command}");
+    let outside = command.replace("'/srv/app; id'", "");
+    assert!(!outside.contains(';'), "囲いの外に区切りがある: {command}");
+}
+
+#[test]
+fn links_under_the_write_roots_list_links_without_following_them() {
+    let command = probes::links_under(&["/srv/app".to_string()], 50).expect("場所はある");
+
+    assert!(command.contains("-type l"), "実際: {command}");
+    // **辿らない。**辿ると、囲いの外を歩き回り、輪に落ちる。
+    assert!(!command.contains(" -L"), "実際: {command}");
+    assert!(!command.contains("-follow"), "実際: {command}");
+    // 深さと件数を切る。**大きな木でも返ってくる。**
+    assert!(command.contains("-maxdepth"), "実際: {command}");
+    assert!(command.contains("head -n 50"), "実際: {command}");
+}
+
+#[test]
+fn links_under_nothing_is_refused_before_reaching_a_server() {
+    // **空の囲いは「書けない」。**探す場所が無いので、何も走らせない。
+    let error = probes::links_under(&[], 50).expect_err("場所が無い");
+    assert!(error.to_string().contains("場所"), "実際: {error}");
+    let blank = probes::links_under(&["  ".to_string()], 50).expect_err("空白だけ");
+    assert!(blank.to_string().contains("場所"), "実際: {blank}");
+}
+
+#[test]
 fn runtime_versions_does_not_call_a_missing_command_a_failure() {
     // **入っていないことは異常ではありません。**
     // 「エラーが出た」と返すと、AI は原因を探しに行って時間を溶かします。
@@ -258,6 +293,7 @@ fn no_probe_carries_a_word_that_changes_the_server() {
         probes::search_names("/etc", "*.conf", 10).expect("引数はある"),
         probes::search_content("/var/log", "error", 10).expect("引数はある"),
         probes::runtime_versions(),
+        probes::links_under(&["/srv/app".to_string()], 10).expect("場所はある"),
     ];
 
     for command in all {

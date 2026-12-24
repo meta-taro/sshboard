@@ -217,7 +217,10 @@ pub(crate) async fn real_verdict(
 /// 残りを綴りのまま繋ぎます**（無い物はリンクではない）。
 ///
 /// 「無い」以外の理由で解けないときは、**通さずに失敗させます**（見えない物を中と決めない）。
-async fn real_path(sftp: &russh_sftp::client::SftpSession, path: &str) -> Result<String, SshError> {
+pub(crate) async fn real_path(
+    sftp: &russh_sftp::client::SftpSession,
+    path: &str,
+) -> Result<String, SshError> {
     let mut current = path.to_string();
     let mut missing: Vec<String> = Vec::new();
     loop {

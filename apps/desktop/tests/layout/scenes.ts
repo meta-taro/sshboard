@@ -88,7 +88,9 @@ function replies(scene: Scene): Replies {
 export async function stage(
 	page: Page,
 	scene: Scene,
-	options: { locale: string; theme: string; width: number; height: number }
+	options: { locale: string; theme: string; width: number; height: number },
+	/** 場面に足す返事（その試験だけが要る口）。 */
+	extra: Replies = {}
 ): Promise<void> {
 	await page.addInitScript(
 		([locale, theme]) => {
@@ -101,7 +103,7 @@ export async function stage(
 		},
 		[options.locale, options.theme]
 	);
-	await fakeTauri(page, replies(scene));
+	await fakeTauri(page, { ...replies(scene), ...extra });
 	await page.setViewportSize({ width: options.width, height: options.height });
 	await page.goto('/');
 	await page.locator('header').waitFor();

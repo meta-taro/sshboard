@@ -14,6 +14,7 @@ mod check_cmd;
 mod commands;
 mod connections_cmd;
 mod console_grant_cmd;
+mod fence_links_cmd;
 mod journal_cmd;
 mod mcp_host;
 mod menu;
@@ -156,6 +157,7 @@ pub fn run() {
             session_cmd::remote_file_remove,
             session_cmd::remote_file_mode,
             session_cmd::remote_file_chmod,
+            fence_links_cmd::remote_fence_links,
             transfer_cmd::remote_upload,
             transfer_cmd::remote_download,
             transfer_cmd::transfer_queue_list,

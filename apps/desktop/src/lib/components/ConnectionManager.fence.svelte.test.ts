@@ -18,7 +18,7 @@
  * **全部並べると行が伸びて、一覧そのものが読めなくなります。**
  * 件数と最初の 1 本だけ出します。
  */
-import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const invoke = vi.fn();
@@ -119,5 +119,28 @@ describe('柵を接続の一覧に出す', () => {
 
 		const fenced = screen.getByText('Fenced').closest('button');
 		expect(fenced?.querySelector('.row-fence')?.classList.contains('open')).toBe(true);
+	});
+});
+
+describe('許した場所の中のリンクを調べる口', () => {
+	const check = () => screen.queryByRole('button', { name: i18n.t('conn.links.check') });
+
+	test('appears for a saved connection that has places the AI may write in', async () => {
+		render(ConnectionManager);
+		await waitFor(() => expect(screen.getByText('Fenced')).toBeTruthy());
+		await fireEvent.click(screen.getByText('Fenced').closest('button') as HTMLElement);
+
+		await waitFor(() => expect(check()).toBeTruthy());
+		await fireEvent.click(check() as HTMLElement);
+		expect(invoke).toHaveBeenCalledWith('remote_fence_links', { connection: 'web-01' });
+	});
+
+	test('stays away when there is nowhere to look', async () => {
+		// **空の囲いは「書けない」。**探す場所が無いのに押せる口を置かない。
+		render(ConnectionManager);
+		await waitFor(() => expect(screen.getByText('Bare')).toBeTruthy());
+		await fireEvent.click(screen.getByText('Bare').closest('button') as HTMLElement);
+
+		expect(check()).toBeNull();
 	});
 });

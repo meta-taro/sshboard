@@ -8,7 +8,7 @@ use std::sync::Arc;
 use sshboard_band::{Actor, Band};
 use sshboard_diag::Diagnostics;
 use sshboard_engine::{Engine, EngineError, OnConflict};
-use sshboard_ssh::{Auth, SshError, SshSession, Target, WriteScope};
+use sshboard_ssh::{Auth, Landing, SshError, SshSession, Target, WriteScope};
 use sshboard_stream::OutputStream;
 
 mod common;
@@ -3843,4 +3843,74 @@ async fn the_person_can_change_a_files_mode_but_the_agent_cannot() {
     // **8 進数 4 桁を超える値は送らない**（種別のビットを書き換えない）。
     let too_big = engine.set_permissions(Actor::Human, &path, 0o10_000).await;
     assert!(too_big.is_err(), "権限の範囲外を通した");
+}
+
+/// **許した場所の中のリンクが、どこへ着くか**（設定の画面で一覧に出す）。
+///
+/// 外の席から、許可ディレクトリの中のリンクで AI の書き込みが断られた報告があった。
+/// 断られてから気づくのでは遅いので、人が先に見られるようにする。
+#[tokio::test]
+async fn the_links_inside_the_write_roots_are_listed_with_where_they_land() {
+    if !server_is_up().await {
+        println!("テスト用サーバーが建っていません（想定内・飛ばします）");
+        return;
+    }
+    let root = format!("/home/probe/upload/{}", fresh_name("fence-links"));
+    let dir = tempfile::tempdir().expect("一時ディレクトリ");
+    let engine = engine_at(registry(&dir, &[&root]).await);
+    engine
+        .connect(Actor::Human, "local", None)
+        .await
+        .expect("繋がらない");
+    let made = engine
+        .exec(
+            Actor::Human,
+            &format!("mkdir -p {root}/sub && ln -s /etc {root}/out && ln -s sub {root}/in"),
+        )
+        .await
+        .expect("下ごしらえ");
+    assert_eq!(made.status, Some(0), "{}", made.err);
+
+    let found = engine
+        .links_in_write_roots(Actor::Human)
+        .await
+        .expect("調べられない");
+
+    assert!(!found.cut_short, "2 本で切れている");
+    let paths: Vec<&str> = found.links.iter().map(|l| l.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        vec![format!("{root}/in"), format!("{root}/out")],
+        "並びは名前順"
+    );
+    assert!(matches!(found.links[0].lands, Landing::Inside { .. }));
+    assert!(matches!(found.links[1].lands, Landing::Outside { .. }));
+
+    // **件数で切ったら、切ったと言う。**黙って 1 本だけ見せると「それで全部」に見える。
+    let cut = engine
+        .links_in_write_roots_up_to(Actor::Human, 1)
+        .await
+        .expect("調べられない");
+    assert_eq!(cut.links.len(), 1);
+    assert!(cut.cut_short, "切ったことを言っていない");
+}
+
+#[tokio::test]
+async fn with_no_write_roots_nothing_is_searched() {
+    if !server_is_up().await {
+        println!("テスト用サーバーが建っていません（想定内・飛ばします）");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("一時ディレクトリ");
+    let engine = engine_at(registry(&dir, &[]).await);
+    engine
+        .connect(Actor::Human, "local", None)
+        .await
+        .expect("繋がらない");
+
+    let found = engine
+        .links_in_write_roots(Actor::Human)
+        .await
+        .expect("空でも失敗にしない");
+    assert!(found.links.is_empty() && !found.cut_short);
 }

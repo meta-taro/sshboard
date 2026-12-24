@@ -7,6 +7,7 @@ mod fenced_write;
 mod hostkey;
 mod human_transfer;
 mod key_file;
+mod link_landing;
 mod pkcs8_cipher;
 mod session;
 mod shell;
@@ -15,6 +16,7 @@ mod write_scope;
 pub use hostkey::{decide, fingerprint, fingerprints_for, SeenHostKey, Trust};
 pub use human_transfer::{CancelFlag, MoveError, Moved, TransferWatch};
 pub use key_file::{inspect_key, KeyFacts, KeyFormat, KeyVerdict};
+pub use link_landing::{Landing, LinkLanding};
 pub use session::{Auth, Console, DirEntry, FileFacts, Ran, SshError, SshSession, Target};
 #[doc(hidden)]
 pub use session::{WriteStep, WriteStepHook};
