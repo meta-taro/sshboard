@@ -242,3 +242,7 @@ section[id] { scroll-margin-top: 72px; }
 .article .table-scroll table { margin: 0; }
 /* ロードマップの「済んだこと」などは h1 の直下なので h2 にした（段を飛ばさない）。見た目は前の h3 のまま */
 .article .road-item h2 { font-size: 19px; line-height: 1.4; margin: 0 0 8px; letter-spacing: 0; padding-right: 0; }
+/* 版の一覧は GitHub から届いてから行が入る。届く前に窓 1 枚ぶんの場所を取っておき、
+   下の物を押し下げない（Lighthouse の CLS が 0.39 だった）。表の幅も行が入る前から決めておく */
+#archive-list { min-height: 100vh; }
+#archive-list table { table-layout: fixed; width: 100%; min-width: 640px; }

@@ -39,6 +39,18 @@ test('everything the Japanese front page loads from the site is there', async ({
 	expect(missing, missing.join('\n')).toEqual([]);
 });
 
+test('links inside translated text still reach the site after switching language on /ja/', async ({ page }) => {
+	// 訳の中のリンクは表紙から見た `./archive.html` で書いてある。1 段下の /ja/ で当て直すと
+	// /ja/archive.html（無い）を指していた。
+	await page.goto(`${SITE}/ja/`);
+	await page.waitForLoadState('load');
+	for (const lang of ['de', 'ja', 'en']) {
+		await page.locator('#lang').selectOption(lang);
+		const href = await page.locator('[data-t="dl.archive"] a').evaluate((a: HTMLAnchorElement) => a.href);
+		expect(href, lang).toBe(`${SITE}/archive.html`);
+	}
+});
+
 test('the English front page still follows the stored choice', async ({ page }) => {
 	await page.addInitScript(() => {
 		try {

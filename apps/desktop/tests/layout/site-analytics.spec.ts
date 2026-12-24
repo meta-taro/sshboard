@@ -62,5 +62,7 @@ for (const file of PAGES) {
 			() => (window as unknown as { cspBlocked: string[] }).cspBlocked
 		);
 		expect(blocked.filter((line) => /google/.test(line)), blocked.join('\n')).toEqual([]);
+		// 札を defer にしたので、閉じる時にまだ受け渡し中の読み込みが残る。閉じる前に外す。
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
 	});
 }

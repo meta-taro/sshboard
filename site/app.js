@@ -14,6 +14,13 @@
  */
 const SITE_ROOT = new URL('./', document.currentScript?.src ?? location.href);
 const fromRoot = (path) => new URL(path, SITE_ROOT).href;
+// **訳の中のリンクは表紙から見た形（`./archive.html`）で書いてある。**
+// 1 段下の /ja/ で当てると /ja/archive.html（無い）を指していたので、このページから見た形へ直す。
+const DEPTH = location.pathname.startsWith(SITE_ROOT.pathname)
+  ? location.pathname.slice(SITE_ROOT.pathname.length).split('/').length - 1
+  : 0;
+const TO_ROOT = DEPTH > 0 ? '../'.repeat(DEPTH) : './';
+const fromHere = (fragment) => fragment.replace(/((?:href|src)=")\.\//g, `$1${TO_ROOT}`);
 
 /**
  * **見ている PC に合う 1 枚に「この PC」の印を付ける**（紹介ページの構成 1）。
@@ -81,6 +88,7 @@ async function markThisPc() {
   };
 
   let toolCount = '';
+  const shape = document.createElement('template');
   const apply = (code) => {
     const words = code === 'en' ? null : table[code];
     for (const el of document.querySelectorAll('[data-t]')) {
@@ -89,7 +97,12 @@ async function markThisPc() {
       if (!english.has(el)) english.set(el, el.innerHTML);
       const key = el.getAttribute('data-t');
       const said = words && words[key];
-      el.innerHTML = said ?? english.get(el);
+      const next = said ? fromHere(said) : english.get(el);
+      // **もう出ている文と同じなら作り直さない。**作り直すと、中身が同じでも
+      // ブラウザは「いちばん大きな文が描けた時刻」を後ろへずらす（モバイルで LCP 5.6 秒だった）。
+      // 書き方の違い（実体参照・属性の引用符）で食い違わないよう、同じ形へ直してから比べる。
+      shape.innerHTML = next;
+      if (shape.innerHTML !== el.innerHTML) el.innerHTML = next;
     }
     // **訳を当てると中の span も作り直される。**数はここで入れ直す ——
     // 訳へ数を焼き込むと、道具が増えた日に**その言語だけ嘘になる。**
@@ -101,13 +114,16 @@ async function markThisPc() {
     // まだ読める人が多いためで、**「撮っていない」を隠すためではありません。**
     // （`Not yet` に、残りの言語の写真が無いことを書いてあります。）
     const shots = code === 'ja' ? 'ja' : 'en';
+    // **もう同じ絵なら入れ直さない。**同じ住所でも読み直しになり、表紙の大きな 1 枚が
+    // 「いちばん大きな絵が出た時刻」を後ろへずらしていた。
+    const show = (img, url) => {
+      if (img && img.src !== url) img.src = url;
+    };
     for (const view of ['connections', 'files', 'console', 'band', 'diag']) {
-      const img = document.getElementById(`shot-${view}`);
-      if (img) img.src = fromRoot(`shots/${shots}/${view}.png`);
+      show(document.getElementById(`shot-${view}`), fromRoot(`shots/${shots}/${view}.png`));
     }
     // 表紙の大きな 1 枚（端末の画面）も合わせる。
-    const hero = document.getElementById('shot-hero');
-    if (hero) hero.src = fromRoot(`shots/${shots}/console.png`);
+    show(document.getElementById('shot-hero'), fromRoot(`shots/${shots}/console.png`));
     document.documentElement.lang = code;
     try {
       localStorage.setItem(STORED, code);
@@ -150,10 +166,13 @@ async function markThisPc() {
     put('tool-count', toolCount);
     const host = document.getElementById('tools');
     if (host) {
+      const englishGroup = (key) => window.SSHBOARD_GROUPS?.[key] ?? key;
+      const lang = picker ? picker.value : 'en';
+      const heading = (key) => (lang !== 'en' && table[lang]?.[`tools.${key}`]) || englishGroup(key);
       host.innerHTML = data.groups
         .map(
           (g) =>
-            `<h3 data-t="tools.${g.key}">${window.SSHBOARD_GROUPS?.[g.key] ?? g.key}</h3>` +
+            `<h3 data-t="tools.${g.key}">${heading(g.key)}</h3>` +
             '<table class="tools"><tbody>' +
             g.tools
               .map((t) => `<tr><td><code>${t.name}</code></td><td>${t.line}</td></tr>`)
@@ -161,8 +180,11 @@ async function markThisPc() {
             '</tbody></table>'
         )
         .join('');
-      // **束の見出しも訳す。**描いたあとに当て直す
-      apply(picker ? picker.value : 'en');
+      // **束の見出しは英語を控えに置き、最初から今の言語で描く。**描いたあとに当て直すと、
+      // 出ている文をまとめて作り直していた（数の入った説明の段も）。
+      for (const h of host.querySelectorAll('h3[data-t]')) {
+        english.set(h, englishGroup(h.getAttribute('data-t').slice('tools.'.length)));
+      }
     }
   } catch {
     const host = document.getElementById('tools');

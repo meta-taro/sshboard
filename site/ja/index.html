@@ -407,19 +407,8 @@ claude mcp add --scope user sshboard -- "%LOCALAPPDATA%\\sshboard\\sshboard.exe"
             <p data-t="state.intro"><b>機能は揃っています。画面は、まだ仕上がっていません。</b>sshboard は実運用のサーバーに対して使われていて、<b>見えている Issue は全部そこから出たもの</b>です。ただし<b>見た目の作り込みはまだ一度もしておらず、それは見れば分かります。</b>磨かれたものを探しているなら、まだです。<b>安全の仕組みを端から端まで自分で読んで、文句を言える</b>ものを探しているなら、もう読めます。</p>
           </div>
           <div class="state">
-            <div><h3 data-t="state.working">動くもの</h3><p data-t="state.working.list">One shared SSH session (GUI + agent)<br />
-            The MCP tools listed above<br />
-            Read-only commands from an allow-list<br />
-            Health checks a person writes, run by either side<br />
-            Approved state-changing operations<br />
-            <code>sudo</code> with a password never written to disk<br />
-            Terminal shared with a stop button<br />
-            The agent woken when you answer (Claude Code channels)<br />
-            Auto-update · Apple Silicon and Intel Macs</p></div>
-            <div><h3 data-t="state.notyet">まだのもの</h3><p data-t="state.notyet.list">A design pass on the UI<br />
-            Code signing<br />
-            ssh-agent on Windows (named pipe / Pageant) — unverified<br />
-            Linux (x86_64) on a real desktop — unverified</p></div>
+            <div><h3 data-t="state.working">動くもの</h3><p data-t="state.working.list">1 本の SSH を共有（画面 ＋ エージェント）<br />上に並べた MCP の道具<br />許可リストからの読み取りコマンド<br />人が書いた点検表（どちらからでも回せる）<br />承認つきの、状態を変える操作<br />誰にも保存されないパスワードでの <code>sudo</code><br />停止ボタン付きの共有端末<br />人が答えたら AI を起こす（Claude Code の channels）<br />自動更新 · Apple シリコンと Intel の Mac</p></div>
+            <div><h3 data-t="state.notyet">まだのもの</h3><p data-t="state.notyet.list">画面の見た目の手入れ<br />コード署名<br />Windows の ssh-agent（名前付きパイプ / Pageant）—— 未確認<br />Linux（x86_64）の実機での動作 —— 未確認</p></div>
           </div>
           <p data-t="state.roadmap">済んだこと・次にやること・やらないことは<a href="../roadmap.html">ロードマップ</a>に。</p>
           <h3 data-t="h.never">こうはならないもの</h3>
@@ -462,9 +451,9 @@ claude mcp add --scope user sshboard -- "%LOCALAPPDATA%\\sshboard\\sshboard.exe"
       </div>
     </footer>
 
-    <script src="../analytics.js"></script>
-    <script src="../i18n.js"></script>
-    <script src="../releases.js"></script>
-    <script src="../app.js"></script>
+    <script defer src="../analytics.js"></script>
+    <script defer src="../i18n.js"></script>
+    <script defer src="../releases.js"></script>
+    <script defer src="../app.js"></script>
   </body>
 </html>

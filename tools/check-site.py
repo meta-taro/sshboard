@@ -80,6 +80,7 @@ class Page(HTMLParser):
         self.text = []
         self.classes = set()
         self.scripts = []
+        self.blocking = []
         self.links = []
         self.hreflang = []
         self._in = []
@@ -93,6 +94,8 @@ class Page(HTMLParser):
                 self.meta[key.lower()] = a.get("content", "")
         if tag == "script" and a.get("src"):
             self.scripts.append(a["src"])
+            if "defer" not in a and "async" not in a:
+                self.blocking.append(a["src"])
         if tag == "link" and a.get("rel") == "canonical":
             self.canonical = a.get("href")
         if tag == "link" and a.get("rel") == "alternate" and a.get("hreflang"):
@@ -134,6 +137,15 @@ def analytics_problems(page, p):
     if page == "index.html" and not p.meta.get(VERIFICATION):
         found.append(f"{page}: Search Console の確認タグ（{VERIFICATION}）がありません")
     return found
+
+
+def blocking_problems(page, p):
+    """札が描くのを止めていないか。
+
+    `defer` の無い札は、読み終わって走り終わるまで、最初に描くのを待たせる
+    （訳の表は 19 万字あり、モバイルで最初の文が 5 秒を超えて出ていた）。
+    """
+    return [f"{page}: {src} に defer がありません（描くのを止める）" for src in p.blocking]
 
 
 def head_problems(page, p):
@@ -257,6 +269,7 @@ def main():
         if "content-security-policy" not in p.meta:
             problems.append(f"{page}: CSP がありません（鍵を扱う道具の入口）")
         problems.extend(analytics_problems(page, p))
+        problems.extend(blocking_problems(page, p))
         problems.extend(head_problems(page, p))
         for block in p.ld:
             try:

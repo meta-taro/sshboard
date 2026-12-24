@@ -81,7 +81,14 @@ class Spans(HTMLParser):
         end_of_tag = self._offset() + len(self.get_starttag_text())
         self._open.append((tag, key, end_of_tag))
 
+    def handle_startendtag(self, tag, attrs):
+        # `<br />` を開きと閉じの 2 つに読むと、閉じで外側の `<p>` まで畳んでいた
+        # （その段だけ英語のまま残った）。中身を持たない札なので何もしない。
+        return
+
     def handle_endtag(self, tag):
+        if tag in self.VOID:
+            return
         while self._open:
             open_tag, key, start = self._open.pop()
             if open_tag == tag:
