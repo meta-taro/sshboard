@@ -21,6 +21,8 @@
    表紙の説明・og・twitter・構造化データが同じ説明（DESCRIPTION）を使う。表紙の構造化データは WebSite と無料の Offer を持つ
 9. 日本語の表紙（`ja/index.html`・2026-12-24）：`tools/build-site-ja.py` の生成物が最新で、
    英日の表紙が hreflang（en・ja・x-default）で互いを指し、sitemap が xhtml:link で対応を持つ
+10. 速さ（2026-12-25・Lighthouse の初回）：札は defer で描くのを止めない。写真は WebP で配る
+   （`tools/build-site-images.sh`）。指した絵はどれも在る
 """
 
 import json
@@ -80,6 +82,7 @@ class Page(HTMLParser):
         self.text = []
         self.classes = set()
         self.scripts = []
+        self.images = []
         self.blocking = []
         self.links = []
         self.hreflang = []
@@ -92,6 +95,8 @@ class Page(HTMLParser):
             key = a.get("name") or a.get("property") or a.get("http-equiv")
             if key:
                 self.meta[key.lower()] = a.get("content", "")
+        if tag == "img":
+            self.images.append((a.get("src", ""), a.get("srcset", "")))
         if tag == "script" and a.get("src"):
             self.scripts.append(a["src"])
             if "defer" not in a and "async" not in a:
@@ -146,6 +151,32 @@ def blocking_problems(page, p):
     （訳の表は 19 万字あり、モバイルで最初の文が 5 秒を超えて出ていた）。
     """
     return [f"{page}: {src} に defer がありません（描くのを止める）" for src in p.blocking]
+
+
+def image_problems(page, p):
+    """本文の写真は WebP で、指した絵がどれも在るか。"""
+    found = []
+    base = (SITE / page).parent
+    for src, srcset in p.images:
+        if "shots/" not in src:
+            continue
+        if not src.endswith(".webp"):
+            found.append(f"{page}: 写真 {src} が WebP ではありません（tools/build-site-images.sh）")
+        for ref in [src] + [part.split()[0] for part in srcset.split(",") if part.strip()]:
+            if not (base / ref).resolve().is_file():
+                found.append(f"{page}: 指した絵がありません（{ref}）")
+    return found
+
+
+def shot_pair_problems():
+    """PNG の写真ごとに、揃いの WebP が在るか。撮り直して作り忘れるのを落とす。"""
+    found = []
+    for png in sorted((SITE / "shots").glob("*/*.png")):
+        for twin in (png.with_suffix(".webp"),):
+            # 古さは日時で見ない（git は取り出した時刻を書くので、CI では前後が当てにならない）。
+            if not twin.is_file():
+                found.append(f"shots/{png.parent.name}/{twin.name} がありません（tools/build-site-images.sh）")
+    return found
 
 
 def head_problems(page, p):
@@ -270,6 +301,7 @@ def main():
             problems.append(f"{page}: CSP がありません（鍵を扱う道具の入口）")
         problems.extend(analytics_problems(page, p))
         problems.extend(blocking_problems(page, p))
+        problems.extend(image_problems(page, p))
         problems.extend(head_problems(page, p))
         for block in p.ld:
             try:
@@ -290,6 +322,7 @@ def main():
         if front in parsed:
             problems.extend(hreflang_problems(front, parsed[front]))
     problems.extend(ja_front_problems())
+    problems.extend(shot_pair_problems())
     for front in FRONTS.values():
         index = parsed.get(front)
         if not index:

@@ -120,10 +120,10 @@ async function markThisPc() {
       if (img && img.src !== url) img.src = url;
     };
     for (const view of ['connections', 'files', 'console', 'band', 'diag']) {
-      show(document.getElementById(`shot-${view}`), fromRoot(`shots/${shots}/${view}.png`));
+      show(document.getElementById(`shot-${view}`), fromRoot(`shots/${shots}/${view}.webp`));
     }
     // 表紙の大きな 1 枚（端末の画面）も合わせる。
-    show(document.getElementById('shot-hero'), fromRoot(`shots/${shots}/console.png`));
+    show(document.getElementById('shot-hero'), fromRoot(`shots/${shots}/console.webp`));
     document.documentElement.lang = code;
     try {
       localStorage.setItem(STORED, code);

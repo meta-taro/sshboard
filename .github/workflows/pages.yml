@@ -140,6 +140,12 @@ jobs:
                      "sh tools/qa-shots.sh で撮り直してください"
                 exit 1
               }
+              # 配布ページが読むのは WebP（tools/build-site-images.sh が PNG から作る）。
+              test -f "site/shots/${lang}/${view}.webp" || {
+                echo "::error::site/shots/${lang}/${view}.webp がありません。" \
+                     "sh tools/build-site-images.sh で作ってください"
+                exit 1
+              }
             done
           done
           echo "写真 2 組 × 5 枚 —— そろっています"

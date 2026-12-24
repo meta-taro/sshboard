@@ -104,3 +104,33 @@ for (const [path, lang] of [
 		expect(reset, reset.join(', ')).toEqual([]);
 	});
 }
+
+test.describe('screenshots are served as WebP', () => {
+	test.use({ viewport: { width: 412, height: 823 }, deviceScaleFactor: 1.75 });
+
+	test('the hero and every screenshot load as WebP', async ({ page }) => {
+		await page.addInitScript(() => {
+			try {
+				localStorage.setItem('sshboard-site-lang', 'en');
+			} catch {
+				// 記憶できなければブラウザの言語（英語）で開く。
+			}
+		});
+		await page.goto(`${SITE}/index.html`);
+		await page.waitForLoadState('load');
+		await expect.poll(() => page.locator('#shot-hero').evaluate((img: HTMLImageElement) => img.currentSrc)).toMatch(/\/shots\/en\/console\.webp$/);
+		const pngs = await page.evaluate(() =>
+			[...document.querySelectorAll('img')].map((img) => img.getAttribute('src') ?? '').filter((s) => /shots\/.*\.png$/.test(s))
+		);
+		expect(pngs).toEqual([]);
+	});
+
+	test('switching to Japanese swaps the screenshots to the Japanese WebP', async ({ page }) => {
+		await page.goto(`${SITE}/index.html`);
+		await page.waitForLoadState('load');
+		await page.locator('#lang').selectOption('ja');
+		const hero = page.locator('#shot-hero');
+		await expect.poll(() => hero.evaluate((img: HTMLImageElement) => img.currentSrc)).toMatch(/\/shots\/ja\/console\.webp$/);
+		expect(await hero.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1100);
+	});
+});

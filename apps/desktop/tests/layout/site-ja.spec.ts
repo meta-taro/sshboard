@@ -34,7 +34,7 @@ test('everything the Japanese front page loads from the site is there', async ({
 	});
 	await page.goto(`${SITE}/ja/`);
 	await page.waitForLoadState('networkidle');
-	await expect(page.locator('#shot-hero')).toHaveAttribute('src', /shots\/ja\/console\.png$/);
+	await expect(page.locator('#shot-hero')).toHaveAttribute('src', /shots\/ja\/console\.webp$/);
 	expect(await page.locator('#shot-hero').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 	expect(missing, missing.join('\n')).toEqual([]);
 });

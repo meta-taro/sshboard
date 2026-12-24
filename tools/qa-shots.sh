@@ -153,6 +153,9 @@ echo "=== 英語 ==="
 shoot_one en "$STAGE/en" '(en)'
 quit_app
 
+# 配布ページは WebP を配る（形式だけ変える・画素は同じ）。撮り直したら作り直す。
+sh "$ROOT/tools/build-site-images.sh"
+
 echo
 echo "撮り終えました。**変わった所を見てください。**"
 echo
