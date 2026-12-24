@@ -2,8 +2,8 @@
 
 *English ／ [日本語](README.ja.md)*
 
-**Your AI agent and you, looking at the same server, on the same screen, over one SSH
-connection.**
+**You and your AI agent on one SSH session — looking at the same server, on the same
+screen.**
 
 You keep your own SFTP client and your own terminal. The agent works beside you — inside
 a fence you drew — and **every single thing it does scrolls past in your window while it

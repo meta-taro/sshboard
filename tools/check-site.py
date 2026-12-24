@@ -15,6 +15,10 @@
 7. アクセス解析（2026-12-24・PdM の頼み）：どのページも解析の札を読み込み、
    **使っていることを画面に書き**（class="analytics-note"）、CSP がその読み込み先だけを通す。
    表紙は Search Console の確認タグを持つ。**入れたのに書かない・書いたのに入っていない**を落とす
+8. ページの頭（2026-12-24・PdM の頼み）：どのページも robots・sitemap と llms.txt への道・
+   og（url は canonical と同じ・題・説明・絵・絵の説明）・twitter のカードを持つ。
+   **名乗りは 1 つ**：表紙の題・og・twitter・llms.txt・README・server.json が同じ一行（TAGLINE）を、
+   表紙の説明・og・twitter・構造化データが同じ説明（DESCRIPTION）を使う。表紙の構造化データは WebSite と無料の Offer を持つ
 """
 
 import json
@@ -47,6 +51,16 @@ ANALYTICS_SCRIPT = "analytics.js"
 ANALYTICS_HOST = "https://www.googletagmanager.com"
 VERIFICATION = "google-site-verification"
 
+# **名乗り。**ここを変えたら、下の検めが README・llms.txt・server.json まで揃っているかを見ます。
+TAGLINE = "You and your AI agent on one SSH session"
+DESCRIPTION = (
+    "A desktop SSH client with an MCP server built in. You and your AI agent share one SSH "
+    "session on the same screen; the agent has no run_command tool and writes only inside "
+    "directories you listed."
+)
+ROBOTS = "index,follow,max-image-preview:large"
+MIN_DESCRIPTION = 70
+
 VERSION = re.compile(r"\b0\.\d+\.\d+\b|\bv\d+\.\d+\.\d+\b")
 PERSONAL = re.compile(r"/Users/[A-Za-z]|/home/(?!someone\b)[a-z]+/|@gmail\.com|C:\\\\Users\\\\")
 
@@ -63,6 +77,7 @@ class Page(HTMLParser):
         self.text = []
         self.classes = set()
         self.scripts = []
+        self.links = []
         self._in = []
 
     def handle_starttag(self, tag, attrs):
@@ -76,6 +91,8 @@ class Page(HTMLParser):
             self.scripts.append(a["src"])
         if tag == "link" and a.get("rel") == "canonical":
             self.canonical = a.get("href")
+        if tag == "link" and a.get("rel") in ("sitemap", "alternate"):
+            self.links.append((a.get("rel"), a.get("href") or ""))
         for cls in (a.get("class") or "").split():
             self.classes.add(cls)
 
@@ -113,6 +130,60 @@ def analytics_problems(page, p):
     return found
 
 
+def head_problems(page, p):
+    """robots・道・og・twitter が揃っているか。"""
+    found = []
+    if p.meta.get("robots") != ROBOTS:
+        found.append(f"{page}: meta robots が {ROBOTS} ではありません（{p.meta.get('robots')}）")
+    hrefs = {rel: href for rel, href in p.links}
+    if not hrefs.get("sitemap", "").endswith("sitemap.xml"):
+        found.append(f"{page}: head に <link rel=\"sitemap\"> がありません")
+    if not any(rel == "alternate" and href.endswith("llms.txt") for rel, href in p.links):
+        found.append(f"{page}: head から llms.txt への道（rel=\"alternate\"）がありません")
+    if p.meta.get("og:url") != p.canonical:
+        found.append(f"{page}: og:url が canonical と違います（{p.meta.get('og:url')}）")
+    for key in ("og:title", "og:description", "og:image", "og:image:alt", "twitter:card"):
+        if not p.meta.get(key):
+            found.append(f"{page}: {key} がありません")
+    if len(p.meta.get("description", "")) < MIN_DESCRIPTION:
+        found.append(f"{page}: 説明が {MIN_DESCRIPTION} 字に足りません")
+    return found
+
+
+def naming_problems(index):
+    """表紙・README・llms.txt・server.json が同じ名乗りか。"""
+    found = []
+    for key, value in (("<title>", index.title), ("og:title", index.meta.get("og:title", "")),
+                       ("twitter:title", index.meta.get("twitter:title", ""))):
+        if TAGLINE.lower() not in value.lower():
+            found.append(f"index.html: {key} に名乗り「{TAGLINE}」がありません（{value}）")
+    for key in ("description", "og:description", "twitter:description"):
+        if index.meta.get(key) != DESCRIPTION:
+            found.append(f"index.html: {key} が名乗りの説明と違います")
+    for name in ("README.md", "site/llms.txt"):
+        if TAGLINE not in (ROOT / name).read_text(encoding="utf-8"):
+            found.append(f"{name}: 名乗り「{TAGLINE}」がありません")
+    server = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
+    if TAGLINE not in server.get("description", ""):
+        found.append(f"server.json: description に名乗り「{TAGLINE}」がありません")
+    kinds = {}
+    for block in index.ld:
+        try:
+            data = json.loads(block)
+        except json.JSONDecodeError:
+            continue
+        for item in data if isinstance(data, list) else [data]:
+            kinds[item.get("@type")] = item
+    if "WebSite" not in kinds:
+        found.append("index.html: 構造化データに WebSite がありません")
+    app = kinds.get("SoftwareApplication", {})
+    if app.get("description") != DESCRIPTION:
+        found.append("index.html: SoftwareApplication の説明が名乗りの説明と違います")
+    if str(app.get("offers", {}).get("price")) != "0":
+        found.append("index.html: SoftwareApplication の Offer が無料（0）ではありません")
+    return found
+
+
 def url_of(page):
     return BASE if page == "index.html" else BASE + page
 
@@ -138,6 +209,7 @@ def main():
         if "content-security-policy" not in p.meta:
             problems.append(f"{page}: CSP がありません（鍵を扱う道具の入口）")
         problems.extend(analytics_problems(page, p))
+        problems.extend(head_problems(page, p))
         for block in p.ld:
             try:
                 json.loads(block)
@@ -152,6 +224,7 @@ def main():
     # 表紙の構造化データ
     index = parsed.get("index.html")
     if index:
+        problems.extend(naming_problems(index))
         kinds = set()
         faq = []
         for block in index.ld:

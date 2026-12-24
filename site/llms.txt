@@ -1,7 +1,7 @@
 # sshboard
 
-> A desktop SSH client where a human and an AI agent hold **the same one
-> connection**. The agent works through an MCP server built into the app, and
+> You and your AI agent on one SSH session. A desktop SSH client where a human
+> and an AI agent hold **the same one connection**. The agent works through an MCP server built into the app, and
 > everything it does lands on a screen the human is sitting in front of. Tauri 2
 > + SvelteKit shell, Rust core, MIT-licensed, self-hosted only — there is no
 > service to sign up for.

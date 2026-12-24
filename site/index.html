@@ -3,13 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>sshboard — a human and an AI agent on one SSH session</title>
+    <title>sshboard — you and your AI agent on one SSH session</title>
     <meta
       name="description"
-      content="A desktop SSH board where you and your AI agent share the same connection. The agent works inside a fence you draw, on a screen you are watching. macOS and Windows. Alpha."
+      content="A desktop SSH client with an MCP server built in. You and your AI agent share one SSH session on the same screen; the agent has no run_command tool and writes only inside directories you listed."
     />
     <meta name="google-site-verification" content="rkE2Mg0ghcZ-H_UVv6_2hvQBgS3XpRj09SdzxDdAQlQ" />
     <link rel="canonical" href="https://meta-taro.github.io/sshboard/" />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <link rel="sitemap" type="application/xml" href="./sitemap.xml" />
+    <link rel="alternate" type="text/plain" title="llms.txt" href="./llms.txt" />
     <link rel="icon" href="./icon.png" />
 
     <!--
@@ -21,10 +24,10 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="sshboard" />
     <meta property="og:url" content="https://meta-taro.github.io/sshboard/" />
-    <meta property="og:title" content="sshboard — you and your AI agent, on one SSH session" />
+    <meta property="og:title" content="sshboard — you and your AI agent on one SSH session" />
     <meta
       property="og:description"
-      content="A desktop SSH client with an MCP server built in. The agent has no run_command tool, writes only inside directories you listed, and everything it does lands on your screen. macOS and Windows. Free and open source."
+      content="A desktop SSH client with an MCP server built in. You and your AI agent share one SSH session on the same screen; the agent has no run_command tool and writes only inside directories you listed."
     />
     <meta
       property="og:image"
@@ -37,6 +40,8 @@
       content="sshboard with three servers open as tabs, a local pane and a remote pane side by side."
     />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="sshboard — you and your AI agent on one SSH session" />
+    <meta name="twitter:description" content="A desktop SSH client with an MCP server built in. You and your AI agent share one SSH session on the same screen; the agent has no run_command tool and writes only inside directories you listed." />
     <!--
       **外から読み込むのは、アクセス解析（Google アナリティクス・`analytics.js`）だけ**です（2026-12-24 から）。
       ほかの外向きは GitHub の API（版と資産名を読む所）。解析の設定もファイルに置き、ページの中に書いたスクリプトは通しません。
@@ -50,6 +55,14 @@
     <link rel="stylesheet" href="./site.css" />
     <script type="application/ld+json">
 [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "sshboard",
+    "url": "https://meta-taro.github.io/sshboard/",
+    "description": "A desktop SSH client with an MCP server built in. You and your AI agent share one SSH session on the same screen; the agent has no run_command tool and writes only inside directories you listed.",
+    "inLanguage": "en"
+  },
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
