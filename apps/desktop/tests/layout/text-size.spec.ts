@@ -53,9 +53,13 @@ test('almost every piece of text grows when the text size is set to extra large'
  * **「特大」「最大」（200%）でも崩れない**（2026-12-22）。字が本当に伸びるようになったので、
  * 伸びた字で見栄えの物差しを当てます。窓の大きさは見栄えの試験と同じ 3 つ。
  *
- * 言語は日本語と、文言の長いドイツ語（2026-12-24 に、ドイツ語の 200% でタブが窓の外へ出ていた）。
+ * 言語は**出している 11 言語すべて**（`src/lib/i18n/locales.ts` と同じ並び）。
+ * 2026-12-24 に、日本語では出ずドイツ語の 200% でだけタブが窓の外へ出ていた ——
+ * 試していない言語の崩れは、試すまで見えない。
  */
-for (const locale of ['ja', 'de'] as const) for (const size of ['xlarge', 'xxlarge'] as const) for (const [width, height] of [
+const ALL_LOCALES = ['en', 'ja', 'ko', 'zh-CN', 'zh-TW', 'de', 'fr', 'es', 'pt-BR', 'ru', 'it'] as const;
+
+for (const locale of ALL_LOCALES) for (const size of ['xlarge', 'xxlarge'] as const) for (const [width, height] of [
 	[860, 600],
 	[1100, 700],
 	[1400, 900]
