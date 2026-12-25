@@ -25,7 +25,8 @@ const WIDE_TYPE = '* { letter-spacing: 0.08em !important; }';
 for (const locale of ['ja', 'de'] as const) for (const size of ['normal', 'xxlarge'] as const) for (const wide of [false, true]) {
 	test(`the link list fits · ${locale} · ${size} text${wide ? ' · wide type' : ''} · 860×600`, async ({ page }) => {
 		// Linux は本物の書体がすでに広く、その上へ広げると、どの機械にも無い幅を測ることになる。
-		test.skip(wide && process.platform === 'linux', 'Linux では本物の書体の幅で、上の広げない方が測る');
+		const onLinux = /Linux/.test(await page.evaluate(() => navigator.userAgent));
+		test.skip(wide && onLinux, 'Linux では本物の書体の幅で、上の広げない方が測る');
 		await page.addInitScript((s) => {
 			try {
 				localStorage.setItem('sshboard-text-size', s);
