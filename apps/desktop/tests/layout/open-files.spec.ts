@@ -4,7 +4,7 @@ import { calledWith, emitEvent } from './fake-tauri';
 import { stage } from './scenes';
 
 /**
- * **AI が「この接続のこのフォルダを開いて」と頼む**（`show_view files`・2026-11-13・PdM #2035）。
+ * **AI が「この接続のこのフォルダを開いて」と頼む**（`show_view files`）。
  *
  * 人に設定フォルダへファイルを置いてもらう場面で、AI にできたのはタブの切り替えまでで、
  * 人が上から手でたどりました。**頼まれた接続・フォルダで開き、ファイルを選んだ状態にする。**

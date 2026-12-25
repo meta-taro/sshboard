@@ -215,6 +215,10 @@ jobs:
       - name: 束ねるものが git に在るか
         run: python3 tools/check-bundle-assets.py
 
+      # 一覧はリポの外なので、ここで確かめられるのは止める仕組みが働くかだけ。語は架空のものを使う。
+      - name: 名前と出どころを書かせない仕組みが止めるか
+        run: sh tools/test-deny-words.sh
+
       # **MCP の名乗りの版が、アプリの版と揃っているか**（AEO・2026-10-13）。
       #
       # `server.json` は MCP Registry が読みます。**放っておくと必ず腐ります** ——

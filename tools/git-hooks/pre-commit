@@ -74,3 +74,9 @@ if ! bash .github/scripts/oss-placement-check.sh >/dev/null 2>&1; then
   bash .github/scripts/oss-placement-check.sh >&2
   exit 1
 fi
+
+# 人の名前・社内の呼び名・出どころの書き方を、積んだ差分の足した行で止める。
+# 一覧はリポの外にあり、無い席では語を見ずに通す。
+if ! sh .claude/hooks/deny-words.sh --staged; then
+  exit 1
+fi

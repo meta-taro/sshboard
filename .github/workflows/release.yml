@@ -77,7 +77,7 @@ jobs:
         # 新しいランナーで建てると、束ねる道具（linuxdeploy）の strip が新しい形式の
         # 部品を読めずに落ちる、という別の穴もあります。
         os: [macos-latest, windows-latest, windows-11-arm, ubuntu-22.04]
-        # **mac は Apple シリコンと Intel の両方で動く 1 本（universal）**（2026-11-09・PdM の依頼）。
+        # **mac は Apple シリコンと Intel の両方で動く 1 本（universal）**。どちらの mac の人も、どれを落とせばよいか迷わないため。
         # Apple シリコンの機械で、両方の CPU 向けに建てて 1 つに束ねます。
         # 出る場所が `target/universal-apple-darwin/release/bundle` に変わるので、ここで持ち分けます。
         include:

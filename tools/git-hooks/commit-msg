@@ -14,4 +14,6 @@
 set -e
 SCRIPT=".github/scripts/oss-privacy-check.sh"
 [ -f "$SCRIPT" ] || exit 0
-exec bash "$SCRIPT" --message-file "$1"
+bash "$SCRIPT" --message-file "$1"
+# 禁止語・出どころの書き方・本文の無い文・意図の書かれていないコメントを止める。
+exec sh .claude/hooks/deny-words.sh --message-file "$1"
