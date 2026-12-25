@@ -12,6 +12,11 @@ HOOK="$ROOT/.claude/hooks/deny-words.sh"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
+# Windows の Git Bash は /d/a/... の形で渡す。Claude Code と Python は D:/a/... で読むので、そろえる。
+if command -v cygpath >/dev/null 2>&1; then
+  ROOT="$(cygpath -m "$ROOT")"
+  WORK="$(cygpath -m "$WORK")"
+fi
 LIST="$WORK/deny-words.txt"
 printf '%s\n' 'zzbannedzz' 'qq[.]example[.]invalid' > "$LIST"
 export SSHBOARD_DENY_WORDS_FILE="$LIST"

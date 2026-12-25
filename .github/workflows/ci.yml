@@ -260,6 +260,16 @@ jobs:
           pnpm --filter desktop exec playwright install --with-deps "$ENGINE"
           pnpm --filter desktop test:layout --project="$ENGINE"
 
+      # 落ちた所は CI の書体でしか出ないことがある。字で書かれた結果だけを残し、写真は残さない。
+      - name: 画面の配置の落ちた所を残す
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: layout-failures-${{ matrix.os }}
+          path: apps/desktop/test-results/**/error-context.md
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: フロントをビルド
         run: pnpm --filter desktop build
 

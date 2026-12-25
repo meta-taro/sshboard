@@ -75,7 +75,7 @@ def watched(path):
 
 
 def from_tool():
-    event = json.load(sys.stdin)
+    event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     given = event.get("tool_input") or {}
     if not watched(given.get("file_path", "")):
         return 0
@@ -93,7 +93,8 @@ def from_tool():
 def staged_lines():
     """積んだ差分の (ファイル, 足した行 or None) を順に返す。None は塊の切れ目。"""
     out = subprocess.run(
-        ["git", "diff", "--cached", "-U0", "--no-color"], capture_output=True, text=True, check=True
+        ["git", "diff", "--cached", "-U0", "--no-color"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", check=True,
     ).stdout
     path = None
     for line in out.splitlines():
@@ -172,6 +173,8 @@ def from_message(path):
 
 
 def main():
+    # Windows の既定の文字コード（cp1252）では、日本語を 1 字出した所で落ちる。
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     args = sys.argv[1:]
     if args[:1] == ["--staged"]:
         return from_staged()

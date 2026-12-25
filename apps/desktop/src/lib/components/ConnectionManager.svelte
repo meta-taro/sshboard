@@ -1515,6 +1515,8 @@
 		color: var(--fg-faint);
 		min-width: 0;
 		flex-wrap: wrap;
+		/* 文は札の中で地のまま並ぶので、語の途中で折れないと字の幅の広い書体で行の外へ出る。 */
+		overflow-wrap: anywhere;
 	}
 
 	.row-fence.open {
