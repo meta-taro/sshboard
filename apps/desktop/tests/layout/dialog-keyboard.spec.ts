@@ -23,6 +23,8 @@ async function openMenu(page: Page): Promise<void> {
 test('every dialog opened from the menu keeps the keyboard inside and closes on Escape', async ({
 	page
 }) => {
+	// 窓を 1 つずつ開いて Tab を何度も押すので、1 本で 30 秒の既定を使い切る。ほかの試験と並ぶと超える。
+	test.setTimeout(90_000);
 	await fakeTauri(page, {
 		session_status: { open: [opened('web-01', 'Web server')], active: 'web-01' },
 		operation_proposal: null,

@@ -1021,6 +1021,8 @@
 	.list,
 	.form {
 		min-height: 0;
+		/* 格子の 1fr は中身より細くならない。中身の最も長い札が、面ごと窓の外へ押し出していた。 */
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 	}

@@ -19,8 +19,11 @@ const FOUND = {
 	cutShort: true
 };
 
-for (const locale of ['ja', 'de'] as const) for (const size of ['normal', 'xxlarge'] as const) {
-	test(`the link list fits · ${locale} · ${size} text · 860×600`, async ({ page }) => {
+// Linux の CI の書体は mac より字の幅が広く、mac では出ない崩れが出た。字の間を広げてその幅を真似る。
+const WIDE_TYPE = '* { letter-spacing: 0.08em !important; }';
+
+for (const locale of ['ja', 'de'] as const) for (const size of ['normal', 'xxlarge'] as const) for (const wide of [false, true]) {
+	test(`the link list fits · ${locale} · ${size} text${wide ? ' · wide type' : ''} · 860×600`, async ({ page }) => {
 		await page.addInitScript((s) => {
 			try {
 				localStorage.setItem('sshboard-text-size', s);
@@ -32,6 +35,7 @@ for (const locale of ['ja', 'de'] as const) for (const size of ['normal', 'xxlar
 			remote_fence_links: FOUND
 		});
 		await page.evaluate((s) => document.documentElement.setAttribute('data-text-size', s), size);
+		if (wide) await page.addStyleTag({ content: WIDE_TYPE });
 		await page.locator('nav.tabs button').first().click({ timeout: 5000 });
 		// **人と同じに押す。**200% の狭い窓で一覧が潰れ、押せなかった（2026-12-24）。
 		await page.locator('button:has(.row-name)', { hasText: 'kingdom 001' }).click({ timeout: 5000 });
