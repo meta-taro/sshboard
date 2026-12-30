@@ -120,6 +120,33 @@ describe('出先の許可の登録', () => {
 		expect(container.querySelector('[data-secret-area] [data-testid="qr"]')).toBeTruthy();
 	});
 
+	test('keeps the code to scan when the dimmed area outside is clicked', async () => {
+		// 認証アプリと画面を行き来する間に外を押しても、読ませた QR を捨てない。
+		// 閉じると種が捨てられ、アプリに入れた項目が使えなくなるため。
+		const onClose = vi.fn();
+		const { container } = render(RemoteApprovalDialog, { props: props({ setup: SETUP, onClose }) });
+		await fireEvent.click(container.querySelector('.backdrop') as HTMLElement);
+		expect(onClose).not.toHaveBeenCalled();
+	});
+
+	test('still closes from outside when no code is on screen', async () => {
+		const onClose = vi.fn();
+		const { container } = render(RemoteApprovalDialog, { props: props({ onClose }) });
+		await fireEvent.click(container.querySelector('.backdrop') as HTMLElement);
+		expect(onClose).toHaveBeenCalled();
+	});
+
+	test('after a mismatch, empties the field and puts the keyboard back in it', async () => {
+		// 打ち直しを同じ画面のまま始められるように。QR はそのまま。
+		const view = render(RemoteApprovalDialog, { props: props({ setup: SETUP }) });
+		const field = screen.getByLabelText(i18n.t('remote.codeLabel')) as HTMLInputElement;
+		await fireEvent.input(field, { target: { value: '111111' } });
+		await view.rerender(props({ setup: SETUP, failure: i18n.t('fail.remoteCodeMismatch') }));
+		expect(field.value).toBe('');
+		expect(document.activeElement).toBe(field);
+		expect(view.container.querySelector('[data-testid="qr"]')).toBeTruthy();
+	});
+
 	test('shows why the last try failed', () => {
 		render(RemoteApprovalDialog, { props: props({ setup: SETUP, failure: '6 桁が合いません' }) });
 		expect(screen.getByText('6 桁が合いません')).toBeTruthy();

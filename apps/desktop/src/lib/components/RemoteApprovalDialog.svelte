@@ -63,6 +63,16 @@
 		if (ready) onConfirm(digits);
 	}
 
+	let codeField = $state<HTMLInputElement | null>(null);
+
+	// 合わなかったら、同じ QR のまま、空の欄から打ち直せるようにする。
+	// 認証アプリの数字はその間にも変わるので、古い数字を残しておくと消す手間が増える。
+	$effect(() => {
+		if (!failure || !setup || !codeField) return;
+		typed = '';
+		codeField.focus();
+	});
+
 	function onKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') onClose();
 	}
@@ -74,7 +84,9 @@
 	class="backdrop"
 	role="presentation"
 	onclick={(event) => {
-		if (event.target === event.currentTarget) onClose();
+		// QR を出している間は、外を押しても閉じない。認証アプリへ目を移した拍子に
+		// 外を押すと、読ませた種が捨てられ、アプリに入れた項目が使えなくなるため。
+		if (event.target === event.currentTarget && !setup) onClose();
 	}}
 >
 	<div class="dialog" use:keepFocusInside role="dialog" aria-modal="true" aria-label={i18n.t('remote.title')}>
@@ -109,6 +121,7 @@
 					aria-label={i18n.t('remote.codeLabel')}
 					placeholder="000000"
 					bind:value={typed}
+					bind:this={codeField}
 					onkeydown={(event) => {
 						if (event.key === 'Enter') confirm();
 					}}
